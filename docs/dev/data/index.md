@@ -165,10 +165,21 @@ archive edit are not registered.
 | Reads map 404 to `EntryNotFoundError` and 400/422 to `EntryRequestError`; edits never retry and use `DataWriteOutcomeUnknownError` | `_read`, `_write` |
 | Metadata and archive content stay plain dictionaries at this layer; typed views come with the data objects | `entries/_models.py` |
 
+## Data objects (`client.data`)
+
+| Rule | Where |
+| --- | --- |
+| `NomadData` keeps one object per `(kind, id)` in a `WeakValueDictionary`, so the same ID gives the same object while it is in use and unused objects are freed | `data/_objects.py` |
+| Constructors send no request; `metadata` properties read once and `refresh()` reads again; `repr` never reads | `Project`, `Entry` |
+| Listings fill known fields (upload snapshot, entry mainfile and upload ID) to avoid follow-up reads | `projects()`, `ProjectEntries.__iter__` |
+| Objects store IDs and their `NomadData` only. Rebinding (`client.data(obj)`) copies the ID after comparing normalised endpoints; pickling and copying raise `TypeError` | `_Bound`, `NomadData._key` |
+| References are parsed with a strict pattern; archive fragments are parsed but rejected until archive sections exist | `data/_references.py` |
+| Metadata edits are limited to `comment`, `references`, `external_id`; `save_changes` sends one `entries.edit` for the entry and never retries | `EntryMetadata` |
+
 ## Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and
-workflows, one page per core object (upload as an action, raw files, entries and
+workflows, a data objects page for `client.data`, one page per core object (upload as an action, raw files, entries and
 metadata, archive data, units) with one example per operation, and Python API and REST
 references. The examples run in CI against `tests/snippets/data/conftest.py`, a
 stateful fake of NOMAD's data routes that serves one silicon project (upload `UP1`,

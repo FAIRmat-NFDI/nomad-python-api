@@ -34,6 +34,7 @@ nav:
               - REST API: user/identity/rest.md
       - Data:
           - Overview: user/data/index.md
+          - Work with data objects: user/data/objects.md
           - Upload and process data: user/data/upload.md
           - Raw files: user/data/raw-files.md
           - Entries and metadata: user/data/entries.md

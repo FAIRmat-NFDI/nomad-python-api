@@ -12,6 +12,7 @@ from ._scopes import Scope
 from .identity import BearerTokenCredential, BrowserCredential, PasswordCredential
 from .identity._operations import IdentityOperations
 from .ownership import OwnershipTransferOperations
+from .data import NomadData
 from .datasets import DatasetOperations
 from .entries import EntryOperations
 from .metainfo import MetainfoOperations
@@ -60,6 +61,7 @@ class NomadClient:
         self._entries = EntryOperations(self._pipeline)
         self._datasets = DatasetOperations(self._pipeline)
         self._metainfo = MetainfoOperations(self._pipeline)
+        self._data = NomadData(self)
 
     @property
     def identity(self) -> IdentityOperations:
@@ -70,6 +72,11 @@ class NomadClient:
     def ownership_transfers(self) -> OwnershipTransferOperations:
         """Create, discover, and respond to ownership transfers."""
         return self._ownership_transfers
+
+    @property
+    def data(self) -> NomadData:
+        """Connected data objects: projects, entries, and their metadata."""
+        return self._data
 
     @property
     def uploads(self) -> UploadOperations:

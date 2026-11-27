@@ -2,11 +2,12 @@
 
 ## Summary
 
-This reference covers the data operation groups, their return models, units, and the
+This reference covers the data objects, the data operation groups, their return models, units, and the
 errors they raise. The [Data guide](index.md#examples) has runnable examples. The
 [REST reference](rest.md) maps each method to its NOMAD REST route.
 
 <nav class="api-reference-nav" aria-label="Data API sections">
+  <a href="#data-objects"><strong>Data objects</strong><span>Projects, entries, metadata, references</span></a>
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
@@ -20,6 +21,8 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
 
     | Type | Kind | Purpose |
     | --- | --- | --- |
+    | [`NomadData`](#nomad-data), [`Project`](#project), [`Entry`](#entry), [`EntryMetadata`](#entry-metadata) | Data objects | `client.data` and the connected objects |
+    | [`Reference`](#reference) | Dataclass | A portable `nomad:` reference |
     | [`UploadOperations`](#upload-operations) | Operation group | `client.uploads`: the `/uploads` REST operations |
     | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | Pydantic models | Upload and entry processing records |
     | [`UploadPoller`](#upload-poller) | Class | Waits for processing with a bounded timeout |
@@ -35,6 +38,68 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
 All operation groups belong to a client: `client.uploads`, `client.raw`,
 `client.entries`, `client.datasets`, and `client.metainfo`. Their methods use NOMAD's REST parameter names. Arguments after `*`
 are keyword-only.
+
+## Data objects { #data-objects .api-reference-section }
+
+Import the classes from `nomad_python_api.data` for type hints; create them through
+`client.data`. Properties marked *reads once* send a request on first use and keep
+the result until `refresh()`. See [Work with data objects](objects.md).
+
+### NomadData { #nomad-data }
+
+| Member | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `project(project)` | A project ID, `Project`, or `Upload`. No request. | `Project` | — |
+| `projects(*, published=None, limit=None)` | `published` filters by publication state. | Iterator of `Project` | `uploads:read` |
+| `create_project(name, *, files=(), embargo_months=0, wait=True, timeout=600)` | Name, local files, embargo for publication; wait for processing. | `Project` | `uploads:write` |
+| `entry(entry)` | An entry ID or `Entry`. No request. | `Entry` | — |
+| `resolve(reference)` | A `nomad:` or `/uploads/…/archive/…` reference, or a `Reference`. | `Project` or `Entry` | — |
+| `__call__(target)` | A reference, or a `Project`/`Entry` from another client on the same deployment. | `Project` or `Entry` | — |
+| `endpoint` | — | The client's API base URL | — |
+
+<strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)`, and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
+
+### Project { #project }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `id` | Upload ID | — |
+| `metadata` | The [`Upload`](#upload-model) record; reads once | `uploads:read` |
+| `name` | `metadata.upload_name` | `uploads:read` |
+| `entries` | `ProjectEntries`: iterate, `len()`, or `["entry_id"]` | `uploads:read` |
+| `reference` | `"nomad:/uploads/<id>"` | — |
+| `refresh()` | Reads the metadata again; returns the project | `uploads:read` |
+| `wait_until_processed(*, timeout=600)` | Waits until processing ends; returns the project | `uploads:read` |
+| `reprocess(*, wait=True, timeout=600)` | Processes the files again; returns the project | `uploads:process` |
+
+Iterating a `Project` iterates its entries.
+
+### Entry { #entry }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `id` | Entry ID | — |
+| `metadata` | [`EntryMetadata`](#entry-metadata); reads once | `entries:read` |
+| `mainfile` | The mainfile path; from the listing when known | `entries:read` if not yet known |
+| `project` | The entry's `Project` | `entries:read` if not yet known |
+| `reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>"` | `entries:read` if not yet known |
+| `refresh()` | Reads the metadata again; returns the entry | `entries:read` |
+
+### EntryMetadata { #entry-metadata }
+
+| Member | Description |
+| --- | --- |
+| `metadata.<field>`, `metadata["field"]` | A metadata field as NOMAD returned it; `AttributeError`/`KeyError` if absent |
+| `comment`, `references`, `external_id` | Editable by assignment |
+| `unsaved_changes` | The assigned fields not yet saved |
+| `save_changes(*, verify_only=False)` | Sends the changes with `entries.edit` (`entries:write`) and returns the metadata read again; with `verify_only=True`, NOMAD only checks them |
+| `to_rest()` | The fields as a plain dictionary |
+
+### Reference { #reference }
+
+`Reference(upload_id, entry_id=None, fragment=None)` is a frozen dataclass.
+`Reference.parse(text)` accepts `nomad:/uploads/<id>`, `nomad:/uploads/<id>/archive/<entry_id>`,
+and the same paths without `nomad:`; `str(reference)` gives the `nomad:` form.
 
 ## Uploads { #upload-operations .api-reference-section }
 

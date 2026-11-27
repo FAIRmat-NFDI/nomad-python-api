@@ -2,9 +2,12 @@
 
 Put research data into NOMAD and get it back: upload files, follow their
 processing, browse the raw files, search entries, and read the parsed archive
-data. The examples use the REST-aligned operation groups `client.uploads`,
-`client.raw`, and `client.entries`. Each method mirrors one NOMAD REST
-operation, with the same parameter names.
+data. Two styles are available and can be mixed:
+
+- **Data objects** (`client.data`): connected objects such as projects and entries,
+  which lead from one to the next. Start here.
+- **Operation groups** (`client.uploads`, `client.raw`, `client.entries`, …): each
+  method mirrors one NOMAD REST operation, with the same parameter names.
 
 !!! info "In development"
     The data layer is being built in increments. This section grows as each part
@@ -14,6 +17,7 @@ operation, with the same parameter names.
 
 | Task | Use | Works with |
 | --- | --- | --- |
+| [Work with data objects](objects.md) | `client.data` | Projects, their entries, and entry metadata as connected objects |
 | [Upload and process data](upload.md) | `client.uploads` | An upload: your files, members, processing state, publishing |
 | [Browse and transfer raw files](raw-files.md) | `client.raw` | Files and folders inside an upload |
 | [Find entries and read metadata](entries.md) | `client.entries` | Entries and their searchable metadata |
@@ -44,6 +48,8 @@ NOMAD stores every number in SI units and keeps the unit in the schema. See
 
 ## Workflows { #examples }
 
+- [Work with data objects](objects.md): open, list, and create projects, walk to their
+  entries, read and edit entry metadata, and pass objects between scripts as references.
 - [Upload and process data](upload.md): create an upload from files, wait for processing,
   edit its metadata and members, publish it, export it as a bundle, or delete it.
 - [Raw files](raw-files.md): list folders, read and download files, upload more files, and
