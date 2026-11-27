@@ -1,4 +1,4 @@
-# Work with data objects
+# How data objects work
 
 `client.data` gives you NOMAD's data as connected Python objects. You start from a
 **project**, walk to its **files** and **entries**, and read or change their
@@ -22,10 +22,11 @@ The examples use project `UP1` ("Si PBE relaxation") with one entry, `E_relax`, 
 | Read entry metadata | `entries:read` |
 | Save metadata changes | `entries:write` |
 
-!!! info "Growing with each release"
-    This page covers projects, entries, and entry metadata; [Raw files](raw-files.md)
-    covers folders and files. Archive sections, queries, typed models, and
-    administration follow on the same objects.
+!!! info "Where each object is covered"
+    This page explains how the objects work and covers projects, entries, and entry
+    metadata. [Raw files](raw-files.md) covers folders and files,
+    [Navigate archive data](archive-objects.md) the archive sections, and the
+    [overview](index.md#crud) lists create, read, update, and delete for every object.
 
 ## Before you start { #setup }
 
@@ -52,6 +53,8 @@ flowchart LR
     entry -- ".project" --> project
     entry -- ".folder" --> folder
     entry -- ".metadata" --> metadata["EntryMetadata"]
+    entry -- ".run, .results,<br/>.workflow2, .data" --> section["Section / SectionList"]
+    section -- "reference.resolve()" --> section
 ```
 
 | Object | What it represents | Get it from |
@@ -61,6 +64,7 @@ flowchart LR
 | `RawDir`, `RawFile` | A folder or file in a project | `project["relax/POSCAR"]`, `project.files`, `entry.folder`; see [Raw files](raw-files.md) |
 | `Entry` | One result NOMAD parsed from a mainfile | `project.entries`, `client.data.entry("E_relax")`, `file.entry`, a reference |
 | `EntryMetadata` | The entry's searchable summary; a few fields can be edited | `entry.metadata` |
+| `Section`, `SectionList` | Parts of the entry's archive; see [Navigate archive data](archive-objects.md) | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data`, a reference |
 
 Three rules hold for all objects:
 
@@ -148,7 +152,8 @@ A project can be named in several ways. All give the same object:
     --8<-- "tests/snippets/data/test_objects_guide.py:objects_list_projects_limit"
     ```
 
-    Prints `1`. `limit` stops after that many projects.
+    Prints `3`: `UP1` and the two published example projects. `limit` stops after that
+    many projects.
 
 === "Operation"
 

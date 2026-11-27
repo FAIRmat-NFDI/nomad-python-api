@@ -1,0 +1,7 @@
+# One sample that uses the LabSample definition from schema.archive.yaml.
+data:
+  m_def: '../upload/raw/schema.archive.yaml#/definitions/section_definitions/0'
+  sample_id: Si-W-01
+  mass: 12.5      # mg, as the schema defines
+  anneal_T: 1173.15
+  simulation: '../uploads/UP1/archive/E_relax#/run/0/system/1'

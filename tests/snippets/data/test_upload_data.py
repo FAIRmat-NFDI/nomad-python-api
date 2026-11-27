@@ -145,7 +145,7 @@ def test_list_pages(client, capsys):
     page = next(client.uploads.list(page_size=20).pages())
     print("total:", page.pagination.total, "| on this page:", len(page.data))
     # --8<-- [end:upload_list_pages]
-    assert lines(capsys) == ["total: 1 | on this page: 1"]
+    assert lines(capsys) == ["total: 3 | on this page: 3"]
 
 
 def test_get_object(client, capsys):
@@ -395,3 +395,48 @@ def test_bundle_import(nomad_data, client, capsys):
         print(upload.upload_id, upload.upload_name, upload.process_status)
     # --8<-- [end:upload_bundle_import]
     assert lines(capsys) == ["UP2 Si PBE relaxation (imported) SUCCESS"]
+
+
+# ── project changes through objects ────────────────────────────────────────────
+def test_rename_object(client, capsys):
+    # --8<-- [start:upload_rename_object]
+    project = client.data.project("UP1").rename("Si PBE relaxation (520 eV)")
+    print(project.name)
+    # --8<-- [end:upload_rename_object]
+    assert lines(capsys) == ["Si PBE relaxation (520 eV)"]
+
+
+def test_publish_object(client, capsys):
+    # --8<-- [start:upload_publish_object]
+    project = client.data.project("UP1").publish(embargo_months=6, confirm=True)
+    print(project)
+    # --8<-- [end:upload_publish_object]
+    assert lines(capsys) == ["<Project 'Si PBE relaxation' UP1 · 1 entries · SUCCESS · published>"]
+
+
+def test_publish_confirm(client, capsys):
+    # --8<-- [start:upload_publish_confirm]
+    try:
+        client.data.project("UP1").publish()
+    except ValueError as error:
+        print(error)
+    # --8<-- [end:upload_publish_confirm]
+    assert lines(capsys) == ["Publishing UP1 cannot be undone: its files become read-only. Pass confirm=True."]
+
+
+def test_lift_embargo_object(client, capsys):
+    client.uploads.begin_publish(upload="UP1", embargo_length=6)
+    # --8<-- [start:upload_lift_embargo_object]
+    project = client.data.project("UP1").lift_embargo(confirm=True)
+    print("embargo:", project.metadata.with_embargo)
+    # --8<-- [end:upload_lift_embargo_object]
+    assert lines(capsys) == ["embargo: False"]
+
+
+def test_delete_object(client, capsys):
+    # --8<-- [start:upload_delete_object]
+    scratch = client.data.create_project(name="scratch", files=["notes.md"])
+    scratch.delete_project(confirm=True)
+    print(scratch.id, scratch.metadata.process_status)
+    # --8<-- [end:upload_delete_object]
+    assert lines(capsys) == ["UP2 DELETED"]

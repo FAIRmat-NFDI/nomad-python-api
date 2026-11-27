@@ -14,6 +14,7 @@ from ._references import Reference
 
 if TYPE_CHECKING:
     from .._client import NomadClient
+    from ._archive import ArchiveRoot, Section, SectionList
     from ._files import RawDir, RawFile
 
 _EDITABLE = frozenset({"comment", "references", "external_id"})
@@ -70,16 +71,20 @@ class NomadData:
         return self._entry(self._key(entry, Entry, "entry_id"))
 
     # ── references ──────────────────────────────────────────────────────────
-    def resolve(self, reference: str | Reference) -> Project | Entry:
-        """Return the object a reference names, e.g. ``nomad:/uploads/UP1/archive/E1``."""
+    def resolve(self, reference: str | Reference) -> Project | Entry | Section | SectionList | Any:
+        """Return the object a reference names.
+
+        ``nomad:/uploads/UP1`` gives a project, ``…/archive/E1`` an entry, and
+        ``…/archive/E1#/run/0/system/1`` that section of the entry's archive.
+        """
         ref = reference if isinstance(reference, Reference) else Reference.parse(reference)
-        if ref.fragment:
-            raise ValueError("References into archive sections are not supported yet; resolve the entry.")
         if ref.entry_id is None:
+            if ref.fragment:
+                raise ValueError("Only entry references can point into an archive (…/archive/<entry_id>#/path).")
             return self.project(ref.upload_id)
         entry = self.entry(ref.entry_id)
         entry._upload_id = ref.upload_id
-        return entry
+        return entry.archive.m_resolve(ref.fragment[1:] or "/") if ref.fragment else entry
 
     def __call__(self, target: object) -> Project | Entry:
         """Resolve a reference string or rebind an object from another client."""
@@ -193,6 +198,46 @@ class Project(_Bound):
         self._snapshot = poller.result(timeout=timeout) if wait else poller.snapshot
         return self
 
+    # ── changes ─────────────────────────────────────────────────────────────
+    def rename(self, name: str) -> Project:
+        """Change the project name shown in NOMAD (``uploads:write``)."""
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Give the project a nonempty name.")
+        self._snapshot = self._data._client.uploads.edit(self.id, metadata={"upload_name": name})
+        return self
+
+    def publish(self, *, embargo_months: int = 0, confirm: bool = False, wait: bool = True,
+                timeout: float = 600) -> Project:
+        """Publish the project (``uploads:publish``). Needs ``confirm=True``: it cannot be undone.
+
+        With ``embargo_months`` (1 to 36) only members see the data until the
+        embargo ends or is lifted.
+        """
+        if confirm is not True:
+            raise ValueError(f"Publishing {self.id} cannot be undone: its files become read-only. "
+                             "Pass confirm=True.")
+        poller = self._data._client.uploads.begin_publish(self.id, embargo_length=embargo_months)
+        self._snapshot = poller.result(timeout=timeout) if wait else poller.snapshot
+        return self
+
+    def lift_embargo(self, *, confirm: bool = False) -> Project:
+        """End the embargo now, making the data public (``uploads:publish``). Needs ``confirm=True``."""
+        if confirm is not True:
+            raise ValueError(f"Lifting the embargo makes {self.id} public at once and cannot be undone. "
+                             "Pass confirm=True.")
+        self._snapshot = self._data._client.uploads.lift_embargo(self.id)
+        return self
+
+    def delete_project(self, *, confirm: bool = False) -> None:
+        """Delete the project with all its files and entries (``uploads:write``). Needs ``confirm=True``.
+
+        NOMAD deletes only unpublished projects that are not processing.
+        """
+        if confirm is not True:
+            raise ValueError(f"Deleting {self.id} removes all its files and entries and cannot be undone. "
+                             "Pass confirm=True.")
+        self._snapshot = self._data._client.uploads.delete(self.id)
+
     def __repr__(self) -> str:
         if self._snapshot is None:
             return f"<Project {self.id}>"
@@ -224,6 +269,24 @@ class ProjectEntries:
         page = next(self._project._data._client.uploads.list_entries(self._project.id, page_size=1).pages())
         return page.pagination.total
 
+    def prefetch(self, *sections: str, page_size: int = 20) -> Iterator[Entry]:
+        """Iterate the entries with these archive sections already loaded, one request per page.
+
+        ``project.entries.prefetch("results", "workflow2")`` replaces one request per
+        entry with one per ``page_size`` entries.
+        """
+        if not sections or any(not isinstance(s, str) or s == "*" for s in sections):
+            raise ValueError("Name the top-level sections to load, such as prefetch('results', 'run').")
+        data = self._project._data
+        archives = data._client.entries.iter_archives(
+            owner="visible", query={"upload_id": self._project.id}, required={s: "*" for s in sections},
+            page_size=page_size)
+        for record in archives:
+            entry = data._entry(record.entry_id)
+            entry._upload_id = self._project.id
+            entry.archive._store(record.archive, list(sections))
+            yield entry
+
 
 class Entry(_Bound):
     """One NOMAD entry: a result parsed from a mainfile.
@@ -232,13 +295,49 @@ class Entry(_Bound):
     entry's project.
     """
 
-    __slots__ = ("id", "_upload_id", "_summary", "_metadata")
+    __slots__ = ("id", "_upload_id", "_summary", "_metadata", "_archive")
 
     def __init__(self, data: NomadData, entry_id: str) -> None:
         self._data, self.id = data, entry_id
         self._upload_id: str | None = None
         self._summary = None
         self._metadata: EntryMetadata | None = None
+        self._archive: ArchiveRoot | None = None
+
+    # ── archive data ────────────────────────────────────────────────────────
+    @property
+    def archive(self) -> ArchiveRoot:
+        """The entry's archive. Each top-level section is read on first use."""
+        if self._archive is None:
+            from ._archive import ArchiveRoot
+
+            self._archive = ArchiveRoot(self)
+        return self._archive
+
+    @property
+    def run(self) -> SectionList:
+        """``archive.run``: the simulation runs (program, method, system, calculation)."""
+        return self.archive.run
+
+    @property
+    def results(self) -> Section:
+        """``archive.results``: NOMAD's code-independent summary (material, method, properties)."""
+        return self.archive.results
+
+    @property
+    def workflow2(self) -> Section:
+        """``archive.workflow2``: the workflow, its tasks, inputs, outputs, and results."""
+        return self.archive.workflow2
+
+    @property
+    def data(self) -> Section:
+        """``archive.data``: schema-defined data, such as ELN entries and custom schemas."""
+        return self.archive.data
+
+    def prefetch(self, *sections: str) -> Entry:
+        """Read these top-level archive sections now, in one request; ``"*"`` reads all of them."""
+        self.archive.m_load(*sections)
+        return self
 
     @property
     def metadata(self) -> EntryMetadata:
@@ -276,6 +375,8 @@ class Entry(_Bound):
         return str(Reference(upload_id, self.id))
 
     def refresh(self) -> Entry:
+        """Read the metadata again and forget the loaded archive sections."""
+        self._archive = None
         result = self._data._client.entries.get(self.id)
         self._metadata = EntryMetadata(self, result.data)
         self._upload_id = result.data.get("upload_id", self._upload_id)

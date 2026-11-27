@@ -190,6 +190,18 @@ attribute (`Upload`, `Project.upload_id`, `Entry.entry_id`, `Dataset`, …). `up
 `datasets.create`) map it over each item. `Reference` lives in `_core` so operation
 modules can use it without importing the data-object layer.
 
+## Archive sections (`entry.run`, `entry.archive`)
+
+| Rule | Where |
+| --- | --- |
+| The archive loads per top-level section with `required={name: "*"}`; `prefetch` batches names, `"*"` loads everything; names NOMAD does not return are remembered as absent | `ArchiveRoot.m_load` |
+| `Section`/`SectionList` are views over the loaded JSON: no copies, no requests; equality is entry identity plus path | `data/_archive.py` |
+| SDK helpers on sections use the `m_` prefix (as NOMAD's `MSection`), so schema names are never shadowed | `Section` |
+| Units come from a small table of common simulation quantities keyed by the index-free path; generated typed models replace it | `_KNOWN_UNITS` |
+| A string is a reference when it starts with `#/`, `../upload/`, `../uploads/`, or `/uploads/`; `resolve()` handles same entry, same project by ID or mainfile, and other projects | `ArchiveReference` |
+| `project.entries.prefetch` uses one `entries.iter_archives(owner="visible", query={"upload_id": …})` per page and stores the sections on identity-mapped entries | `ProjectEntries.prefetch` |
+| Project changes `publish`, `lift_embargo`, `delete_project` require `confirm=True` (identity check) and never retry | `Project` |
+
 ## Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and

@@ -105,7 +105,7 @@ def test_search_elements(client, capsys):
     for metadata in found:
         print(metadata["entry_id"], metadata["results"]["material"]["chemical_formula_hill"])
     # --8<-- [end:entries_search_elements]
-    assert lines(capsys) == ["E_relax Si2"]
+    assert lines(capsys) == ["E_relax Si2", "E_dos Si2"]
 
 
 def test_search_page(client, capsys):
@@ -167,7 +167,7 @@ def test_aggregate(client, capsys):
     for bucket in page.aggregations["elements"]["terms"]["data"]:
         print(bucket["value"], bucket["count"])
     # --8<-- [end:entries_aggregate]
-    assert lines(capsys) == ["Si 1"]
+    assert lines(capsys) == ["Si 2"]
 
 
 def test_aggregate_with_entries(client, capsys):
@@ -180,7 +180,7 @@ def test_aggregate_with_entries(client, capsys):
     )
     print([m["entry_id"] for m in page.data], page.aggregations["elements"]["terms"]["data"][0]["value"])
     # --8<-- [end:entries_aggregate_with_entries]
-    assert lines(capsys) == ["['E_relax'] Si"]
+    assert lines(capsys) == ["['E_relax', 'E_dos', 'E_workflow', 'E_sample'] Si"]
 
 
 # ── edit ───────────────────────────────────────────────────────────────────────

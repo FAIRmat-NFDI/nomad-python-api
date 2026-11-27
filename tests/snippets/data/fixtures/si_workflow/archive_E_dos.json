@@ -1,0 +1,38 @@
+{
+  "metadata": {
+    "entry_id": "E_dos",
+    "upload_id": "UPW",
+    "mainfile": "dos/vasprun.xml",
+    "parser_name": "parsers/vasp",
+    "entry_type": "SinglePoint"
+  },
+  "results": {
+    "material": {"elements": ["Si"], "n_elements": 1, "chemical_formula_hill": "Si2"},
+    "method": {"method_name": "DFT", "workflow_name": "SinglePoint", "simulation": {"program_name": "VASP"}},
+    "properties": {"electronic": {"band_gap": [{"value": 9.6e-20, "type": "indirect"}]}}
+  },
+  "run": [
+    {
+      "program": {"name": "VASP", "version": "6.4.2"},
+      "method": [{"dft": {"xc_functional": {"exchange": [{"name": "GGA_X_PBE"}]}}}],
+      "system": [
+        {"atoms": {"labels": ["Si", "Si"], "periodic": [true, true, true],
+                   "lattice_vectors": [[0.0, 2.715e-10, 2.715e-10], [2.715e-10, 0.0, 2.715e-10], [2.715e-10, 2.715e-10, 0.0]],
+                   "positions": [[0.0, 0.0, 0.0], [1.3575e-10, 1.3575e-10, 1.3575e-10]]}}
+      ],
+      "calculation": [
+        {"system_ref": "#/run/0/system/0", "method_ref": "#/run/0/method/0",
+         "energy": {"total": {"value": -1.73054e-18}, "fermi": 9.0042e-19},
+         "band_gap": [{"value": 9.6e-20, "type": "indirect"}],
+         "dos_electronic": [{"energies": [8.0e-19, 8.5e-19, 9.0e-19, 9.5e-19, 1.0e-18],
+                             "total": [{"value": [1.1e18, 4.0e17, 0.0, 0.0, 9.0e17]}]}]}
+      ]
+    }
+  ],
+  "workflow2": {
+    "m_def": "simulationworkflowschema.SinglePoint",
+    "name": "Density of states",
+    "inputs": [{"name": "Input structure", "section": "#/run/0/system/0"}],
+    "outputs": [{"name": "Output calculation", "section": "#/run/0/calculation/0"}]
+  }
+}

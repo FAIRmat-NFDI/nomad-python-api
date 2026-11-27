@@ -8,6 +8,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
 
 <nav class="api-reference-nav" aria-label="Data API sections">
   <a href="#data-objects"><strong>Data objects</strong><span>Projects, files, entries, metadata, references</span></a>
+  <a href="#archive-sections"><strong>Archive data</strong><span>Sections, lists, references</span></a>
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
@@ -24,6 +25,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
     | [`NomadData`](#nomad-data), [`Project`](#project), [`Entry`](#entry), [`EntryMetadata`](#entry-metadata) | Data objects | `client.data` and the connected objects |
     | [`RawDir`](#raw-dir), [`RawFile`](#raw-file) | Data objects | Folders and files in a project |
     | [`Reference`](#reference) | Dataclass | A portable `nomad:` reference |
+    | [`Section`](#section), [`SectionList`](#section-list), [`ArchiveRoot`](#archive-root), [`ArchiveReference`](#archive-reference) | Data objects | An entry's archive data |
     | [`UploadOperations`](#upload-operations) | Operation group | `client.uploads`: the `/uploads` REST operations |
     | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | Pydantic models | Upload and entry processing records |
     | [`UploadPoller`](#upload-poller) | Class | Waits for processing with a bounded timeout |
@@ -91,6 +93,10 @@ the result until `refresh()`. See [Work with data objects](objects.md).
 | `refresh()` | Reads the metadata again; returns the project | `uploads:read` |
 | `wait_until_processed(*, timeout=600)` | Waits until processing ends; returns the project | `uploads:read` |
 | `reprocess(*, wait=True, timeout=600)` | Processes the files again; returns the project | `uploads:process` |
+| `rename(name)` | Sets the project name; returns the project | `uploads:write` |
+| `publish(*, embargo_months=0, confirm=False, wait=True, timeout=600)` | Publishes; needs `confirm=True`. Returns the project | `uploads:publish` |
+| `lift_embargo(*, confirm=False)` | Ends the embargo; needs `confirm=True`. Returns the project | `uploads:publish` |
+| `delete_project(*, confirm=False)` | Deletes an unpublished, idle project; needs `confirm=True` | `uploads:write` |
 
 Iterating a `Project` iterates its entries.
 
@@ -155,6 +161,69 @@ new processing state; with `wait=True` it is the state after processing.
 `Reference(upload_id, entry_id=None, fragment=None)` is a frozen dataclass.
 `Reference.parse(text)` accepts `nomad:/uploads/<id>`, `nomad:/uploads/<id>/archive/<entry_id>`,
 and the same paths without `nomad:`; `str(reference)` gives the `nomad:` form.
+
+## Archive data { #archive-sections .api-reference-section }
+
+Read an entry's archive as connected sections; see
+[Navigate archive data](archive-objects.md).
+
+### Entry archive members { #entry-archive }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `entry.archive` | The [`ArchiveRoot`](#archive-root); top-level sections load on first use | `entries:read` |
+| `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
+| `entry.prefetch(*sections)` | Reads these top-level sections in one request; `"*"` reads all. Returns the entry | `entries:read` |
+| `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
+| `client.data.resolve("nomad:/uploads/…/archive/…#/path")` | The section, list, or value at that path | `entries:read` |
+
+### Section { #section }
+
+Quantities and subsections are attributes (`section.energy`) and keys
+(`section["energy"]`). `name in section` checks presence.
+
+| Helper | Returns |
+| --- | --- |
+| `m_keys()` | Names present in the section, in archive order |
+| `m_path()` | The path, such as `/run/0/calculation/1` |
+| `m_parent` | The containing `Section`; `None` for the archive |
+| `m_entry` | The `Entry` |
+| `m_resolve(path)` | What lies at a relative path, or an absolute one starting with `/`; negative indices allowed |
+| `m_reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>#/path"` |
+| `m_to_dict()` | A plain copy of the stored data (SI values) |
+
+Values are returned as `Section`, `SectionList`, `units.Quantity` (for quantities
+with a known unit), `ArchiveReference`, or the plain stored value. A missing name
+raises `AttributeError` (or `KeyError` for keys) that lists the names present.
+Sections compare equal when they are the same path of the same entry.
+
+### SectionList { #section-list }
+
+`len()`, iteration, `[i]` (negative counts from the end), and slices (a list of
+sections). `m_path()` and `m_to_dict()` as for `Section`. A non-integer index raises
+`TypeError`; an index out of range raises `IndexError`.
+
+### ArchiveRoot { #archive-root }
+
+A `Section` for the whole archive. `m_load(*names)` reads top-level sections (`"*"`
+for all) and returns the root. A top-level section NOMAD does not return is
+remembered as absent: `name in entry.archive` is `False` and attribute access raises
+`AttributeError`.
+
+### ArchiveReference { #archive-reference }
+
+A `str` subclass holding the stored reference text. `resolve()` returns its target:
+
+| Text | Resolves within |
+| --- | --- |
+| `#/path` | The same entry |
+| `../upload/archive/<entry_id>#/path` | Another entry of the same project |
+| `../upload/archive/mainfile/<path>#/path` | The entry of that mainfile in the same project |
+| `../uploads/<upload_id>/archive/<entry_id>#/path`, `/uploads/<upload_id>/archive/<entry_id>#/path` | An entry of another project |
+
+References to raw files (`../upload/raw/…`) raise `ValueError`; a mainfile path that is
+not a mainfile raises `ValueError`; inaccessible entries raise `EntryNotFoundError`.
+Pickling an `ArchiveReference` gives a plain `str`.
 
 ## Uploads { #upload-operations .api-reference-section }
 

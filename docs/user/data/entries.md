@@ -6,7 +6,7 @@ mainfile, authors, formula, method, and the normalised `results`. The full parse
 is the entry's [archive](archive.md).
 
 Work with one entry as an object (`client.data.entry(...)`, see
-[Work with data objects](objects.md)), or search and edit many through
+[How data objects work](objects.md)), or search and edit many through
 `client.entries`, which mirrors NOMAD's `/entries` REST operations. Most examples show
 both as tabs.
 
@@ -131,7 +131,7 @@ responses small.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_search_elements"
     ```
 
-    Prints `E_relax Si2`. `{"all": [...]}` requires every listed element;
+    Prints `E_relax Si2` and `E_dos Si2`: silicon from both projects. `{"all": [...]}` requires every listed element;
     `{"any": [...]}` accepts any of them. `limit` stops after that many entries.
 
 === "One page"
@@ -189,7 +189,8 @@ occurs.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_aggregate"
     ```
 
-    Prints `Si 1`. `pagination={"page_size": 0}` returns no entries.
+    Prints `Si 2`: two of your visible entries contain silicon. `pagination={"page_size": 0}`
+    returns no entries.
 
 === "With the first entries"
 
@@ -197,7 +198,7 @@ occurs.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_aggregate_with_entries"
     ```
 
-    Prints `['E_relax'] Si`.
+    Prints `['E_relax', 'E_dos', 'E_workflow', 'E_sample'] Si`.
 
 ## Edit entry metadata { #edit-entry-metadata }
 

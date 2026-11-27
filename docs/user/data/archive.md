@@ -1,10 +1,13 @@
-# Archive data
+# Archive queries
 
 An entry's **archive** is its full parsed data: a tree of sections and quantities
 built by NOMAD's parsers and normalisers. Common top-level sections are `results`
 (a code-independent summary), `run` (simulation data), `data` (schema-defined data,
 such as ELN entries), `workflow2` (what kind of calculation it was), and
-`metadata`. Use `client.entries` to read the parts you need.
+`metadata`. This page uses `client.entries` to send archive queries: you choose
+exactly which branches NOMAD returns, for one entry or for many, as plain JSON. To walk
+an archive as objects (`entry.run[0].calculation[-1]`), see
+[Navigate archive data](archive-objects.md).
 
 The examples use entry `E_relax`; its archive, shortened, is:
 
@@ -205,7 +208,7 @@ section definition. The package shown is illustrative and shortened.
     --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package"
     ```
 
-    Prints `Lab samples from upload UP7` and the `LabSample` quantities with their
+    Prints `Lab samples from upload UPL` and the `LabSample` quantities with their
     units.
 
 === "Where it is defined"
@@ -214,7 +217,7 @@ section definition. The package shown is illustrative and shortened.
     --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package_record"
     ```
 
-    Prints the defining entry and upload, then `<Project UP7>`.
+    Prints the defining entry and upload, then `<Project UPL>`.
 
 !!! note "Response size"
     Archive reads accept up to 32 MiB per response by default (`max_response_bytes`).

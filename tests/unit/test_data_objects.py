@@ -146,8 +146,8 @@ def test_references_parse_and_resolve(client, server):
     assert isinstance(entry, Entry) and entry.reference == "nomad:/uploads/UP1/archive/E1"
     with pytest.raises(ValueError, match="not a NOMAD reference"):
         Reference.parse("https://example.org/uploads/UP1")
-    with pytest.raises(ValueError, match="not supported yet"):
-        client.data.resolve("nomad:/uploads/UP1/archive/E1#/run/0")
+    with pytest.raises(ValueError, match="Only entry references"):
+        client.data.resolve("nomad:/uploads/UP1#/run/0")
     with pytest.raises(ValueError, match="could be a project or an entry"):
         client.data("UP1")
     with pytest.raises(TypeError):

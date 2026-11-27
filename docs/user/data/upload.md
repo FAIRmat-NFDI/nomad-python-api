@@ -6,7 +6,7 @@ After a project receives files, NOMAD processes them: parsers find the files the
 recognise and create entries.
 
 You can work with projects as objects (`client.data`, see
-[Work with data objects](objects.md)) or through `client.uploads`, which mirrors
+[How data objects work](objects.md)) or through `client.uploads`, which mirrors
 NOMAD's `/uploads` REST operations one to one. Most examples show both as tabs; the
 **Operation** tabs offer every REST option.
 
@@ -201,7 +201,7 @@ The first two print `SUCCESS True`. A failed run ends with
     --8<-- "tests/snippets/data/test_upload_data.py:upload_list_pages"
     ```
 
-    Prints `total: 1 | on this page: 1`. `pages()` gives the raw pages with their
+    Prints `total: 3 | on this page: 3`. `pages()` gives the raw pages with their
     `pagination` information.
 
 The first two print `UP1 Si PBE relaxation 1 entries`. Listings are lazy: requests
@@ -262,6 +262,15 @@ Use [Entries and metadata](entries.md) to search entries across uploads.
 
 `metadata` uses NOMAD's edit format. Use [Accounts and users](../identity/users.md) to
 find user IDs.
+
+=== "Rename (object)"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_rename_object"
+    ```
+
+    Prints `Si PBE relaxation (520 eV)`. `project.rename()` changes the name only.
+
 
 === "Set a field"
 
@@ -342,6 +351,23 @@ NOMAD only reprocesses a published upload for administrators.
     actions remain. An embargo of 1 to 36 months keeps the data visible only to the
     upload's members until it ends.
 
+=== "Object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_publish_object"
+    ```
+
+    Prints `<Project 'Si PBE relaxation' UP1 · 1 entries · SUCCESS · published>`. `confirm=True`
+    is required, because publishing cannot be undone; the call waits until NOMAD has published.
+
+=== "Object without `confirm`"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_publish_confirm"
+    ```
+
+    Prints `Publishing UP1 cannot be undone: its files become read-only. Pass confirm=True.`
+
 === "Publish now"
 
     ```python
@@ -378,6 +404,14 @@ The client refuses without sending a request:
 
 ## Lift an embargo { #lift-embargo }
 
+=== "Object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_lift_embargo_object"
+    ```
+
+    `confirm=True` is required: the data becomes public at once.
+
 === "Upload ID"
 
     ```python
@@ -390,12 +424,20 @@ The client refuses without sending a request:
     --8<-- "tests/snippets/data/test_upload_data.py:upload_lift_embargo_project"
     ```
 
-Both print `embargo: False`. The upload's entries become public.
+All print `embargo: False`. The upload's entries become public.
 
 ## Delete an upload { #delete }
 
 NOMAD deletes only uploads that are unpublished and not processing. Otherwise it
 answers `400`, raised as `UploadRequestError`.
+
+=== "Object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_delete_object"
+    ```
+
+    Prints `UP2 DELETED`. `confirm=True` is required.
 
 === "Upload ID"
 

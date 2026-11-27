@@ -1,0 +1,19 @@
+# A custom schema: NOMAD reads the definitions and lets entries use them.
+definitions:
+  name: Lab samples
+  section_definitions:
+    - name: LabSample
+      base_sections:
+        - nomad.datamodel.data.EntryData
+      quantities:
+        sample_id:
+          type: str
+        mass:
+          type: np.float64
+          unit: mg
+        anneal_T:
+          type: np.float64
+          unit: kelvin
+        simulation:
+          type: runschema.system.System
+          description: The simulated structure this sample is compared with.

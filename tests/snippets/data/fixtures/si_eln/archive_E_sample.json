@@ -1,0 +1,17 @@
+{
+  "metadata": {
+    "entry_id": "E_sample",
+    "upload_id": "UPL",
+    "mainfile": "sample_01.archive.yaml",
+    "parser_name": "parsers/archive",
+    "entry_type": "LabSample"
+  },
+  "results": {"eln": {"sections": ["LabSample"]}},
+  "data": {
+    "m_def": "../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
+    "sample_id": "Si-W-01",
+    "mass": 1.25e-05,
+    "anneal_T": 1173.15,
+    "simulation": "../uploads/UP1/archive/E_relax#/run/0/system/1"
+  }
+}

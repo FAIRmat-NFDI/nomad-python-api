@@ -1,70 +1,93 @@
 # Data
 
-Put research data into NOMAD and get it back: upload files, follow their
-processing, browse the raw files, search entries, and read the parsed archive
-data. Two styles are available and can be mixed:
+Put research data into NOMAD and work with it from Python: create projects from your
+files, browse them, and read the parsed results as connected, typed objects:
 
-- **Data objects** (`client.data`): connected objects such as projects and entries,
-  which lead from one to the next. Start here.
-- **Operation groups** (`client.uploads`, `client.raw`, `client.entries`, …): each
-  method mirrors one NOMAD REST operation, with the same parameter names.
+```python
+project = client.data.project("UP1")
+entry = project["relax/vasprun.xml"].entry
+energy = entry.run[0].calculation[-1].energy.total.value
+print(energy.eV)
+```
+
+Every step is an object that knows its neighbours: a project its files and entries, a
+file the entry parsed from it, an entry its archive, and a reference the section it
+points to, even in another project. Names follow NOMAD's web interface and schemas, so
+the path you see in NOMAD is the path you write. Values come back with their units.
+
+Two styles are available and can be mixed:
+
+- **Data objects** (`client.data`): projects, files, entries, and archive sections.
+  Start here.
+- **Operation groups** (`client.uploads`, `client.raw`, `client.entries`,
+  `client.datasets`, `client.metainfo`): each method mirrors one NOMAD REST operation,
+  with the same parameter names. Every guide page shows the matching operation in a tab.
 
 !!! info "In development"
     The data layer is being built in increments. This section grows as each part
     lands and describes only what is available.
 
-## Summary
+## Start here
 
-| Task | Use | Works with |
+- [Getting started with data](getting-started.md): one script from files to published
+  results.
+- [How data objects work](objects.md): the object chain, lazy loading, one object per ID,
+  references, and every way to name a project or entry.
+
+## Guides { #examples }
+
+| Group | Page | What you do |
 | --- | --- | --- |
-| [Work with data objects](objects.md) | `client.data` | Projects, their files and entries, and entry metadata as connected objects |
-| [Upload and process data](upload.md) | `client.uploads` | An upload: your files, members, processing state, publishing |
-| [Browse and transfer raw files](raw-files.md) | `project["relax/POSCAR"]`, `client.raw` | Files and folders inside a project |
-| [Find entries and read metadata](entries.md) | `client.entries` | Entries and their searchable metadata |
-| [Read archive data](archive.md) | `client.entries`, `client.metainfo` | The parsed data of an entry and its schema |
-| [Collect entries in datasets](datasets.md) | `client.datasets` | Named, citable collections of entries |
-| [Work with units](units.md) | `nomad_python_api.units` | Stored SI values and their units |
+| **Projects** | [Upload and process data](upload.md) | Create, list, rename, process, publish, export, and delete projects (REST: uploads) |
+| | [Raw files](raw-files.md) | Paths in every form, browse folders, read, download, upload, create, and delete files |
+| **Entries** | [Entries and metadata](entries.md) | Search entries, read and edit metadata, aggregations, raw files of entries |
+| | [Navigate archive data](archive-objects.md) | `entry.run[0].system[-1].atoms`: sections, lists, units, references, loading |
+| | [Simulation data](simulation.md) | Program, method, structures, energies, forces, band gaps, DOS |
+| | [Workflows](workflows.md) | `workflow2`: inputs, outputs, tasks across entries and projects |
+| | [Custom schemas and ELN data](custom-schemas.md) | `entry.data` of your own schemas, Oasis plugins, references to simulations |
+| | [Archive queries](archive.md) | Select archive branches for one or many entries, download archives, schema packages |
+| **Collections** | [Datasets](datasets.md) | Group entries, assign DOIs |
+| **Values** | [Units and quantities](units.md) | Read stored SI values in eV, Å, °C, and other units |
+
+### Create, read, update, delete { #crud }
+
+| Object | Create | Read | Update | Delete |
+| --- | --- | --- | --- | --- |
+| Project | `client.data.create_project()` | `client.data.project()`, `.projects()`, `project.metadata` | `rename()`, `reprocess()`, `publish()`, `lift_embargo()` | `delete_project(confirm=True)` |
+| Folder, file | `folder.create_folder()`, `folder.upload_files()` | `project[path]`, iterate, `read_text()`, `download_file()` | `upload_files(replace_existing=True)` | `delete_file(confirm=True)`, `delete_folder(confirm=True)` |
+| Entry | NOMAD creates entries when it processes mainfiles | `client.data.entry()`, `project.entries`, `file.entry` | `entry.metadata.<field> = …`, `save_changes()` | Delete its mainfile |
+| Archive section | Written by NOMAD's parsers | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Read-only for parsed data | — |
+| Dataset | `client.datasets.create()` | `client.datasets.get()`, `.list()` | `client.entries.edit(metadata={"datasets": …})` | `client.datasets.delete()` |
+
+Members, roles, and ownership of projects follow later with the administration
+operations; until then use `client.uploads.edit()` and
+[Ownership transfers](../identity/ownership-transfers.md).
 
 ## How NOMAD organises data { #data-model }
 
 ```mermaid
 flowchart LR
-    upload["Upload<br/>(GUI: project)"] --> raw["Raw files<br/>your original files"]
+    upload["Project<br/>(REST: upload)"] --> raw["Raw files<br/>your original files"]
     raw -- "a parser recognises<br/>a mainfile" --> entry["Entry<br/>one result per mainfile"]
     entry --> metadata["Metadata<br/>small, searchable summary"]
     entry --> archive["Archive data<br/>run · data · workflow2 · results"]
+    archive -- "references" --> archive
 ```
 
-| Concept | What it is | Where NOMAD keeps it |
-| --- | --- | --- |
-| **Upload** | The container you create, share, and publish. The NOMAD web interface calls it a *project*. | A database record and a folder of files |
-| **Raw files** | Your original files, kept unchanged | File storage: a folder while unpublished, a zip after publishing |
-| **Entry** | One result NOMAD found in your files. Each file a parser recognises (a *mainfile*) becomes one entry. | A database record |
-| **Metadata** | The entry's small summary used for search: IDs, mainfile, authors, formula, method | The search index |
-| **Archive data** | The entry's full parsed data as a tree of sections and quantities | Archive files that support partial reads |
+| Concept | What it is | Where NOMAD keeps it | In the SDK |
+| --- | --- | --- | --- |
+| **Project** | The container you create, share, and publish. The REST API calls it an *upload*. | A database record and a folder of files | `Project` |
+| **Raw files** | Your original files, kept unchanged | File storage: a folder while unpublished, a zip after publishing | `RawDir`, `RawFile` |
+| **Entry** | One result NOMAD found in your files. Each file a parser recognises (a *mainfile*) becomes one entry. | A database record | `Entry` |
+| **Metadata** | The entry's small summary used for search: IDs, mainfile, authors, formula, method | The search index | `EntryMetadata` |
+| **Archive data** | The entry's full parsed data as a tree of sections and quantities | Archive files that support partial reads | `Section`, `SectionList` |
+| **Schema** | The definitions of sections and quantities: built in, from Oasis plugins, or custom | NOMAD's code, plugins, or schema files in projects | `m_def` of each section |
 
 NOMAD stores every number in SI units and keeps the unit in the schema. See
 [Units and quantities](units.md) for reading values in other units.
 
-## Workflows { #examples }
-
-- [Work with data objects](objects.md): open, list, and create projects, walk to their
-  entries, read and edit entry metadata, and pass objects between scripts as references.
-- [Upload and process data](upload.md): create an upload from files, wait for processing,
-  edit its metadata and members, publish it, export it as a bundle, or delete it.
-- [Raw files](raw-files.md): name files and folders with paths, browse folders, go between
-  files and entries, read and download files, upload more files, create folders, and
-  delete files.
-- [Entries and metadata](entries.md): search entries, choose the metadata fields to return,
-  count with aggregations, edit entry metadata, and download an entry's files.
-- [Archive data](archive.md): read the parts of an archive you need, for one entry or many,
-  download full archives, and look up schema packages.
-- [Datasets](datasets.md): collect entries into named datasets, assign DOIs, and delete
-  datasets.
-- [Units and quantities](units.md): read stored values in eV, Å, °C, and other units.
-
 ## API reference
 
-- [Python API](api.md) covers the operation groups, their parameters and return models,
-  and the errors they raise.
+- [Python API](api.md) covers the data objects, the operation groups, their parameters
+  and return models, accepted input forms, and the errors they raise.
 - [REST API](rest.md) maps every SDK method to its NOMAD REST route, scope, and fields.

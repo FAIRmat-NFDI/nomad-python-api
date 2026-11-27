@@ -36,15 +36,20 @@
       ],
       "calculation": [
         {"system_ref": "#/run/0/system/0", "method_ref": "#/run/0/method/0",
-         "energy": {"total": {"value": -1.7290e-18}}, "n_scf_iterations": 18},
+         "energy": {"total": {"value": -1.7290e-18}}, "n_scf_iterations": 18,
+         "forces": {"total": {"value": [[-8.0109e-11, -8.0109e-11, -8.0109e-11], [8.0109e-11, 8.0109e-11, 8.0109e-11]]}}},
         {"system_ref": "#/run/0/system/1", "method_ref": "#/run/0/method/0",
-         "energy": {"total": {"value": -1.7304e-18}}, "n_scf_iterations": 7}
+         "energy": {"total": {"value": -1.7304e-18}}, "n_scf_iterations": 7,
+         "forces": {"total": {"value": [[-1.6022e-12, -1.6022e-12, -1.6022e-12], [1.6022e-12, 1.6022e-12, 1.6022e-12]]}}}
       ]
     }
   ],
   "workflow2": {
     "m_def": "simulationworkflowschema.GeometryOptimization",
+    "name": "Geometry optimization",
+    "method": {"type": "cell_shape", "convergence_tolerance_force_maximum": 1.6022e-11},
+    "inputs": [{"name": "Input structure", "section": "#/run/0/system/0"}],
     "outputs": [{"name": "Output calculation", "section": "#/run/0/calculation/-1"}],
-    "results": {"optimization_steps": 2, "is_converged_geometry": true}
+    "results": {"optimization_steps": 2, "is_converged_geometry": true, "final_energy_difference": -1.4e-21}
   }
 }

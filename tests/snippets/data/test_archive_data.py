@@ -220,7 +220,7 @@ def test_schema_package(client, capsys):
         fields = [(q["name"], q.get("unit")) for q in section["quantities"]]
         print(section["name"], fields)
     # --8<-- [end:archive_schema_package]
-    assert lines(capsys) == ["Lab samples from upload UP7",
+    assert lines(capsys) == ["Lab samples from upload UPL",
                              "LabSample [('sample_id', None), ('mass', 'milligram'), ('anneal_T', 'kelvin')]"]
 
 
@@ -232,4 +232,4 @@ def test_schema_package_record(client, capsys):
     print(project)
     # --8<-- [end:archive_schema_package_record]
     out = lines(capsys)
-    assert out[0].startswith("defined in entry ") and out[1] == "<Project UP7>"
+    assert out[0].startswith("defined in entry ") and out[1] == "<Project UPL>"

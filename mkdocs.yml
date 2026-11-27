@@ -34,11 +34,18 @@ nav:
               - REST API: user/identity/rest.md
       - Data:
           - Overview: user/data/index.md
-          - Work with data objects: user/data/objects.md
-          - Upload and process data: user/data/upload.md
-          - Raw files: user/data/raw-files.md
-          - Entries and metadata: user/data/entries.md
-          - Archive data: user/data/archive.md
+          - Getting started: user/data/getting-started.md
+          - How data objects work: user/data/objects.md
+          - Projects:
+              - Upload and process data: user/data/upload.md
+              - Raw files: user/data/raw-files.md
+          - Entries:
+              - Entries and metadata: user/data/entries.md
+              - Navigate archive data: user/data/archive-objects.md
+              - Simulation data: user/data/simulation.md
+              - Workflows: user/data/workflows.md
+              - Custom schemas and ELN data: user/data/custom-schemas.md
+              - Archive queries: user/data/archive.md
           - Datasets: user/data/datasets.md
           - Units and quantities: user/data/units.md
           - Reference:

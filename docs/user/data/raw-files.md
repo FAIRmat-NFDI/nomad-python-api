@@ -423,4 +423,4 @@ processes the project again afterwards, as after an upload.
 
 - [Python API: files](api.md#raw-dir) and [raw-file operations](api.md#raw-operations)
 - [REST mapping](rest.md#raw-rest)
-- [Work with data objects](objects.md) for projects and entries
+- [How data objects work](objects.md) for projects and entries

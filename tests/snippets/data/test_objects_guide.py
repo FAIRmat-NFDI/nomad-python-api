@@ -74,7 +74,7 @@ def test_list_projects_limit(client, capsys):
     first_ten = list(client.data.projects(limit=10))
     print(len(first_ten))
     # --8<-- [end:objects_list_projects_limit]
-    assert lines(capsys) == ["1"]
+    assert lines(capsys) == ["3"]
 
 
 def test_list_projects_operation(client, capsys):

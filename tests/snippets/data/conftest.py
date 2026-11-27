@@ -1,12 +1,21 @@
 """A stateful stand-in for NOMAD's data routes, shared by the Data guide examples.
 
-It serves one silicon project: upload ``UP1`` (unpublished, processed) with the
-raw files under ``fixtures/si_vasp`` and one entry, ``E_relax``, whose archive is
-``fixtures/si_vasp/archive_E_relax.json``. New uploads get ``UP2``, ``UP3``, …
+It serves three silicon projects, each built from a fixture folder:
+
+* ``UP1`` "Si PBE relaxation" (unpublished): ``fixtures/si_vasp``, entry ``E_relax``
+* ``UPW`` "Si electronic structure" (published): ``fixtures/si_workflow``, entries
+  ``E_dos`` (a DOS calculation) and ``E_workflow`` (a workflow linking both projects)
+* ``UPL`` "Si wafer samples" (published): ``fixtures/si_eln``, entry ``E_sample``
+  (ELN data with a custom schema)
+
+Each ``archive_<entry_id>.json`` in a folder is one entry's archive. New uploads get
+``UP2``, ``UP3``, …
 """
 
+import copy
 import io
 import json
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -20,7 +29,12 @@ from nomad_python_api.uploads import _operations as upload_ops
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SI = FIXTURES / "si_vasp"
-ARCHIVE = json.loads((SI / "archive_E_relax.json").read_text(encoding="utf-8"))
+PROJECTS = {"UP1": ("Si PBE relaxation", SI, False),
+            "UPW": ("Si electronic structure", FIXTURES / "si_workflow", True),
+            "UPL": ("Si wafer samples", FIXTURES / "si_eln", True)}
+ARCHIVES = {path.stem.removeprefix("archive_"): json.loads(path.read_text(encoding="utf-8"))
+            for _, folder, _ in PROJECTS.values() for path in folder.glob("archive_*.json")}
+ARCHIVE = ARCHIVES["E_relax"]
 PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="utf-8"))
 
 
@@ -36,14 +50,46 @@ def _select(data, required):
     return picked
 
 
+def _get(data, dotted):
+    for part in dotted.split("."):
+        data = data.get(part) if isinstance(data, dict) else None
+    return data
+
+
+def _matches(entry, query):
+    """A small subset of NOMAD's search: exact values, lists, and {"all": [...]} / {"any": [...]}."""
+    for key, wanted in (query or {}).items():
+        value = entry.get(key) if key in entry else _get(entry, key)
+        values = value if isinstance(value, list) else [value]
+        if isinstance(wanted, dict) and "all" in wanted:
+            if not set(wanted["all"]) <= set(values):
+                return False
+        elif isinstance(wanted, dict) and "any" in wanted:
+            if not set(wanted["any"]) & set(values):
+                return False
+        elif isinstance(wanted, list):
+            if not set(wanted) <= set(values):
+                return False
+        elif wanted not in values:
+            return False
+    return True
+
+
 class FakeNomad:
     def __init__(self, server: Path):
         self.server = server
-        self.uploads = {"UP1": self._upload("UP1", "Si PBE relaxation", status="SUCCESS", entries=1)}
-        self.entries = {"E_relax": {
-            "entry_id": "E_relax", "upload_id": "UP1", "mainfile": "relax/vasprun.xml",
-            "parser_name": "parsers/vasp", "entry_type": "GeometryOptimization", "comment": None,
-            "published": False, "results": ARCHIVE["results"]}}
+        self.uploads, self.entries = {}, {}
+        self.archives = copy.deepcopy(ARCHIVES)
+        for upload_id, (name, _, published) in PROJECTS.items():
+            self.uploads[upload_id] = self._upload(upload_id, name, status="SUCCESS")
+            self.uploads[upload_id]["published"] = published
+        for entry_id, archive in ARCHIVES.items():
+            meta = archive["metadata"]
+            self.entries[entry_id] = {
+                "entry_id": entry_id, "upload_id": meta["upload_id"], "mainfile": meta["mainfile"],
+                "parser_name": meta["parser_name"], "entry_type": meta["entry_type"], "comment": None,
+                "published": PROJECTS[meta["upload_id"]][2], "results": archive.get("results", {})}
+            self.uploads[meta["upload_id"]]["entries"] += 1
         self.polls: dict[str, int] = {}
         self.requests: list[tuple[str, str]] = []
         self.datasets: dict[str, dict] = {}
@@ -57,6 +103,9 @@ class FakeNomad:
                 "current_process": "process_upload", "errors": [], "warnings": []}
 
     # ── helpers ──────────────────────────────────────────────────────────────
+    def _new_upload_id(self):
+        return f"UP{1 + sum(bool(re.fullmatch(r'UP\d+', key)) for key in self.uploads)}"
+
     def _snapshot(self, upload_id):
         return httpx.Response(200, json={"upload_id": upload_id, "data": self.uploads[upload_id]})
 
@@ -64,9 +113,37 @@ class FakeNomad:
         self.uploads[upload_id].update(process_running=True, process_status="PENDING")
         self.polls[upload_id] = 0
 
-    def _visible(self, owner):
-        return [e for e in self.entries.values() if owner in ("visible", "user", "staging", "all")
+    def _visible(self, owner, query=None):
+        hits = [e for e in self.entries.values() if owner in ("visible", "user", "staging", "all")
                 or (owner in (None, "public", "shared") and e["published"])]
+        if owner in ("user", "staging"):
+            hits = [e for e in hits if not e["published"]] if owner == "staging" else hits
+        return [e for e in hits if _matches(e, query)]
+
+    def _mainfile_entry(self, upload_id, path):
+        return next((e for e in self.entries.values()
+                     if e["upload_id"] == upload_id and e["mainfile"] == path), None)
+
+    def _store_files(self, request, target):
+        boundary = request.headers["Content-Type"].split("boundary=", 1)[1].encode()
+        for chunk in request.content.split(b"--" + boundary)[1:-1]:
+            head, _, data = chunk.partition(b"\r\n\r\n")
+            name = head.split(b'filename="', 1)[1].split(b'"', 1)[0].decode()
+            (target / name).write_bytes(data[:-2])
+
+    def _parse(self, upload_id):
+        """Processing: each new vasprun.xml becomes an entry with the example relaxation's archive."""
+        folder = self.server / upload_id
+        for path in sorted(folder.rglob("vasprun.xml")):
+            mainfile = path.relative_to(folder).as_posix()
+            if self._mainfile_entry(upload_id, mainfile):
+                continue
+            entry_id = f"E_{upload_id}" + (f"_{len(self.entries)}" if f"E_{upload_id}" in self.entries else "")
+            archive = copy.deepcopy(ARCHIVES["E_relax"])
+            archive["metadata"].update(entry_id=entry_id, upload_id=upload_id, mainfile=mainfile)
+            self.archives[entry_id] = archive
+            self.entries[entry_id] = {**self.entries["E_relax"], "entry_id": entry_id, "upload_id": upload_id,
+                                      "mainfile": mainfile, "comment": None, "published": False}
 
     def _zip(self, files):
         buffer = io.BytesIO()
@@ -74,6 +151,10 @@ class FakeNomad:
             for name, data in files:
                 archive.writestr(name, data)
         return httpx.Response(200, content=buffer.getvalue())
+
+    def _archive(self, entry, required):
+        return {"entry_id": entry["entry_id"], "upload_id": entry["upload_id"], "parser_name": entry["parser_name"],
+                "archive": _select(self.archives[entry["entry_id"]], required)}
 
     # ── routing ──────────────────────────────────────────────────────────────
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -97,12 +178,11 @@ class FakeNomad:
             return httpx.Response(200, json={"pagination": {"total": len(items)}, "data": items})
         if path == "/datasets":
             dataset_id = f"DS{len(self.datasets) + 1}"
+            selected = body.get("entries") or ([e["entry_id"] for e in self._visible("visible", body["query"])]
+                                               if body.get("query") else [])
             self.datasets[dataset_id] = {
                 "dataset_id": dataset_id, "dataset_name": body["dataset_name"], "user_id": "alice-id",
-                "dataset_type": body.get("dataset_type", "owned"),
-                "entries": list(body.get("entries") or [e["entry_id"] for e in self.entries.values()
-                                                       if body.get("query") and
-                                                       e["upload_id"] == body["query"].get("upload_id")]),
+                "dataset_type": body.get("dataset_type", "owned"), "entries": list(selected),
                 "doi": None, "dataset_create_time": "2026-11-27T10:00:00Z"}
             return httpx.Response(200, json={"dataset_id": dataset_id, "data": self.datasets[dataset_id]})
         dataset = self.datasets.get(parts[1])
@@ -119,7 +199,7 @@ class FakeNomad:
     def _uploads(self, request, path, body):
         parts = path.strip("/").split("/")
         if path == "/uploads/bundle":
-            upload_id = f"UP{len(self.uploads) + 1}"
+            upload_id = self._new_upload_id()
             self.uploads[upload_id] = self._upload(upload_id, "Si PBE relaxation (imported)")
             (self.server / upload_id).mkdir(parents=True)
             return self._snapshot(upload_id)
@@ -129,22 +209,29 @@ class FakeNomad:
                 if request.url.params.get("is_published") == "false":
                     items = [u for u in items if not u["published"]]
                 return httpx.Response(200, json={"query": {}, "pagination": {"total": len(items)}, "data": items})
-            upload_id = f"UP{len(self.uploads) + 1}"
+            upload_id = self._new_upload_id()
             self.uploads[upload_id] = self._upload(upload_id, request.url.params.get("upload_name"))
             (self.server / upload_id).mkdir(parents=True)
+            if "multipart" in request.headers.get("Content-Type", ""):
+                self._store_files(request, self.server / upload_id)
             self.polls[upload_id] = 0
             return self._snapshot(upload_id)
         upload_id, rest = parts[1], parts[2:]
-        upload = self.uploads[upload_id]
+        upload = self.uploads.get(upload_id)
+        if upload is None:
+            return httpx.Response(404, json={"detail": "The specified upload_id was not found."})
         folder = self.server / upload_id
         if not rest:
             if request.method == "DELETE":
+                if upload["published"]:
+                    return httpx.Response(400, json={"detail": "Published uploads cannot be deleted."})
                 upload.update(process_status="DELETED", process_running=False)
                 return self._snapshot(upload_id)
             self.polls[upload_id] = self.polls.get(upload_id, 0) + 1
             if upload["process_running"] and self.polls[upload_id] >= 2:
+                self._parse(upload_id)
                 upload.update(process_running=False, process_status="SUCCESS",
-                              entries=1 if upload_id == "UP1" else 0)
+                              entries=sum(e["upload_id"] == upload_id for e in self.entries.values()))
             return self._snapshot(upload_id)
         if rest == ["bundle"]:
             files = [("bundle_info.json", json.dumps({"upload_id": upload_id, "source": "nomad-lab.eu"}))]
@@ -192,17 +279,23 @@ class FakeNomad:
             if not target.exists():
                 return httpx.Response(404)
             relative = "/".join(rest[1:])
+
+            def info(child, child_path):
+                entry = self._mainfile_entry(upload_id, child_path)
+                return {"entry_id": entry["entry_id"], "parser_name": entry["parser_name"]} if entry else {}
+
             if target.is_file():
-                return httpx.Response(200, json={"path": relative, "access": "unpublished",
-                                                 "file_metadata": {"name": target.name, "size": target.stat().st_size,
-                                                                   **({"entry_id": "E_relax", "parser_name": "parsers/vasp"}
-                                                                      if target.name == "vasprun.xml" else {})}})
+                return httpx.Response(200, json={"path": relative, "access": "unpublished", "file_metadata": {
+                    "name": target.name, "size": target.stat().st_size, **info(target, relative)}})
             children = sorted(target.iterdir(), key=lambda child: child.name)
-            return httpx.Response(200, json={"path": relative, "access": "unpublished", "directory_metadata": {
-                "name": target.name, "content": [
-                    {"name": c.name, "is_file": c.is_file(), "size": c.stat().st_size if c.is_file() else None,
-                     "entry_id": "E_relax" if c.name == "vasprun.xml" else None,
-                     "parser_name": "parsers/vasp" if c.name == "vasprun.xml" else None} for c in children]}})
+            content = []
+            for c in children:
+                child_path = f"{relative}/{c.name}" if relative else c.name
+                content.append({"name": c.name, "is_file": c.is_file(),
+                                "size": c.stat().st_size if c.is_file() else None,
+                                "entry_id": None, "parser_name": None, **info(c, child_path)})
+            return httpx.Response(200, json={"path": relative, "access": "unpublished",
+                                             "directory_metadata": {"name": target.name, "content": content}})
         if rest == ["raw"] and request.method == "GET":
             return self._zip((str(p.relative_to(folder)).replace("\\", "/"), p.read_bytes())
                              for p in sorted(folder.rglob("*")) if p.is_file())
@@ -220,11 +313,7 @@ class FakeNomad:
         if rest[0] == "raw" and request.method == "PUT":
             target = folder.joinpath(*rest[1:])
             target.mkdir(parents=True, exist_ok=True)
-            boundary = request.headers["Content-Type"].split("boundary=", 1)[1].encode()
-            for chunk in request.content.split(b"--" + boundary)[1:-1]:
-                head, _, data = chunk.partition(b"\r\n\r\n")
-                name = head.split(b'filename="', 1)[1].split(b'"', 1)[0].decode()
-                (target / name).write_bytes(data[:-2])
+            self._store_files(request, target)
             if request.url.params.get("trigger_processing") != "false":
                 self._start(upload_id)
             return self._snapshot(upload_id)
@@ -239,31 +328,42 @@ class FakeNomad:
             return self._snapshot(upload_id)
         return httpx.Response(404)
 
+    def _entry_files(self, entry):
+        folder = self.server / entry["upload_id"] / Path(entry["mainfile"]).parent
+        prefix = Path(entry["mainfile"]).parent.as_posix()
+        files = sorted((p for p in folder.iterdir() if p.is_file()), key=lambda p: p.name)
+        return [(f"{prefix}/{p.name}" if prefix != "." else p.name, p) for p in files]
+
     def _entries(self, request, path, body):
         body = body or {}
         owner = body.get("owner")
+        query = body.get("query")
         if path == "/entries/query":
-            hits = self._visible(owner)
-            if "upload_id" in (body.get("query") or {}):
-                hits = [e for e in hits if e["upload_id"] == body["query"]["upload_id"]]
+            hits = self._visible(owner, query)
             aggregations = None
             if body.get("aggregations"):
-                aggregations = {"elements": {"terms": {"data": [{"value": "Si", "count": len(hits)}]}}}
+                counts = {}
+                for e in hits:
+                    for element in _get(e, "results.material.elements") or []:
+                        counts[element] = counts.get(element, 0) + 1
+                aggregations = {"elements": {"terms": {"data": [{"value": k, "count": v}
+                                                                for k, v in sorted(counts.items())]}}}
             include = (body.get("required") or {}).get("include")
+            size = (body.get("pagination") or {}).get("page_size")
             data = [{k: v for k, v in e.items() if not include or k in include or k.split(".")[0] in
                      {i.split(".")[0] for i in include}} for e in hits]
             return httpx.Response(200, json={"owner": owner or "public", "pagination": {"total": len(data)},
-                                             "data": data, "aggregations": aggregations})
+                                             "data": data[:size] if size is not None else data,
+                                             "aggregations": aggregations})
         if path == "/entries/archive/query":
-            hits = self._visible(owner)
-            return httpx.Response(200, json={"pagination": {"total": len(hits)}, "data": [
-                {"entry_id": e["entry_id"], "upload_id": e["upload_id"], "parser_name": e["parser_name"],
-                 "archive": _select(ARCHIVE, body["required"])} for e in hits]})
+            hits = self._visible(owner, query)
+            return httpx.Response(200, json={"pagination": {"total": len(hits)},
+                                             "data": [self._archive(e, body["required"]) for e in hits]})
         if path == "/entries/archive/download/query":
-            return self._zip((f"{e['entry_id']}.json", json.dumps(ARCHIVE)) for e in self._visible(owner))
+            return self._zip((f"{e['entry_id']}.json", json.dumps(self.archives[e["entry_id"]]))
+                             for e in self._visible(owner, query))
         if path == "/entries/edit":
-            selected = body.get("entries") or [e["entry_id"] for e in self.entries.values()
-                                               if e["upload_id"] == (body.get("query") or {}).get("upload_id")]
+            selected = body.get("entries") or [e["entry_id"] for e in self._visible("visible", query)]
             if not body.get("verify_only"):
                 for entry_id in selected:
                     for key, value in body["metadata"].items():
@@ -283,17 +383,14 @@ class FakeNomad:
                             self.entries[entry_id][key] = value
             return httpx.Response(200, json=body)
         if path == "/entries/rawdir/query":
-            data = []
-            for e in self._visible(owner):
-                folder = self.server / e["upload_id"] / Path(e["mainfile"]).parent
-                data.append({"entry_id": e["entry_id"], "upload_id": e["upload_id"], "mainfile": e["mainfile"],
-                             "files": [{"path": f"relax/{f.name}", "size": f.stat().st_size}
-                                       for f in sorted(folder.iterdir(), key=lambda f: f.name) if f.is_file()]})
+            data = [{"entry_id": e["entry_id"], "upload_id": e["upload_id"], "mainfile": e["mainfile"],
+                     "files": [{"path": name, "size": p.stat().st_size} for name, p in self._entry_files(e)]}
+                    for e in self._visible(owner, query)]
             return httpx.Response(200, json={"owner": owner or "public", "pagination": {"total": len(data)},
                                              "data": data})
         if path == "/entries/raw/query":
             return self._zip((f"{e['upload_id']}/{e['mainfile']}", (self.server / e["upload_id"] / e["mainfile"])
-                              .read_bytes()) for e in self._visible(owner))
+                              .read_bytes()) for e in self._visible(owner, query))
         parts = path.strip("/").split("/")
         entry = self.entries.get(parts[1])
         if entry is None:
@@ -303,18 +400,17 @@ class FakeNomad:
         if not rest:
             return httpx.Response(200, json={"entry_id": entry["entry_id"], "data": entry})
         if rest == ["archive", "query"]:
-            return httpx.Response(200, json={"entry_id": entry["entry_id"], "data": {
-                "entry_id": entry["entry_id"], "upload_id": entry["upload_id"], "parser_name": entry["parser_name"],
-                "archive": _select(ARCHIVE, body["required"])}})
+            return httpx.Response(200, json={"entry_id": entry["entry_id"],
+                                             "data": self._archive(entry, body["required"])})
         if rest == ["archive", "download"]:
-            return httpx.Response(200, content=json.dumps(ARCHIVE, indent=1).encode())
+            return httpx.Response(200, content=json.dumps(self.archives[entry["entry_id"]], indent=1).encode())
         if rest == ["rawdir"]:
-            files = sorted(folder.iterdir(), key=lambda p: p.name != "vasprun.xml")
+            files = sorted(self._entry_files(entry), key=lambda item: item[0] != entry["mainfile"])
             return httpx.Response(200, json={"entry_id": entry["entry_id"], "data": {
                 "entry_id": entry["entry_id"], "upload_id": entry["upload_id"], "mainfile": entry["mainfile"],
-                "files": [{"path": f"relax/{p.name}", "size": p.stat().st_size} for p in files if p.is_file()]}})
+                "files": [{"path": name, "size": p.stat().st_size} for name, p in files]}})
         if rest == ["raw"]:
-            return self._zip((f"relax/{p.name}", p.read_bytes()) for p in sorted(folder.iterdir()) if p.is_file())
+            return self._zip((name, p.read_bytes()) for name, p in self._entry_files(entry))
         if rest[0] == "raw":
             data = folder.joinpath(*rest[1:]).read_bytes()
             offset = int(request.url.params.get("offset", 0))
@@ -327,7 +423,8 @@ class FakeNomad:
 def nomad_data(nomad_http, monkeypatch, tmp_path):
     """Run an example in a fresh working folder against the fake NOMAD."""
     server, work = tmp_path / "server", tmp_path / "work"
-    shutil.copytree(SI, server / "UP1", ignore=shutil.ignore_patterns("archive_*.json"))
+    for upload_id, (_, folder, _) in PROJECTS.items():
+        shutil.copytree(folder, server / upload_id, ignore=shutil.ignore_patterns("archive_*.json"))
     shutil.copytree(SI / "relax", work / "relax")
     (work / "notes.md").write_text("# Relaxation notes\n")
     with zipfile.ZipFile(work / "unsafe.zip", "w") as archive:
