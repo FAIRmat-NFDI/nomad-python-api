@@ -175,6 +175,10 @@ archive edit are not registered.
 | Objects store IDs and their `NomadData` only. Rebinding (`client.data(obj)`) copies the ID after comparing normalised endpoints; pickling and copying raise `TypeError` | `_Bound`, `NomadData._key` |
 | References are parsed with a strict pattern; archive fragments are parsed but rejected until archive sections exist | `data/_references.py` |
 | Metadata edits are limited to `comment`, `references`, `external_id`; `save_changes` sends one `entries.edit` for the entry and never retries | `EntryMetadata` |
+| `RawDir`/`RawFile` are value objects (equal by project and path), not identity-mapped. Path keys go through `upload_path`, so every path form is validated the same way | `data/_files.py` |
+| A folder lookup keeps its first listing page when NOMAD reports no further page; child lookups then need no request. Writes through a folder clear its listing; other folder objects keep theirs until `refresh()` | `RawDir.__getitem__` |
+| Deletes need `confirm=True` (identity check, not truthiness); deleting the top folder maps to `raw.delete(delete_everything=True)` | `RawDir.delete_folder`, `RawFile.delete_file` |
+| The top folder downloads through `raw.download_upload` only for published projects, because NOMAD keeps the project zip only then | `RawDir.download_folder` |
 
 ## Data guide structure and examples
 
@@ -184,7 +188,10 @@ metadata, archive data, units) with one example per operation, and Python API an
 references. The examples run in CI against `tests/snippets/data/conftest.py`, a
 stateful fake of NOMAD's data routes that serves one silicon project (upload `UP1`,
 entry `E_relax`) from `tests/snippets/data/fixtures/si_vasp`, so every page tells the
-same story. Each example opens its own client and uses named arguments.
+same story. Object pages (data objects, raw files) show the client setup once and
+put equivalent call forms in content tabs, with the REST-aligned operation as the last
+tab; each tab is its own snippet marker, tested with a shared setup fixture. Examples
+use named arguments.
 
 ## Datasets, schemas, and bundles
 

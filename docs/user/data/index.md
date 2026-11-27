@@ -17,9 +17,9 @@ data. Two styles are available and can be mixed:
 
 | Task | Use | Works with |
 | --- | --- | --- |
-| [Work with data objects](objects.md) | `client.data` | Projects, their entries, and entry metadata as connected objects |
+| [Work with data objects](objects.md) | `client.data` | Projects, their files and entries, and entry metadata as connected objects |
 | [Upload and process data](upload.md) | `client.uploads` | An upload: your files, members, processing state, publishing |
-| [Browse and transfer raw files](raw-files.md) | `client.raw` | Files and folders inside an upload |
+| [Browse and transfer raw files](raw-files.md) | `project["relax/POSCAR"]`, `client.raw` | Files and folders inside a project |
 | [Find entries and read metadata](entries.md) | `client.entries` | Entries and their searchable metadata |
 | [Read archive data](archive.md) | `client.entries`, `client.metainfo` | The parsed data of an entry and its schema |
 | [Collect entries in datasets](datasets.md) | `client.datasets` | Named, citable collections of entries |
@@ -52,7 +52,8 @@ NOMAD stores every number in SI units and keeps the unit in the schema. See
   entries, read and edit entry metadata, and pass objects between scripts as references.
 - [Upload and process data](upload.md): create an upload from files, wait for processing,
   edit its metadata and members, publish it, export it as a bundle, or delete it.
-- [Raw files](raw-files.md): list folders, read and download files, upload more files, and
+- [Raw files](raw-files.md): name files and folders with paths, browse folders, go between
+  files and entries, read and download files, upload more files, create folders, and
   delete files.
 - [Entries and metadata](entries.md): search entries, choose the metadata fields to return,
   count with aggregations, edit entry metadata, and download an entry's files.

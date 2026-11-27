@@ -7,7 +7,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
 [REST reference](rest.md) maps each method to its NOMAD REST route.
 
 <nav class="api-reference-nav" aria-label="Data API sections">
-  <a href="#data-objects"><strong>Data objects</strong><span>Projects, entries, metadata, references</span></a>
+  <a href="#data-objects"><strong>Data objects</strong><span>Projects, files, entries, metadata, references</span></a>
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
@@ -22,6 +22,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
     | Type | Kind | Purpose |
     | --- | --- | --- |
     | [`NomadData`](#nomad-data), [`Project`](#project), [`Entry`](#entry), [`EntryMetadata`](#entry-metadata) | Data objects | `client.data` and the connected objects |
+    | [`RawDir`](#raw-dir), [`RawFile`](#raw-file) | Data objects | Folders and files in a project |
     | [`Reference`](#reference) | Dataclass | A portable `nomad:` reference |
     | [`UploadOperations`](#upload-operations) | Operation group | `client.uploads`: the `/uploads` REST operations |
     | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | Pydantic models | Upload and entry processing records |
@@ -49,7 +50,7 @@ the result until `refresh()`. See [Work with data objects](objects.md).
 
 | Member | Parameters | Returns | Scope |
 | --- | --- | --- | --- |
-| `project(project)` | A project ID, `Project`, or `Upload`. No request. | `Project` | — |
+| `project(project)` | A project ID, `Project`, or `Upload` (whose data is reused). No request. | `Project` | — |
 | `projects(*, published=None, limit=None)` | `published` filters by publication state. | Iterator of `Project` | `uploads:read` |
 | `create_project(name, *, files=(), embargo_months=0, wait=True, timeout=600)` | Name, local files, embargo for publication; wait for processing. | `Project` | `uploads:write` |
 | `entry(entry)` | An entry ID or `Entry`. No request. | `Entry` | — |
@@ -67,6 +68,8 @@ the result until `refresh()`. See [Work with data objects](objects.md).
 | `metadata` | The [`Upload`](#upload-model) record; reads once | `uploads:read` |
 | `name` | `metadata.upload_name` | `uploads:read` |
 | `entries` | `ProjectEntries`: iterate, `len()`, or `["entry_id"]` | `uploads:read` |
+| `files` | The top [`RawDir`](#raw-dir); no request | — |
+| `project[path]`, `project / path` | Shortcut for `project.files[path]` | `uploads:read` |
 | `reference` | `"nomad:/uploads/<id>"` | — |
 | `refresh()` | Reads the metadata again; returns the project | `uploads:read` |
 | `wait_until_processed(*, timeout=600)` | Waits until processing ends; returns the project | `uploads:read` |
@@ -82,6 +85,7 @@ Iterating a `Project` iterates its entries.
 | `metadata` | [`EntryMetadata`](#entry-metadata); reads once | `entries:read` |
 | `mainfile` | The mainfile path; from the listing when known | `entries:read` if not yet known |
 | `project` | The entry's `Project` | `entries:read` if not yet known |
+| `folder` | The [`RawDir`](#raw-dir) that holds the mainfile | `entries:read` if not yet known |
 | `reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>"` | `entries:read` if not yet known |
 | `refresh()` | Reads the metadata again; returns the entry | `entries:read` |
 
@@ -94,6 +98,40 @@ Iterating a `Project` iterates its entries.
 | `unsaved_changes` | The assigned fields not yet saved |
 | `save_changes(*, verify_only=False)` | Sends the changes with `entries.edit` (`entries:write`) and returns the metadata read again; with `verify_only=True`, NOMAD only checks them |
 | `to_rest()` | The fields as a plain dictionary |
+
+### RawDir { #raw-dir }
+
+A folder in a project. Get it with `project.files` (the top folder), `project["relax"]`,
+or `entry.folder`. See [Raw files](raw-files.md).
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `path`, `name`, `parent`, `project` | Path inside the project (`""` for the top folder), last path segment, containing folder (`None` at the top), and project | — |
+| `folder[path]`, `folder / path` | A `RawFile` or `RawDir`. `path` is `"a/b"` or a tuple `("a", "b")`. One request unless the child is known from this folder's listing. Raises `RawFileNotFoundError` if absent | `uploads:read` |
+| iterate, `name in folder` | The children as `RawFile`/`RawDir`, read page by page | `uploads:read` |
+| `files()`, `folders()` | Lists of the direct child files or folders | `uploads:read` |
+| `all_files()` | Iterator of every file below this folder, depth first | `uploads:read` |
+| `refresh()` | Forgets the known listing; returns the folder | — |
+| `download_folder(*, destination, replace_existing=False, glob_pattern=None, max_bytes=None)` | Saves the folder as one zip. The top folder only for published projects | `uploads:read` |
+| `upload_files(*, files, replace_existing=True, extract_archives=True, process=True, wait=True, timeout=600)` | Sends local files into this folder; returns the folder | `uploads:write` |
+| `create_folder(name)` | Creates a folder (and missing parents) inside this one; returns it | `uploads:write` |
+| `delete_folder(*, confirm=False, process=True, wait=True, timeout=600)` | Deletes the folder and its content; needs `confirm=True`. On the top folder: every file | `uploads:write` |
+
+### RawFile { #raw-file }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `path`, `name`, `parent`, `project` | As for `RawDir` | — |
+| `size` | Size in bytes from the listing | — |
+| `entry` | The `Entry` parsed from this file, or `None` if it is not a mainfile | — |
+| `read_bytes(*, offset=None, length=None, max_bytes=16 MiB)` | The content in memory | `uploads:read` |
+| `read_text(*, encoding="utf-8", errors="strict", max_bytes=16 MiB)` | The content as text | `uploads:read` |
+| `download_file(*, destination, replace_existing=False, max_bytes=None)` | Streams the file to `destination` | `uploads:read` |
+| `delete_file(*, confirm=False, process=True, wait=True, timeout=600)` | Deletes the file; needs `confirm=True` | `uploads:write` |
+
+Folders and files compare equal when they name the same path in the same project.
+After `upload_files`, `create_folder`, and deletes, the project's metadata holds the
+new processing state; with `wait=True` it is the state after processing.
 
 ### Reference { #reference }
 

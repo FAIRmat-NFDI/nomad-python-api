@@ -14,6 +14,7 @@ from ._references import Reference
 
 if TYPE_CHECKING:
     from .._client import NomadClient
+    from ._files import RawDir, RawFile
 
 _EDITABLE = frozenset({"comment", "references", "external_id"})
 
@@ -54,7 +55,8 @@ class NomadData:
 
     def project(self, project: Project | Upload | str) -> Project:
         """Return the project (REST: upload) with this ID. Its metadata loads on first use."""
-        return self._project(self._key(project, Project, "upload_id"))
+        snapshot = project if isinstance(project, Upload) else None
+        return self._project(self._key(project, Project, "upload_id"), snapshot)
 
     def projects(self, *, published: bool | None = None, limit: int | None = None) -> Iterator[Project]:
         """Iterate your projects, optionally only published or unpublished ones."""
@@ -155,6 +157,20 @@ class Project(_Bound):
     def __iter__(self) -> Iterator[Entry]:
         return iter(self.entries)
 
+    @property
+    def files(self) -> RawDir:
+        """The project's top folder. No request until you look inside."""
+        from ._files import RawDir
+
+        return RawDir(self)
+
+    def __getitem__(self, path: str | tuple[str, ...]) -> RawFile | RawDir:
+        """A file or folder: ``project["relax/INCAR"]`` is ``project.files["relax/INCAR"]``."""
+        return self.files[path]
+
+    def __truediv__(self, path: str | tuple[str, ...]) -> RawFile | RawDir:
+        return self.files[path]
+
     def refresh(self) -> Project:
         """Read the project's metadata from NOMAD again."""
         self._snapshot = self._data._client.uploads.get(self.id)
@@ -235,6 +251,14 @@ class Entry(_Bound):
     @property
     def mainfile(self) -> str:
         return self._summary.mainfile if self._summary is not None else self.metadata["mainfile"]
+
+    @property
+    def folder(self) -> RawDir:
+        """The project folder that holds the mainfile, e.g. to read files next to it."""
+        from ._files import RawDir
+
+        parent = self.mainfile.rpartition("/")[0]
+        return RawDir(self.project, parent)
 
     @property
     def reference(self) -> str:

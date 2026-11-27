@@ -191,14 +191,16 @@ class FakeNomad:
             relative = "/".join(rest[1:])
             if target.is_file():
                 return httpx.Response(200, json={"path": relative, "access": "unpublished",
-                                                 "file_metadata": {"name": target.name, "size": target.stat().st_size}})
-            children = sorted(target.iterdir())
+                                                 "file_metadata": {"name": target.name, "size": target.stat().st_size,
+                                                                   **({"entry_id": "E_relax", "parser_name": "parsers/vasp"}
+                                                                      if target.name == "vasprun.xml" else {})}})
+            children = sorted(target.iterdir(), key=lambda child: child.name)
             return httpx.Response(200, json={"path": relative, "access": "unpublished", "directory_metadata": {
                 "name": target.name, "content": [
                     {"name": c.name, "is_file": c.is_file(), "size": c.stat().st_size if c.is_file() else None,
                      "entry_id": "E_relax" if c.name == "vasprun.xml" else None,
                      "parser_name": "parsers/vasp" if c.name == "vasprun.xml" else None} for c in children]}})
-        if rest == ["raw"]:
+        if rest == ["raw"] and request.method == "GET":
             return self._zip((str(p.relative_to(folder)).replace("\\", "/"), p.read_bytes())
                              for p in sorted(folder.rglob("*")) if p.is_file())
         if rest[0] == "raw" and request.method == "GET":

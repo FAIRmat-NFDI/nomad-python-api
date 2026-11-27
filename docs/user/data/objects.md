@@ -1,16 +1,17 @@
 # Work with data objects
 
 `client.data` gives you NOMAD's data as connected Python objects. You start from a
-**project**, walk to its **entries**, and read or change their **metadata**, without
-handling IDs, pages, or REST bodies yourself. Each object knows how to reach the next
-one, so code reads like the NOMAD web interface: project → entries → entry → metadata.
+**project**, walk to its **files** and **entries**, and read or change their
+**metadata**, without handling IDs, pages, or REST bodies yourself. Each object knows
+how to reach the next one, so code reads like the NOMAD web interface:
+project → folder → file → entry → metadata.
 
-The operation groups (`client.uploads`, `client.entries`, …) are still there and do the
-work underneath. Use them when you need a REST option the objects do not offer; see
-[How objects relate to the operations](#objects-and-operations).
+The operation groups (`client.uploads`, `client.raw`, `client.entries`, …) are still
+there and do the work underneath. Every example below shows the matching operation in
+its last tab, **Operation**; use it when you need a REST option the objects do not
+offer. See also [How objects relate to the operations](#objects-and-operations).
 
-Each example opens its own client. Set `NOMAD_PAT` to a token from your deployment. The
-examples use project `UP1` ("Si PBE relaxation") with one entry, `E_relax`, from
+The examples use project `UP1` ("Si PBE relaxation") with one entry, `E_relax`, from
 [Upload and process data](upload.md#example-data).
 
 | Action | Required scope |
@@ -22,8 +23,22 @@ examples use project `UP1` ("Si PBE relaxation") with one entry, `E_relax`, from
 | Save metadata changes | `entries:write` |
 
 !!! info "Growing with each release"
-    This page covers projects, entries, and entry metadata. Raw-file trees, archive
-    sections, queries, typed models, and administration follow on the same objects.
+    This page covers projects, entries, and entry metadata; [Raw files](raw-files.md)
+    covers folders and files. Archive sections, queries, typed models, and
+    administration follow on the same objects.
+
+## Before you start { #setup }
+
+Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
+your deployment.
+
+```python
+--8<-- "tests/snippets/data/test_objects_guide.py:objects_setup"
+```
+
+Close the client with `client.close()` when you are done, or use
+`with NomadClient(...) as client:`. Tabs in the examples are **equivalent ways** to
+do the same thing.
 
 ## How the objects connect { #object-chain }
 
@@ -31,16 +46,20 @@ examples use project `UP1` ("Si PBE relaxation") with one entry, `E_relax`, from
 flowchart LR
     data["client.data"] -- "project(), projects(),<br/>create_project()" --> project["Project<br/>(REST: upload)"]
     data -- "entry(), resolve()" --> entry
+    project -- ".files, [path]" --> folder["RawDir / RawFile"]
+    folder -- ".entry" --> entry
     project -- ".entries, iterate" --> entry["Entry"]
     entry -- ".project" --> project
+    entry -- ".folder" --> folder
     entry -- ".metadata" --> metadata["EntryMetadata"]
 ```
 
 | Object | What it represents | Get it from |
 | --- | --- | --- |
 | `NomadData` | All data objects of one client | `client.data` |
-| `Project` | A NOMAD project, called *upload* in the REST API | `client.data.project("UP1")`, `client.data.projects()`, `client.data.create_project(...)` |
-| `Entry` | One result NOMAD parsed from a mainfile | `project.entries`, `client.data.entry("E_relax")`, a reference |
+| `Project` | A NOMAD project, called *upload* in the REST API | `client.data.project("UP1")`, `client.data.projects()`, `client.data.create_project(...)`, `entry.project` |
+| `RawDir`, `RawFile` | A folder or file in a project | `project["relax/POSCAR"]`, `project.files`, `entry.folder`; see [Raw files](raw-files.md) |
+| `Entry` | One result NOMAD parsed from a mainfile | `project.entries`, `client.data.entry("E_relax")`, `file.entry`, a reference |
 | `EntryMetadata` | The entry's searchable summary; a few fields can be edited | `entry.metadata` |
 
 Three rules hold for all objects:
@@ -49,7 +68,8 @@ Three rules hold for all objects:
   data, such as `project.name` or `entry.metadata`, reads it once. `refresh()` reads it
   again. Printing an object never sends a request.
 - **One object per ID.** Within one client, `client.data.project("UP1")` always returns
-  the same object, wherever you got it from. `entry.project is project` is `True`.
+  the same project and entry objects, wherever you got them from:
+  `entry.project is project` is `True`.
 - **Keys, not credentials.** An object holds its IDs and belongs to the client that
   made it. To use it with another client, pass it to that client (see
   [Use an object with another client](#rebind)). Objects cannot be pickled; send their
@@ -57,9 +77,9 @@ Three rules hold for all objects:
 
 ## Projects
 
-### Open a project
+### Open a project { #open-project }
 
-`project(id)` returns the project at once. Its metadata is read when you first need it.
+`project()` returns the project at once. Its metadata is read when you first need it.
 
 ```python
 --8<-- "tests/snippets/data/test_objects_guide.py:objects_open_project"
@@ -77,23 +97,75 @@ Only one request was sent: the first `print` shows just the ID, because nothing 
 been read yet. `project.metadata` is the full [`Upload`](api.md#upload-model) record:
 members, license, embargo, processing state, and publication.
 
-### List your projects
+A project can be named in several ways. All give the same object:
 
-`projects()` iterates your projects, page by page. `published=False` keeps only
-unpublished ones; `limit` stops after that many.
+=== "ID"
 
-```python
---8<-- "tests/snippets/data/test_objects_guide.py:objects_list_projects"
-```
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_project_by_id"
+    ```
 
-The example prints `UP1 Si PBE relaxation SUCCESS`. Each project already carries its
+    The upload ID, as shown in the web interface and in URLs.
+
+=== "Reference"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_project_by_reference"
+    ```
+
+    A [reference](#references) string saved earlier or received from another script.
+
+=== "Upload record"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_project_by_record"
+    ```
+
+    An `Upload` returned by an operation; its data is reused, so no extra request.
+
+=== "From an entry"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_project_by_entry"
+    ```
+
+    The project an entry belongs to.
+
+### List your projects { #list-projects }
+
+=== "Filter"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_list_projects"
+    ```
+
+    Prints `UP1 Si PBE relaxation SUCCESS`. `published=False` keeps only unpublished
+    projects; `published=True` only published ones.
+
+=== "Limit"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_list_projects_limit"
+    ```
+
+    Prints `1`. `limit` stops after that many projects.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_list_projects_operation"
+    ```
+
+    `client.uploads.list()` takes every REST filter, such as `roles` or `upload_name`.
+
+Projects are fetched page by page while you iterate. Each project already carries its
 metadata from the listing, so reading it sends no further request.
 
-### Create a project from files
+### Create a project from files { #create-project }
 
 `create_project()` sends your files, then waits until NOMAD has processed them. NOMAD
-extracts `.zip` and `.tar` files on arrival. This example uses the VASP relaxation from
-the example data:
+extracts `.zip` and `.tar` files on arrival. This example sends the VASP relaxation
+from the example data:
 
 === "relax/INCAR"
 
@@ -113,11 +185,30 @@ the example data:
     --8<-- "tests/snippets/data/fixtures/si_vasp/relax/POSCAR"
     ```
 
-```python
---8<-- "tests/snippets/data/test_objects_guide.py:objects_create_project"
-```
+=== "Wait for processing"
 
-The example prints `UP2 SUCCESS`.
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_create_project"
+    ```
+
+    Prints `UP2 SUCCESS`.
+
+=== "Return at once"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_create_project_no_wait"
+    ```
+
+    Prints `PENDING`, then `SUCCESS`. Useful when you start several projects and
+    wait for them later.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_create_project_operation"
+    ```
+
+    Prints `UP2 SUCCESS`. `client.uploads.create()` also offers `publish_directly`.
 
 | Argument | Meaning |
 | --- | --- |
@@ -127,11 +218,10 @@ The example prints `UP2 SUCCESS`.
 | `wait` | `True` (default) waits for processing; `False` returns at once |
 | `timeout` | Seconds to wait before `ProcessingTimeoutError` |
 
-With `wait=False`, call `project.wait_until_processed(timeout=600)` later. If the
-connection fails after the files were sent, `DataWriteOutcomeUnknownError` is raised:
-the project may exist, so list your projects before you try again.
+If the connection fails after the files were sent, `DataWriteOutcomeUnknownError` is
+raised: the project may exist, so list your projects before you try again.
 
-### Follow processing
+### Follow processing { #processing }
 
 | Method | What it does |
 | --- | --- |
@@ -139,57 +229,148 @@ the project may exist, so list your projects before you try again.
 | `project.reprocess(wait=True, timeout=600)` | Asks NOMAD to parse the files again (`uploads:process`) |
 | `project.refresh()` | Reads the project's metadata again |
 
-All three return the project, so they can be chained:
-`client.data.project("UP1").reprocess().metadata.process_status`.
+All three return the project, so they chain:
+
+```python
+--8<-- "tests/snippets/data/test_objects_guide.py:objects_reprocess"
+```
+
+The example prints `SUCCESS`.
 
 ## Entries
 
-### Walk from a project to its entries
+### Walk from a project to its entries { #entries }
 
-`project.entries` lists the entries; iterating the project itself does the same.
-`len(project.entries)` asks NOMAD for the count only.
+=== "`project.entries`"
 
-```python
---8<-- "tests/snippets/data/test_objects_guide.py:objects_entries"
-```
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_entries"
+    ```
 
-The example prints:
+    Prints `entries: 1`, `E_relax relax/vasprun.xml`, and `True`. `len()` asks
+    NOMAD for the count only.
 
-```text
-entries: 1
-E_relax relax/vasprun.xml
-True
-```
+=== "Iterate the project"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_entries_iterate_project"
+    ```
+
+    Prints `E_relax relax/vasprun.xml`.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_entries_operation"
+    ```
+
+    Returns `UploadEntry` records with processing details for each entry.
 
 `entry.mainfile` comes from the listing, so it costs no extra request.
-`project.entries["E_relax"]` picks one entry by ID without listing the others.
 
-### Read entry metadata
+### Name one entry { #entry-forms }
 
-`entry.metadata` reads the entry's metadata once. Read fields by attribute or by key;
-the names are NOMAD's metadata names, as in [Entries and metadata](entries.md).
+All forms give the same `Entry` object:
 
-```python
---8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata"
-```
+=== "ID"
 
-The example prints `relax/vasprun.xml parsers/vasp` and `Si2`. Tab completion lists the
-fields NOMAD returned. `metadata.to_rest()` returns them as a plain dictionary.
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_entry_by_id"
+    ```
 
-### Edit entry metadata
+=== "In a project"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_entry_in_project"
+    ```
+
+    Picks one entry without listing the others.
+
+=== "Reference"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_entry_by_reference"
+    ```
+
+=== "From its mainfile"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_entry_by_mainfile"
+    ```
+
+    See [Go between files and entries](raw-files.md#files-and-entries).
+
+### Read entry metadata { #metadata }
+
+`entry.metadata` reads the entry's metadata once. The field names are NOMAD's
+metadata names, as in [Entries and metadata](entries.md).
+
+=== "Attributes"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata"
+    ```
+
+    Prints `relax/vasprun.xml parsers/vasp`. Tab completion lists the fields NOMAD
+    returned.
+
+=== "Keys"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata_key"
+    ```
+
+    Prints `Si2`. Keys work for every field, also nested dictionaries such as
+    `results`.
+
+=== "Plain dictionary"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata_rest"
+    ```
+
+    Prints `['comment', 'entry_id', 'entry_type']`.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata_operation"
+    ```
+
+    `client.entries.get()` also takes `include` and `exclude` to limit the fields.
+
+### Edit entry metadata { #edit-metadata }
 
 `comment`, `references`, and `external_id` can be changed by assignment. Changes stay
 local until you call `save_changes()`.
 
-```python
---8<-- "tests/snippets/data/test_objects_guide.py:objects_edit_metadata"
-```
+=== "Save"
 
-The example prints the pending change, then
-`Converged: forces below 0.01 eV/Å` and `{}`.
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_edit_metadata"
+    ```
+
+    Prints the pending change, then `Converged: forces below 0.01 eV/Å` and `{}`.
+
+=== "Check first"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_edit_metadata_verify"
+    ```
+
+    Prints `{'comment': 'Converged'}`: NOMAD accepted the change, but nothing was
+    stored, and the change is still pending.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_edit_metadata_operation"
+    ```
+
+    Prints `Converged`. `client.entries.edit()` can also select entries with a
+    `query`, to edit many at once.
 
 - `unsaved_changes` shows what will be sent.
-- `save_changes(verify_only=True)` lets NOMAD check the change without applying it.
 - `save_changes()` sends one `POST /entries/edit` for this entry, reads the metadata
   again, and returns the new metadata.
 - Assigning any other field raises `AttributeError`. Project-level fields, such as the
@@ -211,13 +392,37 @@ turn it back into the object.
 --8<-- "tests/snippets/data/test_objects_guide.py:objects_references"
 ```
 
-The example prints the reference, `relax/vasprun.xml`, and `True`.
+The example prints `nomad:/uploads/UP1/archive/E_relax`. To turn it back into an
+object:
 
-`client.data.resolve(reference)` and `client.data(reference)` do the same. A bare ID
-such as `"UP1"` is rejected by `client.data(...)`, because it could name a project or an
-entry; use `project()` or `entry()` for IDs. References carry no token and no
-deployment address: resolve them with a client for the deployment that issued them.
-References into archive sections (`…#/run/0/...`) are not supported yet.
+=== "`resolve()`"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_resolve"
+    ```
+
+    Prints `relax/vasprun.xml`.
+
+=== "Call `client.data`"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_resolve_call"
+    ```
+
+    Short form of `resolve()`. It also accepts objects; see [rebinding](#rebind).
+
+=== "NOMAD's form"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_resolve_nomad_form"
+    ```
+
+    The form found in archive data, without `nomad:`.
+
+A bare ID such as `"UP1"` is rejected by `client.data(...)`, because it could name a
+project or an entry; use `project()` or `entry()` for IDs. References carry no token
+and no deployment address: resolve them with a client for the deployment that issued
+them. References into archive sections (`…#/run/0/...`) are not supported yet.
 
 ## Use an object with another client { #rebind }
 
@@ -234,8 +439,7 @@ because IDs are only valid where they were issued.
 
 ## How objects relate to the operations { #objects-and-operations }
 
-Every object method calls one documented operation. Use the operation directly for
-options the objects do not expose.
+Every object method calls one documented operation.
 
 | Object call | Operation it uses | REST route |
 | --- | --- | --- |
@@ -245,11 +449,18 @@ options the objects do not expose.
 | `project.wait_until_processed()` | `uploads.wait()` | `GET /uploads/{upload_id}` |
 | `project.reprocess()` | `uploads.begin_process()` | `POST /uploads/{upload_id}/action/process` |
 | `project.entries`, `len(project.entries)` | `uploads.list_entries()` | `GET /uploads/{upload_id}/entries` |
+| `project["path"]`, iterating a folder | `raw.get_rawdir()`, `raw.list_dir()` | `GET /uploads/{upload_id}/rawdir/{path}` |
+| `file.read_bytes()`, `file.read_text()`, `file.download_file()` | `raw.read_bytes()`, `raw.download()` | `GET /uploads/{upload_id}/raw/{path}` |
+| `folder.download_folder()` | `raw.download(compress=True)`; `raw.download_upload()` for the top folder | `GET /uploads/{upload_id}/raw/{path}`, `GET /uploads/{upload_id}/raw` |
+| `folder.upload_files()` | `raw.upload_files()` | `PUT /uploads/{upload_id}/raw/{path}` |
+| `folder.create_folder()` | `raw.create_dir()` | `POST /uploads/{upload_id}/raw-create-dir/{path}` |
+| `file.delete_file()`, `folder.delete_folder()` | `raw.delete()` | `DELETE /uploads/{upload_id}/raw/{path}` |
 | `entry.metadata`, `entry.refresh()` | `entries.get()` | `GET /entries/{entry_id}` |
 | `metadata.save_changes()` | `entries.edit(entries=[entry_id])` | `POST /entries/edit` |
 
 ## Related
 
 - [Python API: data objects](api.md#data-objects)
+- [Raw files](raw-files.md) for folders and files
 - [Upload and process data](upload.md) for every project option
 - [Entries and metadata](entries.md) for searches across projects
