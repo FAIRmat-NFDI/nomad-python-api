@@ -1,5 +1,9 @@
 # Datasets
 
+This page shows the REST-aligned `client.datasets` operations. To work with datasets as
+objects (`client.data.datasets.create()`, `dataset.entries`, `dataset.add_entries()`), see
+[Administer projects and datasets](admin.md#datasets).
+
 Use `client.datasets` to group entries into a named, citable collection. A dataset can
 combine entries from several projects, including projects of other users, and can
 receive a DOI so the collection can be cited in a paper.

@@ -243,6 +243,17 @@ flowchart LR
 | `publish` serializes declarations in NOMAD's package form (`type_kind`/`type_data`, inner references `#/definitions/section_definitions/i`) | `definitions_document` |
 | `of_type` with a custom class filters `entry_type` by section name, because custom qualified names are deployment-specific references | `EntryQuery.of_type` |
 
+## Administration and workflow graphs
+
+| Rule | Where |
+| --- | --- |
+| Member changes become one `uploads.edit` with `{"coauthors"/"reviewers"/"…_groups": {"add"/"remove": [...]}}`; the main author only changes through ownership transfers | `data/_admin.py` |
+| `Project` exposes `ownership_resource_type`/`ownership_resource_id`, so the existing ownership-transfer operations accept it without changes | `Project` |
+| `Dataset` objects are identity-mapped like projects and entries; their entries are a query on `datasets.dataset_id`; DOI and delete need `confirm=True` | `Dataset`, `Datasets` |
+| Workflow graphs go level by level: all task targets of a level are found first (mainfile references need a folder lookup), then their `workflow2` sections are read with one `entries.iter_archives(query={"entry_id": {"any": …}})` | `data/_workflow.py` |
+| Ancestors per path detect cycles; nodes seen through another branch are `repeated`; unreadable entries are `inaccessible`; nodes beyond `max_depth` are `truncated` and not read | `build` |
+| Archive reads record the entry's `upload_id` from the response, so relative references need no metadata request | `ArchiveRoot.m_load` |
+
 ## Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and

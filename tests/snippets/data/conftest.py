@@ -35,6 +35,8 @@ PROJECTS = {"UP1": ("Si PBE relaxation", SI, False),
 ARCHIVES = {path.stem.removeprefix("archive_"): json.loads(path.read_text(encoding="utf-8"))
             for _, folder, _ in PROJECTS.values() for path in folder.glob("archive_*.json")}
 ARCHIVE = ARCHIVES["E_relax"]
+USERS = {uid: {"user_id": uid, "username": name.split()[0].lower(), "name": name}
+         for uid, name in (("alice-id", "Alice Example"), ("bob-id", "Bob Example"), ("carol-id", "Carol Example"))}
 CREATED = {"UP1": "2026-11-18T09:00:00+00:00", "UPW": "2026-11-19T09:00:00+00:00",
            "UPL": "2026-11-20T09:00:00+00:00"}
 PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="utf-8"))
@@ -79,7 +81,7 @@ def _matches(entry, query):
             if _matches(entry, wanted):
                 return False
             continue
-        values = _get(entry, key)
+        values = list(entry.get("datasets") or []) if key == "datasets.dataset_id" else _get(entry, key)
         if isinstance(wanted, dict):
             checks = {"all": lambda w: set(w) <= set(values), "any": lambda w: bool(set(w) & set(values)),
                       "none": lambda w: not set(w) & set(values),
@@ -137,6 +139,7 @@ class FakeNomad:
         self.polls: dict[str, int] = {}
         self.requests: list[tuple[str, str]] = []
         self.datasets: dict[str, dict] = {}
+        self.transfers: list[dict] = []
 
     @staticmethod
     def _upload(upload_id, name, *, status="PENDING", entries=0):
@@ -247,6 +250,16 @@ class FakeNomad:
             return self._datasets(request, path, body)
         if path.startswith("/metainfo/"):
             return httpx.Response(200, json=PACKAGE)
+        if path.startswith("/users"):
+            user = USERS.get(path.rsplit("/", 1)[-1] if path != "/users/me" else "alice-id")
+            return httpx.Response(200, json=user) if user else httpx.Response(404, json={"detail": "not found"})
+        if path == "/ownership-transfers" and request.method == "POST":
+            self.transfers.append(body)
+            return httpx.Response(200, json={
+                "transfer_id": f"T{len(self.transfers)}", "resource_type": body["resource_type"],
+                "resource_id": body["resource_id"], "resource_name": self.uploads[body["resource_id"]]["upload_name"],
+                "source_user_id": "alice-id", "target_user_id": body["target_user"],
+                "requested_at": "2026-11-28T10:00:00Z", "updated_at": "2026-11-28T10:00:00Z"})
         return self._uploads(request, path, body)
 
     def _datasets(self, request, path, body):
@@ -262,6 +275,8 @@ class FakeNomad:
                 "dataset_id": dataset_id, "dataset_name": body["dataset_name"], "user_id": "alice-id",
                 "dataset_type": body.get("dataset_type", "owned"), "entries": list(selected),
                 "doi": None, "dataset_create_time": "2026-11-27T10:00:00Z"}
+            for entry_id in selected:                      # NOMAD records the dataset on each entry
+                self.entries[entry_id]["datasets"] = [*(self.entries[entry_id].get("datasets") or []), dataset_id]
             return httpx.Response(200, json={"dataset_id": dataset_id, "data": self.datasets[dataset_id]})
         dataset = self.datasets.get(parts[1])
         if dataset is None:

@@ -39,6 +39,7 @@ Two styles are available and can be mixed:
 | Group | Page | What you do |
 | --- | --- | --- |
 | **Projects** | [Upload and process data](upload.md) | Create, list, rename, process, publish, export, and delete projects (REST: uploads) |
+| | [Administer projects and datasets](admin.md) | Members and roles, ownership, embargo and publication, datasets as objects, bundles |
 | | [Raw files](raw-files.md) | Paths in every form, browse folders, read, download, upload, create, and delete files |
 | **Entries** | [Entries and metadata](entries.md) | Search entries, read and edit metadata, aggregations, raw files of entries |
 | | [Search entries and build tables](search.md) | `client.data.entries.filter(F.…)`: typed fields, units, `of_type`, sort, values, tables, counts |
@@ -56,16 +57,15 @@ Two styles are available and can be mixed:
 
 | Object | Create | Read | Update | Delete |
 | --- | --- | --- | --- | --- |
-| Project | `client.data.create_project()` | `client.data.project()`, `.projects()`, `project.metadata` | `rename()`, `reprocess()`, `publish()`, `lift_embargo()` | `delete_project(confirm=True)` |
+| Project | `client.data.create_project()`, `client.data.import_bundle()` | `client.data.project()`, `.projects()`, `project.metadata`, `project.members` | `rename()`, `add_member()`, `remove_member()`, `set_embargo()`, `transfer_ownership()`, `reprocess()`, `publish()`, `lift_embargo()` | `delete_project(confirm=True)` |
 | Folder, file | `folder.create_folder()`, `folder.upload_files()` | `project[path]`, iterate, `read_text()`, `download_file()` | `upload_files(replace_existing=True)` | `delete_file(confirm=True)`, `delete_folder(confirm=True)` |
 | Entry | `project.create_entry(data, file_name=…)`; NOMAD also creates entries for every mainfile it parses | `client.data.entry()`, `project.entries`, `file.entry`, `client.data.entries.filter()` | `entry.metadata.<field> = …`, `save_changes()` | Delete its mainfile |
 | Archive section | Parsers write parsed data; you write `data` with `create_entry()` | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | `entry.data.<name> = …`, `entry.save_changes()` for ELN and custom data; parsed data is read-only | — |
 | Custom schema | `project.schemas.publish(*classes)`, or upload a schema file | `project.schemas`, `entry.data.m_definition` | Publish again | Delete its file |
-| Dataset | `client.datasets.create()` | `client.datasets.get()`, `.list()` | `client.entries.edit(metadata={"datasets": …})` | `client.datasets.delete()` |
+| Dataset | `client.data.datasets.create()` | `client.data.datasets[id]`, iterate, `find()`, `dataset.entries`, `entry.datasets` | `add_entries()`, `remove_entries()`, `assign_doi(confirm=True)` | `delete(confirm=True)` |
 
-Members, roles, and ownership of projects follow later with the administration
-operations; until then use `client.uploads.edit()` and
-[Ownership transfers](../identity/ownership-transfers.md).
+See [Administer projects and datasets](admin.md) for members, ownership, publication,
+and datasets.
 
 ## How NOMAD organises data { #data-model }
 

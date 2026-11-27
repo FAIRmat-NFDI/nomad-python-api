@@ -347,8 +347,10 @@ class ArchiveRoot(Section):
         if not everything and not wanted:
             return self
         required: Any = "*" if everything else {name: "*" for name in wanted}
-        archive = self._entry._data._client.entries.get_archive(self._entry.id, required=required).archive
-        self._store(archive, wanted, complete=everything)
+        result = self._entry._data._client.entries.get_archive(self._entry.id, required=required)
+        if getattr(result, "upload_id", None) and self._entry._upload_id is None:
+            self._entry._upload_id = result.upload_id      # saves a metadata read for relative references
+        self._store(result.archive, wanted, complete=everything)
         return self
 
     def _store(self, archive: dict[str, Any], wanted: list[str], *, complete: bool = False) -> None:

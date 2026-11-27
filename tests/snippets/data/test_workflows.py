@@ -136,3 +136,54 @@ def test_find_workflows(client, capsys):
         print(metadata["entry_id"], workflow.name, len(workflow.tasks), "tasks")
     # --8<-- [end:wf_find]
     assert lines(capsys) == ["E_workflow Si relaxation and density of states 2 tasks"]
+
+
+# ── graphs ─────────────────────────────────────────────────────────────────────
+def test_full_graph(client, nomad_data, capsys):
+    # --8<-- [start:wf_full_graph]
+    graph = client.data.entry("E_workflow").workflow_graph(max_depth=5)
+    print(graph)
+    print(repr(graph), "| archive requests:", graph.requests)
+    # --8<-- [end:wf_full_graph]
+    assert lines(capsys) == [
+        "Si relaxation and density of states (Workflow, E_workflow)",
+        "  Geometry optimization (GeometryOptimization, E_relax)",
+        "  Density of states (SinglePoint, E_dos)",
+        "<WorkflowGraph 'Si relaxation and density of states': 3 nodes, 0 not followed> | archive requests: 1",
+    ]
+
+
+def test_graph_nodes(client, capsys):
+    # --8<-- [start:wf_graph_nodes]
+    graph = client.data.entry("E_workflow").workflow_graph()
+    for node in graph.walk():
+        print(f"{node.depth} {node.kind:22} {node.entry_id:11} in={node.inputs} out={node.outputs}")
+    # --8<-- [end:wf_graph_nodes]
+    assert lines(capsys) == [
+        "0 Workflow               E_workflow  in=[('Input structure', 'E_relax:/run/0/system/0')] "
+        "out=[('Density of states', 'dos/vasprun.xml:/run/0/calculation/0')]",
+        "1 GeometryOptimization   E_relax     in=[('Input structure', 'E_relax:/run/0/system/0')] "
+        "out=[('Output calculation', 'E_relax:/run/0/calculation/-1')]",
+        "1 SinglePoint            E_dos       in=[('Input structure', 'E_dos:/run/0/system/0')] "
+        "out=[('Output calculation', 'E_dos:/run/0/calculation/0')]",
+    ]
+
+
+def test_graph_depth(client, capsys):
+    # --8<-- [start:wf_graph_depth]
+    graph = client.data.entry("E_workflow").workflow_graph(max_depth=0)
+    print(graph)
+    print([node.state for node in graph.problems])
+    # --8<-- [end:wf_graph_depth]
+    assert lines(capsys) == ["Si relaxation and density of states (Workflow, E_workflow)",
+                             "  Geometry optimization (…, E_relax)  [truncated]",
+                             "  Density of states (…, E_dos)  [truncated]", "['truncated', 'truncated']"]
+
+
+def test_graph_mermaid(client, capsys):
+    # --8<-- [start:wf_graph_mermaid]
+    print(client.data.entry("E_workflow").workflow_graph().to_mermaid())
+    # --8<-- [end:wf_graph_mermaid]
+    out = lines(capsys)
+    assert out[0] == "flowchart LR" and 'n0["Si relaxation and density of states<br/>Workflow"]' in out[1]
+    assert "    n0 --> n1" in out and "    n0 --> n2" in out

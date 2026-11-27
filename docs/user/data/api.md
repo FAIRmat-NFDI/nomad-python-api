@@ -12,6 +12,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
   <a href="#models"><strong>Typed models</strong><span>A class per NOMAD definition</span></a>
   <a href="#queries"><strong>Queries</strong><span>Typed fields, filters, tables</span></a>
   <a href="#custom-schemas"><strong>Custom schemas</strong><span>schemas.py, create, save, publish</span></a>
+  <a href="#administration"><strong>Administration</strong><span>Members, datasets, bundles, graphs</span></a>
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
@@ -339,6 +340,39 @@ Supported annotations: `str`, `int`, `float`, `bool`, `datetime`, `Literal[...]`
 
 `SchemaMismatchError` (in `nomad_python_api.exceptions`) lists every difference between
 a class and NOMAD's schema in `problems`.
+
+## Administration { #administration .api-reference-section }
+
+See [Administer projects and datasets](admin.md).
+
+### Project members and ownership { #project-admin }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `members` | `Members`: `main_author`, `coauthors`, `reviewers`, `coauthor_groups`, `reviewer_groups`, `writers`, `viewers` (IDs); `role_of(member)` | `uploads:read` |
+| `member_users()` | `{"main_author": [User], "coauthor": [...], "reviewer": [...]}` | `uploads:read` |
+| `add_member(*members, role="coauthor")`, `remove_member(*members, role=None)` | Users (`User`, `Account`, ID, `{"user_id"}`) or groups (`Group`, `{"group_id"}`); one edit per call | `uploads:write` |
+| `set_embargo(months)` | 0 to 36 months, before publishing | `uploads:write` |
+| `transfer_ownership(*, to)`, `ownership_transfers` | Creates an [ownership transfer](../identity/api.md); the bound transfer operations | `uploads:write` |
+| `download_bundle(*, destination, include_raw_files=None, include_archive_files=None, include_datasets=None, include_schemas=None, replace_existing=False)` | The bundle zip | `uploads:export` |
+| `client.data.import_bundle(*, file, embargo_months=0, wait=True, timeout=600)` | The imported `Project` (administrators) | `uploads:import` |
+
+### Datasets as objects { #dataset-objects }
+
+`client.data.datasets` creates and finds datasets: `create(name, *, entries=(), query=None)`,
+`datasets[id]`, iteration over your datasets, `find(**filters)`. A `Dataset` has `id`,
+`name`, `doi`, `record` (the REST [`Dataset` model](#dataset-model)), `entries` (an
+[`EntryQuery`](#entry-query)), `add_entries(*entries, query=None)`,
+`remove_entries(...)`, `assign_doi(*, confirm=False)`, `delete(*, confirm=False)`, and
+`refresh()`. `entry.datasets` lists an entry's datasets.
+
+### Workflow graphs { #workflow-graph }
+
+`entry.workflow_graph(*, max_depth=10)` returns a `WorkflowGraph`: `root`, `nodes`,
+`walk()`, `problems`, `requests` (archive requests made), `to_mermaid()`, and a tree as
+`str()`. Each `WorkflowNode` has `key`, `name`, `kind`, `entry_id`, `depth`, `state`
+(`ok`, `truncated`, `inaccessible`, `cycle`, `repeated`), `section`, `children`, `inputs`,
+and `outputs` (`(name, "entry:path")` pairs).
 
 ## Uploads { #upload-operations .api-reference-section }
 

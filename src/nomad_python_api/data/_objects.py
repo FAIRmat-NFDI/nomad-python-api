@@ -13,7 +13,14 @@ from ..uploads._operations import upload_id as _upload_id
 from ._references import Reference
 
 if TYPE_CHECKING:
+    from os import PathLike as _PathLike
+    from pathlib import Path
+
     from .._client import NomadClient
+    from ..ownership._models import OwnershipTransfer
+    from ..ownership._operations import BoundOwnershipTransferOperations
+    from ._admin import Dataset, Datasets, Members
+    from ._workflow import WorkflowGraph
     from ._schemas import ProjectSchemas
     from ._archive import ArchiveRoot, Section, SectionList
     from ._query import EntryQuery
@@ -77,6 +84,20 @@ class NomadData:
         from ._query import EntryQuery
 
         return EntryQuery(self)
+
+    @property
+    def datasets(self) -> Datasets:
+        """Create datasets, and list or find yours: ``client.data.datasets.create("Si PBE")``."""
+        from ._admin import Datasets
+
+        return Datasets(self)
+
+    def import_bundle(self, *, file: str | _PathLike[str], embargo_months: int = 0, wait: bool = True,
+                      timeout: float = 600) -> Project:
+        """Import a project bundle (administrators only, ``uploads:import``) and return the new project."""
+        from ._admin import import_bundle
+
+        return import_bundle(self, file=file, embargo_months=embargo_months, wait=wait, timeout=timeout)
 
     def search(self, *, owner: str = "visible") -> EntryQuery:
         """Search with another ``owner``, such as ``"public"``, ``"user"``, or ``"shared"``."""
@@ -173,6 +194,68 @@ class Project(_Bound):
     @property
     def name(self) -> str | None:
         return self.metadata.upload_name
+
+    # ── members and ownership ───────────────────────────────────────────────
+    @property
+    def members(self) -> Members:
+        """The project's main author, coauthors, and reviewers (users and groups), as IDs."""
+        from ._admin import members_of
+
+        return members_of(self)
+
+    def member_users(self) -> dict[str, list]:
+        """The members' user records by role: ``{"main_author": [...], "coauthor": [...], "reviewer": [...]}``."""
+        from ._admin import member_users
+
+        return member_users(self)
+
+    def add_member(self, *members: object, role: str = "coauthor") -> Project:
+        """Add users or groups as ``"coauthor"`` (can edit) or ``"reviewer"`` (can read) (``uploads:write``)."""
+        from ._admin import change_members
+
+        return change_members(self, members, role, "add")
+
+    def remove_member(self, *members: object, role: str | None = None) -> Project:
+        """Remove users or groups from a role, or from every role when ``role`` is omitted."""
+        from ._admin import change_members
+
+        return change_members(self, members, role, "remove")
+
+    def set_embargo(self, months: int) -> Project:
+        """Set the embargo applied at publication, 0 to 36 months (unpublished projects, ``uploads:write``)."""
+        if type(months) is not int or not 0 <= months <= 36:
+            raise ValueError("months must be a whole number from 0 to 36.")
+        if self.metadata.published:
+            raise ValueError(f"{self.id} is published; an embargo can only be lifted now (lift_embargo).")
+        self._snapshot = self._data._client.uploads.edit(self.id, metadata={"embargo_length": months})
+        return self
+
+    @property
+    def ownership_resource_type(self) -> str:
+        return "upload"
+
+    @property
+    def ownership_resource_id(self) -> str:
+        return self.id
+
+    @property
+    def ownership_transfers(self) -> BoundOwnershipTransferOperations:
+        """Ownership transfers of this project: ``create(target=…)``, ``get()``."""
+        return self._data._client.ownership_transfers.for_resource(self)
+
+    def transfer_ownership(self, *, to: object) -> OwnershipTransfer:
+        """Offer the project to another user; it moves when they accept (``uploads:write``)."""
+        return self.ownership_transfers.create(target=to)
+
+    def download_bundle(self, *, destination: str | _PathLike[str], include_raw_files: bool | None = None,
+                        include_archive_files: bool | None = None, include_datasets: bool | None = None,
+                        include_schemas: bool | None = None, replace_existing: bool = False) -> Path:
+        """Export the project as a bundle zip for another deployment (``uploads:export``)."""
+        from ._admin import download_bundle
+
+        return download_bundle(self, destination=destination, include_raw_files=include_raw_files,
+                               include_archive_files=include_archive_files, include_datasets=include_datasets,
+                               include_schemas=include_schemas, replace_existing=replace_existing)
 
     @property
     def reference(self) -> str:
@@ -417,6 +500,19 @@ class Entry(_Bound):
     def data(self) -> Section:
         """``archive.data``: schema-defined data, such as ELN entries and custom schemas."""
         return self.archive.data
+
+    @property
+    def datasets(self) -> list[Dataset]:
+        """The datasets this entry belongs to."""
+        from ._admin import datasets_of
+
+        return datasets_of(self)
+
+    def workflow_graph(self, *, max_depth: int = 10) -> WorkflowGraph:
+        """The tasks below ``workflow2``, followed across entries and projects, one request per level."""
+        from ._workflow import build
+
+        return build(self, max_depth=max_depth)
 
     def prefetch(self, *sections: str) -> Entry:
         """Read these top-level archive sections now, in one request; ``"*"`` reads all of them."""

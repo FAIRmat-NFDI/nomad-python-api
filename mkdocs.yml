@@ -39,6 +39,7 @@ nav:
           - Projects:
               - Upload and process data: user/data/upload.md
               - Raw files: user/data/raw-files.md
+              - Administer projects and datasets: user/data/admin.md
           - Entries:
               - Entries and metadata: user/data/entries.md
               - Search entries and build tables: user/data/search.md

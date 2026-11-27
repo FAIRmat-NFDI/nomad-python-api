@@ -142,6 +142,57 @@ Si relaxation and density of states (Workflow, E_workflow)
 
 `"tasks" in workflow` checks whether a section has tasks without raising an error.
 
+## The whole graph at once { #full-graph }
+
+`entry.workflow_graph()` follows the tasks down to `max_depth` levels and returns a
+graph. Entries of one level are read together in one archive request, and nothing
+fails halfway: tasks that cannot be followed are kept and marked.
+
+=== "Tree"
+
+    ```python
+    --8<-- "tests/snippets/data/test_workflows.py:wf_full_graph"
+    ```
+
+    Prints the tree and `<WorkflowGraph 'Si relaxation and density of states': 3 nodes,
+    0 not followed> | archive requests: 1`: both tasks' workflows came in one request.
+
+=== "Nodes, inputs, outputs"
+
+    ```python
+    --8<-- "tests/snippets/data/test_workflows.py:wf_graph_nodes"
+    ```
+
+    Prints each node with its depth, kind, entry, and the `(name, entry:path)` of its
+    inputs and outputs, without reading the referenced sections.
+
+=== "Depth limit"
+
+    ```python
+    --8<-- "tests/snippets/data/test_workflows.py:wf_graph_depth"
+    ```
+
+    Prints the root with both tasks marked `[truncated]`.
+
+=== "Diagram"
+
+    ```python
+    --8<-- "tests/snippets/data/test_workflows.py:wf_graph_mermaid"
+    ```
+
+    Prints a Mermaid flowchart of the tasks, inputs, and outputs, for notebooks or
+    Markdown.
+
+| `node.state` | Means |
+| --- | --- |
+| `ok` | Followed |
+| `truncated` | Deeper than `max_depth`; not read |
+| `inaccessible` | The entry does not exist or you cannot read it |
+| `cycle` | The workflow contains itself; not followed again |
+| `repeated` | Already in the graph through another task; not expanded twice |
+
+`graph.problems` lists every node that was not followed.
+
 ## Find workflows { #find }
 
 ```python
