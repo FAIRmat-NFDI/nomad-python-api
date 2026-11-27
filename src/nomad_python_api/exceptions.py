@@ -9,6 +9,9 @@ __all__ = [
     "ClientAuthenticationError",
     "CredentialEndpointMismatchError",
     "DataWriteOutcomeUnknownError",
+    "DatasetNotFoundError",
+    "DatasetRequestError",
+    "DefinitionNotFoundError",
     "EntryNotFoundError",
     "EntryRequestError",
     "GroupNotFoundError",
@@ -243,3 +246,21 @@ class EntryRequestError(HttpResponseError):
     """NOMAD rejected the entry query or edit."""
 
     _guidance = "Check the query, the required sections, and the edit fields."
+
+
+class DatasetNotFoundError(HttpResponseError):
+    """NOMAD could not find a dataset accessible to the caller."""
+
+    _guidance = "Check the dataset ID, account, and deployment."
+
+
+class DatasetRequestError(HttpResponseError):
+    """NOMAD rejected the dataset request, e.g. a duplicate name or a dataset with a DOI."""
+
+    _guidance = "Check the dataset's name, entries, and state: a dataset with a DOI cannot be deleted."
+
+
+class DefinitionNotFoundError(HttpResponseError):
+    """NOMAD has no stored schema package containing the section definition."""
+
+    _guidance = "Check the 40-character section definition ID."

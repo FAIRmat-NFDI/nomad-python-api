@@ -129,3 +129,22 @@ def test_download_many(nomad_data, capsys):
     # --8<-- [end:archive_download_many]
     assert lines(capsys) == ["['E_relax.json']"]
     assert json.loads(zipfile.ZipFile("out/archives.zip").read("E_relax.json"))["metadata"]["entry_id"] == "E_relax"
+
+
+def test_schema_package(nomad_data, capsys):
+    # --8<-- [start:archive_schema_package]
+    import os
+
+    from nomad_python_api import NomadClient
+    from nomad_python_api.identity import BearerTokenCredential
+
+    credential = BearerTokenCredential(os.environ["NOMAD_PAT"])
+    with NomadClient(credential=credential) as client:
+        package = client.metainfo.get_package("9f1e2d3c4b5a69788776655443322110ffeeddcc")
+        print(package.data["name"], "from upload", package.upload_id)
+        for section in package.data["section_definitions"]:
+            fields = [(q["name"], q.get("unit")) for q in section["quantities"]]
+            print(section["name"], fields)
+    # --8<-- [end:archive_schema_package]
+    assert lines(capsys) == ["Lab samples from upload UP7",
+                             "LabSample [('sample_id', None), ('mass', 'milligram'), ('anneal_T', 'kelvin')]"]

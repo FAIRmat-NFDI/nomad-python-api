@@ -15,6 +15,8 @@ deployment. The examples use NOMAD Central by default. For an Oasis, set the
 | List uploads, look one up, list its entries, wait for processing | `uploads:read` |
 | Reprocess or stop processing | `uploads:process` |
 | Publish, or lift an embargo | `uploads:publish` |
+| Export an upload as a bundle | `uploads:export` |
+| Import a bundle (administrators) | `uploads:import` |
 
 ## Example data
 
@@ -179,6 +181,31 @@ answers `400`, raised as `UploadRequestError`.
 ```
 
 The example prints `UP2 DELETED`.
+
+## Export an upload as a bundle
+
+A bundle is a zip of an upload for moving it to another NOMAD deployment, for example
+from an Oasis to NOMAD Central. It contains the raw files, the archive files, dataset
+references, and optionally the schemas. The include options default to the
+deployment's settings.
+
+```python
+--8<-- "tests/snippets/data/test_upload_data.py:upload_bundle_export"
+```
+
+The example prints the first files of the bundle:
+`['bundle_info.json', 'raw/relax/INCAR', 'raw/relax/KPOINTS']`.
+
+## Import a bundle (administrators)
+
+NOMAD restricts bundle import to administrators and Oasis administrators. Only
+`embargo_length` may be changed by other users, so the SDK sends nothing else.
+
+```python
+--8<-- "tests/snippets/data/test_upload_data.py:upload_bundle_import"
+```
+
+The example prints `UP2 Si PBE relaxation (imported) SUCCESS`.
 
 !!! note "Uncertain writes"
     If the connection fails after a write was sent, the SDK raises

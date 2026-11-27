@@ -38,6 +38,7 @@ nav:
           - Raw files: user/data/raw-files.md
           - Entries and metadata: user/data/entries.md
           - Archive data: user/data/archive.md
+          - Datasets: user/data/datasets.md
           - Units and quantities: user/data/units.md
           - Reference:
               - Python API: user/data/api.md

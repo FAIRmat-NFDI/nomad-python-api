@@ -25,6 +25,14 @@ All routes are relative to the API base URL, by default
 | `uploads.list_entries()` | `GET /uploads/{upload_id}/entries`, `uploads:read` | Paging | `200` with `pagination`, `processing_successful`, `processing_failed`, `data` |
 | `uploads.get_entry()` | `GET /uploads/{upload_id}/entries/{entry_id}`, `uploads:read` | Path IDs | `200` with `data` (`EntryProcData`) |
 
+| `uploads.download_bundle()` | `GET /uploads/{upload_id}/bundle`, `uploads:export` | Query: `include_raw_files`, `include_archive_files`, `include_datasets`, `include_schemas` | `200` with the bundle zip |
+| `uploads.import_bundle()` | `POST /uploads/bundle`, `uploads:import` | Query: `embargo_length`. Body: multipart field `file` | `200` with the new upload |
+
+`POST /uploads/bundle` is restricted to administrators and Oasis administrators. Its
+other settings need an administrator, so the SDK sends only `embargo_length`. The twin
+routes `GET /uploads/{upload_id}/export` and `POST /uploads/import`, and the upload
+transfer action (which sends an `auth_token` to another deployment), are not used.
+
 **Not sent by the SDK:** `local_path` (reads the server's file system; administrators
 only), `example_upload_id`, the legacy `Upload-Token` header, `to_central_nomad`
 (deprecated by NOMAD), and `wait_for_processing` (blocks the request on the server;
@@ -80,14 +88,33 @@ a required argument for archive reads.
 `POST /entries/edit_v0`, the experimental `GET /entries/export`, and
 `POST /entries/{entry_id}/edit`.
 
+## Datasets { #datasets-rest }
+
+| SDK method | REST route and scope | Inputs | Success |
+| --- | --- | --- | --- |
+| `datasets.list()` | `GET /datasets`, `datasets:read` | Query: `dataset_id`, `dataset_name`, `user_id`, `dataset_type`, `doi`, `prefix`, paging | `200` with `pagination` and `data` |
+| `datasets.get()` | `GET /datasets/{dataset_id}`, `datasets:read` | Path ID | `200` with `dataset_id` and `data` |
+| `datasets.create()` | `POST /datasets`, `datasets:write` | JSON `DatasetCreate`: `dataset_name`, `dataset_type`, `entries`, `query` | `200` with the new dataset |
+| `datasets.delete()` | `DELETE /datasets/{dataset_id}`, `datasets:delete` | Path ID | `200` with the deleted dataset |
+| `datasets.assign_doi()` | `POST /datasets/{dataset_id}/action/doi`, `datasets:assign_doi` | Path ID | `200` with the dataset and its DOI |
+
+Entries join a dataset through their `datasets` metadata:
+`POST /entries/edit` with `{"metadata": {"datasets": {"add": [dataset_id]}}}`.
+
+## Schemas { #metainfo-rest }
+
+| SDK method | REST route and scope | Inputs | Success |
+| --- | --- | --- | --- |
+| `metainfo.get_package()` | `GET /metainfo/{definition_id}`, `metainfo:read` | Path: a 40-character section definition ID | `200` with `entry_id`, `upload_id`, `snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, `data` |
+
 ## Statuses
 
 | Status | SDK handling |
 | --- | --- |
 | `200` | The typed result, or `InvalidResponseError` if the reply cannot be read |
-| `400`, `409`, `422` | `UploadRequestError` (uploads and raw writes) or `EntryRequestError` (entries) |
+| `400`, `409`, `422` | `UploadRequestError` (uploads and raw writes), `EntryRequestError` (entries), or `DatasetRequestError` (datasets) |
 | `401` | `ClientAuthenticationError` |
 | `403` | `AuthorizationError` |
-| `404` | `UploadNotFoundError`, `RawFileNotFoundError`, or `EntryNotFoundError` |
+| `404` | `UploadNotFoundError`, `RawFileNotFoundError`, `EntryNotFoundError`, `DatasetNotFoundError`, or `DefinitionNotFoundError` |
 | `429` | `RateLimitError` |
 | `5xx` after a write | `DataWriteOutcomeUnknownError`; never retried |

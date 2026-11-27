@@ -12,7 +12,9 @@ from ._scopes import Scope
 from .identity import BearerTokenCredential, BrowserCredential, PasswordCredential
 from .identity._operations import IdentityOperations
 from .ownership import OwnershipTransferOperations
+from .datasets import DatasetOperations
 from .entries import EntryOperations
+from .metainfo import MetainfoOperations
 from .raw import RawOperations
 from .uploads import UploadOperations
 
@@ -56,6 +58,8 @@ class NomadClient:
         self._uploads = UploadOperations(self._pipeline)
         self._raw = RawOperations(self._pipeline)
         self._entries = EntryOperations(self._pipeline)
+        self._datasets = DatasetOperations(self._pipeline)
+        self._metainfo = MetainfoOperations(self._pipeline)
 
     @property
     def identity(self) -> IdentityOperations:
@@ -81,6 +85,16 @@ class NomadClient:
     def entries(self) -> EntryOperations:
         """REST-aligned entry, metadata, and archive operations: ``/entries``."""
         return self._entries
+
+    @property
+    def datasets(self) -> DatasetOperations:
+        """REST-aligned dataset operations: ``/datasets``."""
+        return self._datasets
+
+    @property
+    def metainfo(self) -> MetainfoOperations:
+        """REST-aligned schema-definition lookups: ``/metainfo``."""
+        return self._metainfo
 
     @property
     def enforced_scopes(self) -> frozenset[Scope] | None:

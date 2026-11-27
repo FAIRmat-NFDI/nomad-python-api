@@ -21,6 +21,7 @@ from nomad_python_api.uploads import _operations as upload_ops
 FIXTURES = Path(__file__).parent / "fixtures"
 SI = FIXTURES / "si_vasp"
 ARCHIVE = json.loads((SI / "archive_E_relax.json").read_text(encoding="utf-8"))
+PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="utf-8"))
 
 
 def _select(data, required):
@@ -45,6 +46,7 @@ class FakeNomad:
             "published": False, "results": ARCHIVE["results"]}}
         self.polls: dict[str, int] = {}
         self.requests: list[tuple[str, str]] = []
+        self.datasets: dict[str, dict] = {}
 
     @staticmethod
     def _upload(upload_id, name, *, status="PENDING", entries=0):
@@ -82,10 +84,42 @@ class FakeNomad:
             "application/json") else None
         if path.startswith("/entries"):
             return self._entries(request, path, body)
+        if path.startswith("/datasets"):
+            return self._datasets(request, path, body)
+        if path.startswith("/metainfo/"):
+            return httpx.Response(200, json=PACKAGE)
         return self._uploads(request, path, body)
+
+    def _datasets(self, request, path, body):
+        parts = path.strip("/").split("/")
+        if path == "/datasets" and request.method == "GET":
+            items = list(self.datasets.values())
+            return httpx.Response(200, json={"pagination": {"total": len(items)}, "data": items})
+        if path == "/datasets":
+            dataset_id = f"DS{len(self.datasets) + 1}"
+            self.datasets[dataset_id] = {
+                "dataset_id": dataset_id, "dataset_name": body["dataset_name"], "user_id": "alice-id",
+                "dataset_type": body.get("dataset_type", "owned"), "entries": list(body.get("entries") or []),
+                "doi": None, "dataset_create_time": "2026-11-27T10:00:00Z"}
+            return httpx.Response(200, json={"dataset_id": dataset_id, "data": self.datasets[dataset_id]})
+        dataset = self.datasets.get(parts[1])
+        if dataset is None:
+            return httpx.Response(404)
+        if parts[2:] == ["action", "doi"]:
+            dataset["doi"] = "10.17172/NOMAD/2026.11.27-1"
+        elif request.method == "DELETE":
+            if dataset["doi"]:
+                return httpx.Response(400, json={"detail": "Datasets with a DOI cannot be deleted."})
+            del self.datasets[parts[1]]
+        return httpx.Response(200, json={"dataset_id": parts[1], "data": dataset})
 
     def _uploads(self, request, path, body):
         parts = path.strip("/").split("/")
+        if path == "/uploads/bundle":
+            upload_id = f"UP{len(self.uploads) + 1}"
+            self.uploads[upload_id] = self._upload(upload_id, "Si PBE relaxation (imported)")
+            (self.server / upload_id).mkdir(parents=True)
+            return self._snapshot(upload_id)
         if path == "/uploads":
             if request.method == "GET":
                 items = list(self.uploads.values())
@@ -109,6 +143,11 @@ class FakeNomad:
                 upload.update(process_running=False, process_status="SUCCESS",
                               entries=1 if upload_id == "UP1" else 0)
             return self._snapshot(upload_id)
+        if rest == ["bundle"]:
+            files = [("bundle_info.json", json.dumps({"upload_id": upload_id, "source": "nomad-lab.eu"}))]
+            files += [(f"raw/{p.relative_to(folder).as_posix()}", p.read_bytes())
+                      for p in sorted(folder.rglob("*")) if p.is_file()]
+            return self._zip(files)
         if rest == ["entries"]:
             data = [{"entry_id": e["entry_id"], "upload_id": upload_id, "mainfile": e["mainfile"],
                      "parser_name": e["parser_name"], "process_status": "SUCCESS", "process_running": False,
@@ -220,7 +259,15 @@ class FakeNomad:
         if path == "/entries/edit":
             if not body.get("verify_only"):
                 for entry_id in body.get("entries", []):
-                    self.entries[entry_id].update(body["metadata"])
+                    for key, value in body["metadata"].items():
+                        if isinstance(value, dict) and "add" in value:
+                            self.entries[entry_id][key] = self.entries[entry_id].get(key) or []
+                            self.entries[entry_id][key] += value["add"]
+                            if key == "datasets":
+                                for dataset_id in value["add"]:
+                                    self.datasets[dataset_id]["entries"].append(entry_id)
+                        else:
+                            self.entries[entry_id][key] = value
             return httpx.Response(200, json=body)
         if path == "/entries/raw/query":
             return self._zip((f"{e['upload_id']}/{e['mainfile']}", (self.server / e["upload_id"] / e["mainfile"])
@@ -265,6 +312,7 @@ def nomad_data(nomad_http, monkeypatch, tmp_path):
         archive.writestr("../outside.txt", "x")
     monkeypatch.chdir(work)
     monkeypatch.setenv("NOMAD_PAT", "example-pat")
+    monkeypatch.setenv("NOMAD_ADMIN_PAT", "example-admin-pat")
     monkeypatch.setattr(upload_ops.time, "sleep", lambda seconds: None)
     fake = FakeNomad(server)
     nomad_http.respond = fake

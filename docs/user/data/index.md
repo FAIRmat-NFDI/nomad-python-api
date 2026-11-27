@@ -17,7 +17,8 @@ operation, with the same parameter names.
 | [Upload and process data](upload.md) | `client.uploads` | An upload: your files, members, processing state, publishing |
 | [Browse and transfer raw files](raw-files.md) | `client.raw` | Files and folders inside an upload |
 | [Find entries and read metadata](entries.md) | `client.entries` | Entries and their searchable metadata |
-| [Read archive data](archive.md) | `client.entries` | The parsed data of an entry |
+| [Read archive data](archive.md) | `client.entries`, `client.metainfo` | The parsed data of an entry and its schema |
+| [Collect entries in datasets](datasets.md) | `client.datasets` | Named, citable collections of entries |
 | [Work with units](units.md) | `nomad_python_api.units` | Stored SI values and their units |
 
 ## How NOMAD organises data { #data-model }
@@ -44,13 +45,15 @@ NOMAD stores every number in SI units and keeps the unit in the schema. See
 ## Workflows { #examples }
 
 - [Upload and process data](upload.md): create an upload from files, wait for processing,
-  edit its metadata and members, publish it, or delete it.
+  edit its metadata and members, publish it, export it as a bundle, or delete it.
 - [Raw files](raw-files.md): list folders, read and download files, upload more files, and
   delete files.
 - [Entries and metadata](entries.md): search entries, choose the metadata fields to return,
   count with aggregations, edit entry metadata, and download an entry's files.
 - [Archive data](archive.md): read the parts of an archive you need, for one entry or many,
-  and download full archives.
+  download full archives, and look up schema packages.
+- [Datasets](datasets.md): collect entries into named datasets, assign DOIs, and delete
+  datasets.
 - [Units and quantities](units.md): read stored values in eV, Å, °C, and other units.
 
 ## API reference

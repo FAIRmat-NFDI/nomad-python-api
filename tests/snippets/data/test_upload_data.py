@@ -207,3 +207,42 @@ def test_direct_publishing_guard(nomad_data, capsys):
             print(error)
     # --8<-- [end:upload_publish_directly]
     assert "uploads:publish" in capsys.readouterr().out
+
+
+def test_bundle_export(nomad_data, capsys):
+    # --8<-- [start:upload_bundle_export]
+    import os
+    import zipfile
+
+    from nomad_python_api import NomadClient
+    from nomad_python_api.identity import BearerTokenCredential
+
+    credential = BearerTokenCredential(os.environ["NOMAD_PAT"])
+    with NomadClient(credential=credential) as client:
+        saved = client.uploads.download_bundle("UP1", destination="out/UP1.bundle.zip", include_schemas=True)
+        print(sorted(zipfile.ZipFile(saved).namelist())[:3])
+    # --8<-- [end:upload_bundle_export]
+    assert lines(capsys) == ["['bundle_info.json', 'raw/relax/INCAR', 'raw/relax/KPOINTS']"]
+
+
+def test_bundle_import(nomad_data, capsys):
+    import os
+
+    from nomad_python_api import NomadClient
+    from nomad_python_api.identity import BearerTokenCredential
+
+    with NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"])) as setup:
+        setup.uploads.download_bundle("UP1", destination="UP1.bundle.zip")
+    # --8<-- [start:upload_bundle_import]
+    import os
+
+    from nomad_python_api import NomadClient
+    from nomad_python_api.identity import BearerTokenCredential
+
+    credential = BearerTokenCredential(os.environ["NOMAD_ADMIN_PAT"])     # an administrator's token
+    with NomadClient(credential=credential) as client:
+        upload = client.uploads.import_bundle(file="UP1.bundle.zip", embargo_length=0)
+        upload = client.uploads.wait(upload).result(timeout=600)
+        print(upload.upload_id, upload.upload_name, upload.process_status)
+    # --8<-- [end:upload_bundle_import]
+    assert lines(capsys) == ["UP2 Si PBE relaxation (imported) SUCCESS"]

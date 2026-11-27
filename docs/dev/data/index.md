@@ -174,3 +174,13 @@ references. The examples run in CI against `tests/snippets/data/conftest.py`, a
 stateful fake of NOMAD's data routes that serves one silicon project (upload `UP1`,
 entry `E_relax`) from `tests/snippets/data/fixtures/si_vasp`, so every page tells the
 same story. Each example opens its own client and uses named arguments.
+
+## Datasets, schemas, and bundles
+
+| Rule | Where |
+| --- | --- |
+| Datasets follow the never-retry write rules; 404 maps to `DatasetNotFoundError`, 400/409/422 to `DatasetRequestError` | `datasets/_operations.py` |
+| Dataset membership is entry metadata, so adding entries uses `POST /entries/edit` with `datasets.add`; the guide documents this instead of a separate method | `DatasetOperations` docstring |
+| `get_package` validates the 40-hex section definition ID pattern NOMAD uses (`nomad/mongo/package.py`) before any request | `metainfo/__init__.py` |
+| Bundle import is admin-only on the server; the SDK sends only `embargo_length` and checks the bundle zip like other extracted archives | `UploadOperations.import_bundle` |
+| The upload transfer action is not registered because it sends an `auth_token` to another deployment; it needs its own security design | — |

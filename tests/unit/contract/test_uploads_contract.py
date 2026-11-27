@@ -39,4 +39,5 @@ def test_upload_operations_match_the_openapi_contract(nomad_http, contract, tmp_
         ops.get_entry("UP1", "E1")
 
     routes = {(r.method, contract.check(r)) for r in nomad_http.requests}
-    assert {(op.method, op.path) for op in upload_ops._OPS.values()} <= routes
+    bundles = {"download_bundle", "import_bundle"}            # covered by test_datasets_metainfo_contract
+    assert {(op.method, op.path) for name, op in upload_ops._OPS.items() if name not in bundles} <= routes

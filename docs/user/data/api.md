@@ -10,6 +10,8 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
+  <a href="#dataset-operations"><strong>Datasets</strong><span>Collections of entries and DOIs</span></a>
+  <a href="#metainfo-operations"><strong>Schemas</strong><span>Stored schema packages</span></a>
   <a href="#units-reference"><strong>Units</strong><span>Quantities and unit objects</span></a>
   <a href="#data-exceptions"><strong>Exceptions</strong><span>Errors raised by data operations</span></a>
 </nav>
@@ -25,11 +27,13 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
     | [`RawDirResponse`](#raw-models), `RawFileInfo`, `RawDirElement` | Pydantic models | File and folder metadata |
     | [`EntryOperations`](#entry-operations) | Operation group | `client.entries`: the `/entries` REST operations |
     | [Entry models](#entry-models) | Pydantic models | Query pages, metadata, archives, and entry raw files |
+    | [`DatasetOperations`](#dataset-operations), [`Dataset`](#dataset-model) | Operation group, Pydantic model | `client.datasets`: the `/datasets` REST operations |
+    | [`MetainfoOperations`](#metainfo-operations), `SchemaPackage` | Operation group, Pydantic model | `client.metainfo`: stored schema packages |
     | [`PagedList`, `BodyPagedList`](#lazy-listings) | Iterables | Lazy listings that fetch pages while you iterate |
     | [`units.Quantity`](#units-reference) | Class | A stored value with its schema unit |
 
-All operation groups belong to a client: `client.uploads`, `client.raw`, and
-`client.entries`. Their methods use NOMAD's REST parameter names. Arguments after `*`
+All operation groups belong to a client: `client.uploads`, `client.raw`,
+`client.entries`, `client.datasets`, and `client.metainfo`. Their methods use NOMAD's REST parameter names. Arguments after `*`
 are keyword-only.
 
 ## Uploads { #upload-operations .api-reference-section }
@@ -52,6 +56,8 @@ Access the upload operations through `client.uploads`.
 | `wait(upload)` | Upload. | `UploadPoller` for the current processing | `uploads:read` |
 | `list_entries(upload, *, limit=None, **paging)` | Upload; paging options. | Lazy `PagedList[UploadEntry]` | `uploads:read` |
 | `get_entry(upload, entry_id)` | Upload and entry ID. | `UploadEntry` | `uploads:read` |
+| `download_bundle(upload, *, destination, include_raw_files=None, include_archive_files=None, include_datasets=None, include_schemas=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | Upload; include options default to the deployment's settings. | `Path` of the bundle zip | `uploads:export` |
+| `import_bundle(*, file, embargo_length=None, overall_timeout=None)` | A bundle zip. Administrators and Oasis administrators only. | `Upload` | `uploads:import` |
 | `get_operation_info(name)` | Unqualified name, such as `"publish"`. | `OperationInfo` | None |
 
 <strong class="api-reference-label">Raises</strong> `UploadNotFoundError` for a missing upload, `UploadRequestError` when NOMAD rejects a write for the upload's state, `DataWriteOutcomeUnknownError` for an uncertain write, `ValueError` for invalid arguments, and the [shared request errors](../identity/api.md#exceptions).
@@ -182,6 +188,51 @@ NOMAD sends them.
 iterate and stop after `limit` items. `pages()` returns the raw pages, including
 `pagination.total`. A repeated continuation token raises `InvalidResponseError`.
 
+## Datasets { #dataset-operations .api-reference-section }
+
+### DatasetOperations
+
+Access the dataset operations through `client.datasets`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `list(*, limit=None, extra_query=None, **filters)` | REST filters `dataset_id`, `dataset_name`, `user_id`, `dataset_type`, `doi`, `prefix`, plus paging. | Lazy `PagedList[Dataset]` | `datasets:read` |
+| `get(dataset)` | A `Dataset` or dataset ID. | `Dataset` | `datasets:read` |
+| `create(*, dataset_name, dataset_type="owned", entries=None, query=None)` | A name; entry IDs or a query. `dataset_type` is `"owned"` or `"foreign"`. | `Dataset` | `datasets:write` |
+| `delete(dataset)` | A dataset without a DOI. | `Dataset` | `datasets:delete` |
+| `assign_doi(dataset)` | A dataset you own, with at least one entry. | `Dataset` with its `doi` | `datasets:assign_doi` |
+
+To add entries to an existing dataset, edit the entries:
+`client.entries.edit(metadata={"datasets": {"add": [dataset_id]}}, entries=[...])`.
+
+<strong class="api-reference-label">Raises</strong> `DatasetNotFoundError`, `DatasetRequestError` (for example deleting a dataset with a DOI), and `DataWriteOutcomeUnknownError` for an uncertain write.
+
+#### Dataset model { #dataset-model }
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `dataset_id`, `dataset_name` | `str`, `str \| None` | ID and name |
+| `user_id` | `str \| None` | Owner's user ID |
+| `doi`, `pid` | `str \| None` | DOI and persistent ID, once assigned |
+| `dataset_create_time`, `dataset_modified_time` | `datetime \| None` | Timestamps |
+| `dataset_type` | `"owned"`, `"foreign"`, or `None` | NOMAD's dataset type |
+| `query`, `entries` | `dict \| None`, `tuple[str, ...] \| None` | How the dataset selects entries |
+
+## Schemas { #metainfo-operations .api-reference-section }
+
+### MetainfoOperations
+
+Access schema lookups through `client.metainfo`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get_package(definition_id)` | The 40-character hexadecimal ID of a section definition. | `SchemaPackage` | `metainfo:read` |
+
+`SchemaPackage` has `entry_id` and `upload_id` (where the package is defined),
+`snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, and `data`, the
+package in NOMAD's JSON representation. `DefinitionNotFoundError` is raised when no
+stored package contains the definition.
+
 ## Units { #units-reference .api-reference-section }
 
 Import with `from nomad_python_api import units as u`.
@@ -205,6 +256,9 @@ Import from `nomad_python_api.exceptions`.
 | `RawFileNotFoundError` | `HttpResponseError` | The upload or the path inside it does not exist |
 | `EntryNotFoundError` | `HttpResponseError` | The entry does not exist or is not visible with the chosen owner |
 | `EntryRequestError` | `HttpResponseError` | NOMAD rejected an entry query or edit |
+| `DatasetNotFoundError` | `HttpResponseError` | The dataset does not exist or is not visible to you |
+| `DatasetRequestError` | `HttpResponseError` | NOMAD rejected a dataset request, e.g. deleting a dataset with a DOI |
+| `DefinitionNotFoundError` | `HttpResponseError` | No stored schema package contains the section definition |
 | `DataWriteOutcomeUnknownError` | `NomadError` | A write may have taken effect; check state before writing again |
 | `ProcessingTimeoutError` | `NomadError`, `TimeoutError` | Waiting ran out; `upload_id` and `last` describe the last snapshot |
 

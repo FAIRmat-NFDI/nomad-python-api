@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from .._core._files import write_file
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._paths import check_archive
@@ -29,6 +30,7 @@ _ID = re.compile(r"[A-Za-z0-9_-]+")
 _BASE, _ONE = "/uploads", "/uploads/{upload_id}"
 _R, _W = frozenset({Scope.UPLOADS_READ}), frozenset({Scope.UPLOADS_WRITE})
 _PROC, _PUB = frozenset({Scope.UPLOADS_PROCESS}), frozenset({Scope.UPLOADS_PUBLISH})
+_EXPORT, _IMPORT = frozenset({Scope.UPLOADS_EXPORT}), frozenset({Scope.UPLOADS_IMPORT})
 
 
 def _op(name: str, text: str, scopes: frozenset[Scope], method: str, path: str) -> Operation:
@@ -48,6 +50,8 @@ _OPS = {op.info.name.split(".", 1)[1]: op for op in (
     _op("delete", "Delete an unpublished upload.", _W, "DELETE", _ONE),
     _op("list_entries", "List an upload's entries.", _R, "GET", _ONE + "/entries"),
     _op("get_entry", "Get one entry of an upload.", _R, "GET", _ONE + "/entries/{entry_id}"),
+    _op("download_bundle", "Export an upload as a bundle zip.", _EXPORT, "GET", _ONE + "/bundle"),
+    _op("import_bundle", "Import an upload bundle (administrators).", _IMPORT, "POST", _BASE + "/bundle"),
 )}
 _LIST_FILTERS = {"roles", "include_all", "upload_id", "doi", "upload_name", "is_processing",
                  "is_published", "process_status", "is_owned"}
@@ -186,6 +190,48 @@ class UploadOperations:
             raise ValueError("Supply a valid entry ID.")
         data = self._send_read(_OPS["get_entry"], {"upload_id": upload_id(upload), "entry_id": entry_id})
         return _parse(UploadEntry, data.get("data") if isinstance(data, dict) else None, "uploads.get_entry")
+
+    def download_bundle(
+        self, upload: Upload | str, *, destination: str | PathLike[str], include_raw_files: bool | None = None,
+        include_archive_files: bool | None = None, include_datasets: bool | None = None,
+        include_schemas: bool | None = None, replace_existing: bool = False, max_bytes: int | None = None,
+        overall_timeout: float | None = None,
+    ) -> Path:
+        """``GET /uploads/{upload_id}/bundle``: export the upload as a bundle zip for another deployment."""
+        options = {"include_raw_files": include_raw_files, "include_archive_files": include_archive_files,
+                   "include_datasets": include_datasets, "include_schemas": include_schemas}
+        query = httpx.QueryParams({k: v for k, v in options.items() if v is not None})
+        path = {"upload_id": upload_id(upload)}
+
+        def stream(write: Callable[[bytes], object]) -> int:
+            try:
+                return self._pipeline.stream(_OPS["download_bundle"], sink=write, path_parameters=path,
+                                             query=query, max_bytes=max_bytes, overall_timeout=overall_timeout)
+            except HttpResponseError as error:
+                if error.status_code == 404:
+                    failure: Exception = UploadNotFoundError(error.operation, 404)
+                elif error.status_code == 400:
+                    failure = UploadRequestError(error.operation, 400)
+                else:
+                    raise
+            raise failure
+
+        saved, _ = write_file(destination, stream, replace_existing=replace_existing)
+        return saved
+
+    def import_bundle(self, *, file: str | PathLike[str], embargo_length: int | None = None,
+                      overall_timeout: float | None = None) -> Upload:
+        """``POST /uploads/bundle``: import a bundle zip as a new upload.
+
+        NOMAD restricts this route to administrators and Oasis administrators, and
+        lets non-administrators change only ``embargo_length``; the SDK sends nothing else.
+        """
+        months = _embargo(embargo_length)
+        query = httpx.QueryParams({"embargo_length": months} if months is not None else {})
+        with ExitStack() as stack:
+            parts = multipart_files(stack, [file], extracted=True)
+            return self._write(_OPS["import_bundle"], None, query=query, files=parts,
+                               overall_timeout=overall_timeout)
 
     def _begin(self, operation: Operation, upload: Upload | str,
                query: httpx.QueryParams | None = None) -> UploadPoller:

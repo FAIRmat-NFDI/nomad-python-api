@@ -98,6 +98,19 @@ not paged, so narrow the `query` for large searches.
 
 The example prints `['E_relax.json']`.
 
+## Look up a schema package
+
+Archive sections follow schema definitions. NOMAD stores schema packages that come
+from uploads, such as custom YAML schemas, and serves them by the 40-character ID of a
+section definition. `get_package()` returns the package as NOMAD's JSON representation.
+
+```python
+--8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package"
+```
+
+The example prints `Lab samples from upload UP7` and the `LabSample` quantities with
+their units. The package shown is illustrative and shortened.
+
 !!! note "Response size"
     Archive reads accept up to 32 MiB per response by default (`max_response_bytes`).
     Select fewer sections, or download the archive to a file, for larger data.
