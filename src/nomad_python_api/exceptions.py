@@ -24,6 +24,7 @@ __all__ = [
     "PasswordAuthenticationError",
     "PoolTimeoutError",
     "ProcessingTimeoutError",
+    "RawFileNotFoundError",
     "RateLimitError",
     "ReauthenticationRequiredError",
     "ScopeNotAllowedError",
@@ -222,3 +223,9 @@ class ProcessingTimeoutError(NomadError, TimeoutError):
         super().__init__(
             f"Upload {upload_id} is still processing. Processing continues on NOMAD; wait again later."
         )
+
+
+class RawFileNotFoundError(HttpResponseError):
+    """NOMAD could not find the raw file or folder in the upload."""
+
+    _guidance = "Check the upload ID and the path inside the upload."

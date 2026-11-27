@@ -261,7 +261,10 @@ class RequestPipeline:
         token = self._credential._get_token(endpoint=self._endpoint, scopes=info.required_scopes)
         path = operation.path
         if path_parameters:
-            path = path.format(**{key: quote(value, safe="") for key, value in path_parameters.items()})
+            path = path.format(**{
+                key: quote(value, safe="/" if key in operation.file_path_parameters else "")
+                for key, value in path_parameters.items()
+            })
         deadline.check()
         try:
             with closing(self._send_request(operation, token, path, query, body)) as response:

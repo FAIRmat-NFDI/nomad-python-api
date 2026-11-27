@@ -129,3 +129,23 @@ parameters, body fields, and success codes. The `contract` fixture checks every 
 an operation sends: the route and method must exist, and every query parameter and JSON
 body field must be documented. When NOMAD changes its API, regenerate the file from the
 target deployment's `/openapi.json` and review the diff.
+
+## Raw-file operations (`client.raw`)
+
+`raw/_operations.py` covers the six raw routes (`rawdir`, `raw` read, whole-upload zip,
+`raw` upload, `raw` delete, `raw-create-dir`). Writes reuse
+`uploads._operations.send_upload_write`, so they share the never-retry rules, with 404
+mapped to `RawFileNotFoundError`.
+
+| Rule | Where |
+| --- | --- |
+| Paths are upload-relative. `upload_path` normalises them and refuses `.`/`..` segments, backslashes, and control characters | `_core/_paths.py` |
+| `Operation.file_path_parameters` names path parameters that carry a validated file path. The pipeline encodes each segment but keeps `/`, because NOMAD's `{path:path}` routes and common proxies expect literal slashes rather than `%2F` | `_core/_operation.py`, `_pipeline._call` |
+| Archives NOMAD will extract (create, and raw uploads with `auto_decompress`) are checked locally: no absolute or `..` member paths, no links or special files, at most 200 000 members | `_core/_paths.check_archive`, `uploads._operations.multipart_files` |
+| Downloads go through `write_file`: no overwrite without `replace_existing`, checked before the request; atomic rename; partial files removed | `RawOperations._to_file` |
+| `read_bytes` keeps data in memory, capped at 16 MiB unless `max_bytes` says otherwise | `RawOperations.read_bytes` |
+| An empty delete path means "every file", so it requires `delete_everything=True` | `RawOperations.delete` |
+| `local_path`, `wait_for_processing`, and `include_archive` cannot be passed, even through `extra_query` | `RawOperations.upload_files` |
+
+Fixture files under `tests/snippets/data/fixtures/` are marked `-text` in
+`.gitattributes`, so documented file sizes stay byte-exact on every platform.

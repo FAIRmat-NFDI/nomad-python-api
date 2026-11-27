@@ -15,6 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
+from .._core._paths import check_archive
 from .._core._pipeline import RequestPipeline
 from .._scopes import Scope
 from ..exceptions import (
@@ -131,9 +132,7 @@ class UploadOperations:
             query_extension(extra_query, set(query) | {"local_path", "example_upload_id"}))
         operation = _OPS["create_published" if publish_directly else "create"]
         with ExitStack() as stack:
-            parts = [("file", (path.name, stack.enter_context(path.open("rb")),
-                               mimetypes.guess_type(path.name)[0] or "application/octet-stream"))
-                     for path in map(_regular_file, files)]
+            parts = multipart_files(stack, files, extracted=True)   # NOMAD extracts zip/tar on create
             return self._write(operation, None, query=params, files=parts or None,
                                overall_timeout=overall_timeout)
 
@@ -214,30 +213,53 @@ class UploadOperations:
                query: httpx.QueryParams | None = None, body: dict[str, object] | None = None,
                files: list | None = None, overall_timeout: float | None = None) -> Upload:
         path = None if upload is None else {"upload_id": upload_id(upload)}
-        failure: Exception
-        try:
-            data = self._pipeline.send(operation, path_parameters=path, query=query, json_body=body,
-                                       files=files, overall_timeout=overall_timeout)
-        except PoolTimeoutError:
-            raise
-        except (TransportError, InvalidResponseError):
-            failure = DataWriteOutcomeUnknownError(operation.info.name)
-        except HttpResponseError as error:
-            status = error.status_code
-            if status == 404 and path is not None:
-                failure = UploadNotFoundError(error.operation, status)
-            elif status in (400, 409, 422):
-                failure = UploadRequestError(error.operation, status)
-            elif status >= 500 or 200 <= status < 300:
-                failure = DataWriteOutcomeUnknownError(operation.info.name, status)
-            else:
-                raise
+        return send_upload_write(self._pipeline, operation, path, query=query, body=body, files=files,
+                                 overall_timeout=overall_timeout)
+
+
+def send_upload_write(
+    pipeline: RequestPipeline, operation: Operation, path: Mapping[str, str] | None, *,
+    query: httpx.QueryParams | None = None, body: dict[str, object] | None = None,
+    files: list | None = None, overall_timeout: float | None = None,
+    not_found: type[HttpResponseError] = UploadNotFoundError,
+) -> Upload:
+    """Send a write that answers with an upload snapshot; never retry it."""
+    failure: Exception
+    try:
+        data = pipeline.send(operation, path_parameters=path, query=query, json_body=body,
+                             files=files, overall_timeout=overall_timeout)
+    except PoolTimeoutError:
+        raise
+    except (TransportError, InvalidResponseError):
+        failure = DataWriteOutcomeUnknownError(operation.info.name)
+    except HttpResponseError as error:
+        status = error.status_code
+        if status == 404 and path is not None:
+            failure = not_found(error.operation, status)
+        elif status in (400, 409, 422):
+            failure = UploadRequestError(error.operation, status)
+        elif status >= 500 or 200 <= status < 300:
+            failure = DataWriteOutcomeUnknownError(operation.info.name, status)
         else:
-            try:
-                return Upload.model_validate(data.get("data") if isinstance(data, dict) else None)
-            except ValidationError:
-                failure = DataWriteOutcomeUnknownError(operation.info.name, operation.success_status)
-        raise failure
+            raise
+    else:
+        try:
+            return Upload.model_validate(data.get("data") if isinstance(data, dict) else None)
+        except ValidationError:
+            failure = DataWriteOutcomeUnknownError(operation.info.name, operation.success_status)
+    raise failure
+
+
+def multipart_files(stack: ExitStack, files: Sequence[str | PathLike[str]], *,
+                    extracted: bool) -> list:
+    """Open local files as multipart parts; check archives that NOMAD will extract."""
+    parts = []
+    for path in map(_regular_file, files):
+        if extracted:
+            check_archive(path)
+        kind = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        parts.append(("file", (path.name, stack.enter_context(path.open("rb")), kind)))
+    return parts
 
 
 def _regular_file(value: str | PathLike[str]) -> Path:
