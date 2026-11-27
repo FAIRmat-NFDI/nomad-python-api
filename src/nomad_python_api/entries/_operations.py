@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Mapping, Sequence
 from os import PathLike
 from pathlib import Path
@@ -12,6 +11,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .._core._files import write_file
+from .._core._ids import resource_id
 from .._core._lists import BodyPagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._paths import upload_path
@@ -28,7 +28,6 @@ from ._models import (
     EntryRawFilesPage,
 )
 
-_ID = re.compile(r"[A-Za-z0-9_-]+")
 _OWNERS = {"public", "visible", "shared", "user", "staging", "all", "admin"}
 _R, _W = frozenset({Scope.ENTRIES_READ}), frozenset({Scope.ENTRIES_WRITE})
 _ONE = "/entries/{entry_id}"
@@ -60,11 +59,8 @@ _OPS = {op.info.name.split(".", 1)[1]: op for op in (
 
 
 def entry_id(target: object) -> str:
-    """Return a validated entry ID from a string or an object with ``entry_id``."""
-    value = getattr(target, "entry_id", target)
-    if not isinstance(value, str) or not _ID.fullmatch(value):
-        raise ValueError("Supply a valid entry ID.")
-    return value
+    """Return the validated entry ID of any accepted form (see ``_core._ids``)."""
+    return resource_id(target, "entry_id")
 
 
 def _owner(value: str | None) -> str | None:
@@ -132,7 +128,7 @@ class EntryOperations:
             raise ValueError("Select entries with query= or entries=.")
         body = json_extension(extra_json, {"metadata", "owner", "query", "entries", "entries_key", "verify_only"})
         body.update(_search_body(owner, query, metadata=dict(metadata),
-                                 entries=list(entries) if entries is not None else None,
+                                 entries=[entry_id(e) for e in entries] if entries is not None else None,
                                  entries_key=entries_key))
         body["verify_only"] = bool(verify_only)
         return self._write(_OPS["edit"], body)

@@ -6,8 +6,7 @@ built by NOMAD's parsers and normalisers. Common top-level sections are `results
 such as ELN entries), `workflow2` (what kind of calculation it was), and
 `metadata`. Use `client.entries` to read the parts you need.
 
-Each example opens its own client. Set `NOMAD_PAT` to a token from your
-deployment. The examples use entry `E_relax`; its archive, shortened, is:
+The examples use entry `E_relax`; its archive, shortened, is:
 
 ??? example "Archive of `E_relax` (shortened)"
 
@@ -18,98 +17,204 @@ deployment. The examples use entry `E_relax`; its archive, shortened, is:
 | Action | Required scope |
 | --- | --- |
 | Read or download archive data | `entries:read` |
+| Look up a schema package | `metainfo:read` |
 
-## Read part of an archive
+## Before you start { #setup }
+
+Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
+your deployment.
+
+```python
+--8<-- "tests/snippets/data/test_archive_data.py:archive_setup"
+```
+
+`entry=` takes any [entry form](entries.md#entry-forms): an ID, an `Entry` object, a
+reference, or a mapping with `entry_id`.
+
+## Read part of an archive { #read-part }
 
 Archives can be large. `required` selects the branches to return: a section name
 mapped to `"*"` returns everything below it, and a nested mapping narrows further.
 **The SDK has no default.** NOMAD's own default is the whole archive, so pass
 `required="*"` only when you need everything.
 
-```python
---8<-- "tests/snippets/data/test_archive_data.py:archive_part"
-```
+=== "One branch"
 
-The example prints `Si2 Fd-3m` and `['results']`: only the requested branch came back.
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_part"
+    ```
 
-## Read simulation data with units
+    Prints `Si2 Fd-3m` and `['results']`: only the requested branch came back.
+
+=== "Several branches"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_part_several"
+    ```
+
+    Prints `['results', 'workflow2'] ['material', 'method']`.
+
+=== "Whole archive"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_part_all"
+    ```
+
+    Prints `['metadata', 'results', 'run', 'workflow2']`.
+
+=== "From an Entry object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_part_object"
+    ```
+
+    Prints `Si2`.
+
+## Read simulation data with units { #units }
 
 Simulation archives keep the calculation in `run`: `program`, `method` (how it was
 computed), `system` (the structures), and `calculation` (the results of each step).
-Numbers are stored in SI units; wrap them in a
-[`Quantity`](units.md) to read them in other units.
+Numbers are stored in SI units; wrap them in a [`Quantity`](units.md) to read them in
+other units.
 
-```python
---8<-- "tests/snippets/data/test_archive_data.py:archive_run"
-```
+=== "In eV"
 
-The example prints:
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_run"
+    ```
 
-```text
-VASP 6.4.2
-GGA_X_PBE
-step 0: -10.792 eV
-step 1: -10.800 eV
-converged: True
-```
+    Prints:
 
-## Follow a reference
+    ```text
+    VASP 6.4.2
+    GGA_X_PBE
+    step 0: -10.792 eV
+    step 1: -10.800 eV
+    converged: True
+    ```
+
+=== "Other units"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_run_units"
+    ```
+
+    Prints `-10.800 eV | -0.3969 Ha | -0.7938 Ry`. `to()` takes any unit name pint
+    knows; attributes such as `.eV` are shortcuts.
+
+=== "Stored SI value"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_run_si"
+    ```
+
+    Prints `-1.7304e-18 J`, the number exactly as NOMAD stores it.
+
+## Follow a reference { #references }
 
 Sections point to each other with references. A calculation's `system_ref`, for
 example, names the structure it was computed on, as a path inside the same archive.
 
-```python
---8<-- "tests/snippets/data/test_archive_data.py:archive_reference"
-```
+=== "Read the index"
 
-The example prints `#/run/0/system/1` and `['Si', 'Si'] [0.0, 2.715, 2.715]`, the
-relaxed lattice vector in ångström.
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_reference"
+    ```
 
-## Read archives of many entries
+    Prints `#/run/0/system/1` and `['Si', 'Si'] [0.0, 2.715, 2.715]`, the relaxed
+    lattice vector in ångström.
 
-`iter_archives()` searches entries and returns the `required` part of each archive,
-one page per request, instead of one request per entry.
+=== "Walk any path"
 
-```python
---8<-- "tests/snippets/data/test_archive_data.py:archive_many"
-```
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_reference_path"
+    ```
 
-The example prints `E_relax Si2 VASP`. The `owner` and `query` options work as in
+    Prints `['Si', 'Si']`. Works for every reference of the form `#/a/0/b/…`.
+
+## Read archives of many entries { #many }
+
+The search options `owner` and `query` work as in
 [Search entries](entries.md#search-entries).
 
-## Download an archive
+=== "Iterate"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_many"
+    ```
+
+    Prints `E_relax Si2 VASP`. `iter_archives()` returns the `required` part of each
+    archive, one page per request, instead of one request per entry.
+
+=== "One page"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_many_page"
+    ```
+
+    Prints `total: 1 ['E_relax']`.
+
+## Download an archive { #download }
 
 `download_archive()` saves an entry's full archive as a JSON file.
 
-```python
---8<-- "tests/snippets/data/test_archive_data.py:archive_download"
-```
+=== "Entry ID"
 
-The example prints `['metadata', 'results', 'run', 'workflow2']`.
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_download"
+    ```
 
-## Download archives for a search
+=== "Reference"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_download_reference"
+    ```
+
+Both print `['metadata', 'results', 'run', 'workflow2']`.
+
+## Download archives for a search { #download-many }
 
 `download_archives()` saves the archives of all matching entries as one zip. It is
 not paged, so narrow the `query` for large searches.
 
-```python
---8<-- "tests/snippets/data/test_archive_data.py:archive_download_many"
-```
+=== "Whole archives"
 
-The example prints `['E_relax.json']`.
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_download_many"
+    ```
 
-## Look up a schema package
+=== "Selected sections"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_download_many_sections"
+    ```
+
+    `required` keeps only the named sections in each file.
+
+Both print `['E_relax.json']`.
+
+## Look up a schema package { #schema-package }
 
 Archive sections follow schema definitions. NOMAD stores schema packages that come
 from uploads, such as custom YAML schemas, and serves them by the 40-character ID of a
-section definition. `get_package()` returns the package as NOMAD's JSON representation.
+section definition. The package shown is illustrative and shortened.
 
-```python
---8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package"
-```
+=== "Sections and units"
 
-The example prints `Lab samples from upload UP7` and the `LabSample` quantities with
-their units. The package shown is illustrative and shortened.
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package"
+    ```
+
+    Prints `Lab samples from upload UP7` and the `LabSample` quantities with their
+    units.
+
+=== "Where it is defined"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package_record"
+    ```
+
+    Prints the defining entry and upload, then `<Project UP7>`.
 
 !!! note "Response size"
     Archive reads accept up to 32 MiB per response by default (`max_response_bytes`).

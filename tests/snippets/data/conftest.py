@@ -99,7 +99,10 @@ class FakeNomad:
             dataset_id = f"DS{len(self.datasets) + 1}"
             self.datasets[dataset_id] = {
                 "dataset_id": dataset_id, "dataset_name": body["dataset_name"], "user_id": "alice-id",
-                "dataset_type": body.get("dataset_type", "owned"), "entries": list(body.get("entries") or []),
+                "dataset_type": body.get("dataset_type", "owned"),
+                "entries": list(body.get("entries") or [e["entry_id"] for e in self.entries.values()
+                                                       if body.get("query") and
+                                                       e["upload_id"] == body["query"].get("upload_id")]),
                 "doi": None, "dataset_create_time": "2026-11-27T10:00:00Z"}
             return httpx.Response(200, json={"dataset_id": dataset_id, "data": self.datasets[dataset_id]})
         dataset = self.datasets.get(parts[1])
@@ -259,8 +262,10 @@ class FakeNomad:
         if path == "/entries/archive/download/query":
             return self._zip((f"{e['entry_id']}.json", json.dumps(ARCHIVE)) for e in self._visible(owner))
         if path == "/entries/edit":
+            selected = body.get("entries") or [e["entry_id"] for e in self.entries.values()
+                                               if e["upload_id"] == (body.get("query") or {}).get("upload_id")]
             if not body.get("verify_only"):
-                for entry_id in body.get("entries", []):
+                for entry_id in selected:
                     for key, value in body["metadata"].items():
                         if isinstance(value, dict) and "add" in value:
                             self.entries[entry_id][key] = self.entries[entry_id].get(key) or []
@@ -268,9 +273,24 @@ class FakeNomad:
                             if key == "datasets":
                                 for dataset_id in value["add"]:
                                     self.datasets[dataset_id]["entries"].append(entry_id)
+                        elif isinstance(value, dict) and "remove" in value:
+                            self.entries[entry_id][key] = [v for v in self.entries[entry_id].get(key) or []
+                                                           if v not in value["remove"]]
+                            if key == "datasets":
+                                for dataset_id in value["remove"]:
+                                    self.datasets[dataset_id]["entries"].remove(entry_id)
                         else:
                             self.entries[entry_id][key] = value
             return httpx.Response(200, json=body)
+        if path == "/entries/rawdir/query":
+            data = []
+            for e in self._visible(owner):
+                folder = self.server / e["upload_id"] / Path(e["mainfile"]).parent
+                data.append({"entry_id": e["entry_id"], "upload_id": e["upload_id"], "mainfile": e["mainfile"],
+                             "files": [{"path": f"relax/{f.name}", "size": f.stat().st_size}
+                                       for f in sorted(folder.iterdir(), key=lambda f: f.name) if f.is_file()]})
+            return httpx.Response(200, json={"owner": owner or "public", "pagination": {"total": len(data)},
+                                             "data": data})
         if path == "/entries/raw/query":
             return self._zip((f"{e['upload_id']}/{e['mainfile']}", (self.server / e["upload_id"] / e["mainfile"])
                               .read_bytes()) for e in self._visible(owner))

@@ -143,6 +143,11 @@ class Project(_Bound):
         return self._snapshot
 
     @property
+    def upload_id(self) -> str:
+        """The REST name of ``id``, so a project can be passed to any operation."""
+        return self.id
+
+    @property
     def name(self) -> str | None:
         return self.metadata.upload_name
 
@@ -241,6 +246,11 @@ class Entry(_Bound):
         if self._metadata is None:
             self.refresh()
         return self._metadata  # type: ignore[return-value]
+
+    @property
+    def entry_id(self) -> str:
+        """The REST name of ``id``, so an entry can be passed to any operation."""
+        return self.id
 
     @property
     def project(self) -> Project:

@@ -1,78 +1,181 @@
 # Datasets
 
 Use `client.datasets` to group entries into a named, citable collection. A dataset can
-combine entries from several uploads, including uploads of other users, and can receive
-a DOI so the collection can be cited in a paper.
+combine entries from several projects, including projects of other users, and can
+receive a DOI so the collection can be cited in a paper.
 
-Each example opens its own client. Set `NOMAD_PAT` to a token from your
-deployment. The examples use entry `E_relax` from
+The examples use entry `E_relax` of project `UP1` from
 [Upload and process data](upload.md#example-data).
 
 | Action | Required scope |
 | --- | --- |
 | List datasets, look one up | `datasets:read` |
 | Create a dataset | `datasets:write` |
-| Add entries to a dataset | `entries:write` |
+| Add or remove entries | `entries:write` |
 | Assign a DOI | `datasets:assign_doi` |
 | Delete a dataset | `datasets:delete` |
 
-## Create a dataset
+## Before you start { #setup }
 
-Pass the entries to include as entry IDs. Choose a name that is unique among your
-datasets.
+Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
+your deployment.
 
 ```python
---8<-- "tests/snippets/data/test_datasets.py:datasets_create"
+--8<-- "tests/snippets/data/test_datasets.py:datasets_setup"
 ```
 
-The example prints `DS1 Si PBE benchmark ('E_relax',)`.
+`dataset=` takes a dataset ID, a `Dataset` record, or a mapping with `dataset_id`.
+`entries=` takes any [entry form](entries.md#entry-forms).
 
-## List and look up datasets
+## Create a dataset { #create }
+
+Choose a name that is unique among your datasets.
+
+=== "Entry IDs"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_create"
+    ```
+
+    Prints `DS1 Si PBE benchmark ('E_relax',)`.
+
+=== "Entry objects"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_create_objects"
+    ```
+
+    Prints `DS1 ('E_relax',)`.
+
+=== "By query"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_create_query"
+    ```
+
+    Prints `DS1 ('E_relax',)`. NOMAD adds the entries the query matches when the
+    dataset is created.
+
+=== "Empty"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_create_empty"
+    ```
+
+    Prints `DS1 ()`. [Add entries](#add-entries) afterwards.
+
+## List and look up datasets { #list }
 
 Filters use NOMAD's REST names: `dataset_id`, `dataset_name`, `user_id`,
 `dataset_type`, `doi`, and `prefix` for names that start with a text.
 
-```python
---8<-- "tests/snippets/data/test_datasets.py:datasets_list"
-```
+=== "Filter"
 
-The example prints `DS1 Si PBE benchmark None` and the creation date `2026-11-27`.
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_list"
+    ```
 
-## Add entries to a dataset
+    Prints `DS1 Si PBE benchmark None`; `None` is the DOI, not yet assigned.
 
-Dataset membership is part of each entry's metadata. Add entries by editing their
-`datasets` field with [`client.entries.edit()`](entries.md#edit-entry-metadata);
-`{"remove": [...]}` takes them out again.
+=== "By name"
 
-```python
---8<-- "tests/snippets/data/test_datasets.py:datasets_add_entries"
-```
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_list_by_name"
+    ```
 
-The example prints `('E_relax',)`.
+    Prints `['DS1']`.
 
-## Assign a DOI
+=== "By ID"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_get"
+    ```
+
+    Prints `Si PBE benchmark 2026-11-27`.
+
+=== "By record"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_get_record"
+    ```
+
+    Prints `DS2 Si PBE convergence`.
+
+## Add and remove entries { #add-entries }
+
+Dataset membership is part of each entry's metadata. Change it by editing the
+entries' `datasets` field with [`client.entries.edit()`](entries.md#edit-entry-metadata).
+
+=== "Add by entry ID"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_add_entries"
+    ```
+
+=== "Add by query"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_add_entries_query"
+    ```
+
+    Adds every entry the query matches, here all entries of `UP1`.
+
+=== "Remove"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_remove_entries"
+    ```
+
+    Prints `()`. The entries stay in NOMAD; only the membership ends.
+
+The first two print `('E_relax',)`.
+
+## Assign a DOI { #doi }
 
 !!! warning "A DOI is permanent and public"
     NOMAD registers the DOI at DataCite. Afterwards the dataset cannot be deleted.
     NOMAD requires DataCite to be enabled on the deployment, at least one entry in
     the dataset, and that you own the dataset.
 
-```python
---8<-- "tests/snippets/data/test_datasets.py:datasets_doi"
-```
+=== "Dataset ID"
 
-The example prints `DOI: 10.17172/NOMAD/2026.11.27-1`.
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_doi"
+    ```
 
-## Delete a dataset
+=== "Dataset record"
 
-Deleting a dataset removes the collection, not its entries. NOMAD refuses to delete a
-dataset that has a DOI and answers `400`, raised as `DatasetRequestError`.
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_doi_record"
+    ```
 
-```python
---8<-- "tests/snippets/data/test_datasets.py:datasets_delete"
-```
+Both print `DOI: 10.17172/NOMAD/2026.11.27-1`.
 
-The example prints `deleted: DS2`, then the refusal for the dataset with a DOI.
+## Delete a dataset { #delete }
+
+Deleting a dataset removes the collection, not its entries.
+
+=== "Dataset record"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_delete"
+    ```
+
+=== "Dataset ID"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_delete_id"
+    ```
+
+=== "With a DOI"
+
+    ```python
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_delete_doi"
+    ```
+
+    NOMAD refuses and answers `400`, raised as `DatasetRequestError`.
+
+The first two print `deleted: DS1`.
 
 See the [dataset operations reference](api.md#dataset-operations) and the
 [REST mapping](rest.md#datasets-rest).

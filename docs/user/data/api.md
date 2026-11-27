@@ -40,6 +40,23 @@ All operation groups belong to a client: `client.uploads`, `client.raw`,
 `client.entries`, `client.datasets`, and `client.metainfo`. Their methods use NOMAD's REST parameter names. Arguments after `*`
 are keyword-only.
 
+### Accepted inputs { #accepted-inputs }
+
+Every parameter that names a resource accepts all of these forms, in operations and
+in `client.data`:
+
+| Parameter | ID string | Record or object | Reference | Mapping |
+| --- | --- | --- | --- | --- |
+| `upload=` | `"UP1"` | `Upload`, `Project`, or anything with `upload_id` | `"nomad:/uploads/UP1"`, `"/uploads/UP1"` | `{"upload_id": "UP1"}` |
+| `entry=`, `entries=[...]`, `entry_id=` | `"E_relax"` | `Entry`, `UploadEntry`, or anything with `entry_id` | `"nomad:/uploads/UP1/archive/E_relax"`, `"/uploads/UP1/archive/E_relax"` | `{"entry_id": "E_relax"}` |
+| `dataset=` | `"DS1"` | `Dataset` | — | `{"dataset_id": "DS1"}` |
+
+IDs must consist of letters, digits, `_`, and `-`. A reference of the wrong kind (an
+entry reference for `upload=`, or one pointing inside an archive with `#/…`) raises
+`ValueError` before any request. Only the ID is used: an object from a client for
+another deployment is not checked here; use `client.data(obj)` to rebind with that
+check.
+
 ## Data objects { #data-objects .api-reference-section }
 
 Import the classes from `nomad_python_api.data` for type hints; create them through
@@ -249,7 +266,7 @@ Paths with `.` or `..` segments, backslashes, or control characters raise `Value
 
 Access the entry operations through `client.entries`. `owner` follows NOMAD: when
 omitted, NOMAD searches **public** data only; see
-[Choose whose data to search](entries.md#choose-whose-data-to-search). `query` uses
+[Choose whose data to search](entries.md#owner). `query` uses
 NOMAD's search syntax.
 
 | Method | Parameters | Returns | Scope |

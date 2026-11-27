@@ -180,6 +180,16 @@ archive edit are not registered.
 | Deletes need `confirm=True` (identity check, not truthiness); deleting the top folder maps to `raw.delete(delete_everything=True)` | `RawDir.delete_folder`, `RawFile.delete_file` |
 | The top folder downloads through `raw.download_upload` only for published projects, because NOMAD keeps the project zip only then | `RawDir.download_folder` |
 
+## Accepted resource inputs
+
+`_core/_ids.resource_id(target, key)` turns every documented form into a validated ID:
+mappings by `key`, `nomad:` and `/uploads/…` strings through `_core/_references.Reference`
+(kind-checked; fragments refused), plain strings as IDs, and other objects by their `key`
+attribute (`Upload`, `Project.upload_id`, `Entry.entry_id`, `Dataset`, …). `upload_id()`,
+`entry_id()`, and `dataset_id()` delegate to it, and entry lists (`entries.edit`,
+`datasets.create`) map it over each item. `Reference` lives in `_core` so operation
+modules can use it without importing the data-object layer.
+
 ## Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and
@@ -188,7 +198,7 @@ metadata, archive data, units) with one example per operation, and Python API an
 references. The examples run in CI against `tests/snippets/data/conftest.py`, a
 stateful fake of NOMAD's data routes that serves one silicon project (upload `UP1`,
 entry `E_relax`) from `tests/snippets/data/fixtures/si_vasp`, so every page tells the
-same story. Object pages (data objects, raw files) show the client setup once and
+same story. Every Data guide page shows the client setup once and
 put equivalent call forms in content tabs, with the REST-aligned operation as the last
 tab; each tab is its own snippet marker, tested with a shared setup fixture. Examples
 use named arguments.

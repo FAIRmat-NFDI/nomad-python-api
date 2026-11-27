@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import mimetypes
-import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
@@ -14,6 +13,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .._core._files import write_file
+from .._core._ids import resource_id
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._paths import check_archive
@@ -26,7 +26,6 @@ from ..exceptions import (
 from ..identity._directory_support import json_extension, query_extension
 from ._models import Upload, UploadEntry, UploadEntryPage, UploadPage
 
-_ID = re.compile(r"[A-Za-z0-9_-]+")
 _BASE, _ONE = "/uploads", "/uploads/{upload_id}"
 _R, _W = frozenset({Scope.UPLOADS_READ}), frozenset({Scope.UPLOADS_WRITE})
 _PROC, _PUB = frozenset({Scope.UPLOADS_PROCESS}), frozenset({Scope.UPLOADS_PUBLISH})
@@ -60,11 +59,8 @@ _EDIT_FIELDS = {"metadata", "query", "owner", "entries", "entries_key", "verify_
 
 
 def upload_id(target: object) -> str:
-    """Return the upload ID of an ``Upload`` or a validated ID string."""
-    value = target.upload_id if isinstance(target, Upload) else target
-    if not isinstance(value, str) or not _ID.fullmatch(value):
-        raise ValueError("Supply an Upload or a valid upload ID.")
-    return value
+    """Return the validated upload ID of any accepted form (see ``_core._ids``)."""
+    return resource_id(target, "upload_id")
 
 
 def _embargo(months: object) -> int | None:
@@ -185,10 +181,9 @@ class UploadOperations:
         return PagedList(lambda q: self._page(_OPS["list_entries"], q, UploadEntryPage, path), paging,
                          operation="uploads.list_entries", limit=limit)
 
-    def get_entry(self, upload: Upload | str, entry_id: str) -> UploadEntry:
-        if not isinstance(entry_id, str) or not _ID.fullmatch(entry_id):
-            raise ValueError("Supply a valid entry ID.")
-        data = self._send_read(_OPS["get_entry"], {"upload_id": upload_id(upload), "entry_id": entry_id})
+    def get_entry(self, upload: Upload | str, entry_id: object) -> UploadEntry:
+        path = {"upload_id": upload_id(upload), "entry_id": resource_id(entry_id, "entry_id")}
+        data = self._send_read(_OPS["get_entry"], path)
         return _parse(UploadEntry, data.get("data") if isinstance(data, dict) else None, "uploads.get_entry")
 
     def download_bundle(

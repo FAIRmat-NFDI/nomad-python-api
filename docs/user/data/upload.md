@@ -1,12 +1,16 @@
 # Upload and process data
 
-Use `client.uploads` to put files into NOMAD and manage the resulting upload. An
-upload is the container for your files, its members, and its publication state;
-the NOMAD web interface calls it a *project*. After an upload receives files,
-NOMAD processes them: parsers find the files they recognise and create entries.
+Uploading puts your files into NOMAD as a **project** (called an *upload* in the
+REST API): the container for your files, its members, and its publication state.
+After a project receives files, NOMAD processes them: parsers find the files they
+recognise and create entries.
 
-Each example opens its own client. Set `NOMAD_PAT` to a token from your
-deployment. The examples use NOMAD Central by default. For an Oasis, set the
+You can work with projects as objects (`client.data`, see
+[Work with data objects](objects.md)) or through `client.uploads`, which mirrors
+NOMAD's `/uploads` REST operations one to one. Most examples show both as tabs; the
+**Operation** tabs offer every REST option.
+
+The examples use NOMAD Central by default. For an Oasis, set the
 [endpoint on your credential](../identity/sign-in.md#connect-to-an-oasis).
 
 | Action | Required scope |
@@ -17,6 +21,18 @@ deployment. The examples use NOMAD Central by default. For an Oasis, set the
 | Publish, or lift an embargo | `uploads:publish` |
 | Export an upload as a bundle | `uploads:export` |
 | Import a bundle (administrators) | `uploads:import` |
+
+## Before you start { #setup }
+
+Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
+your deployment.
+
+```python
+--8<-- "tests/snippets/data/test_upload_data.py:upload_setup"
+```
+
+Close the client with `client.close()` when you are done, or use
+`with NomadClient(...) as client:`.
 
 ## Example data
 
@@ -48,113 +64,310 @@ short stand-ins in the real formats:
     ```
 
 NOMAD's VASP parser recognises `vasprun.xml` as a *mainfile*, so it becomes one
-entry. `INCAR`, `POSCAR`, and `KPOINTS` are kept as raw files next to it.
+entry. `INCAR`, `POSCAR`, and `KPOINTS` are kept as raw files next to it. The
+project that already exists in the examples is `UP1` with entry `E_relax`; new
+projects get `UP2`.
 
-## Create an upload from files
+## Name an upload { #upload-forms }
 
-Replace the example paths with your own files. `create()` streams each file to
-NOMAD, so large files do not fill memory. Zip and tar files are extracted by NOMAD;
-the SDK first checks them for unsafe member paths.
+Every `client.uploads` method takes the upload as `upload=`. All forms below name
+the same upload, so pass whatever you already have:
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_create"
-```
+=== "ID"
 
-The example prints `UP2 Si PBE relaxation PENDING`. Processing starts after the
-request returns, so a new upload is usually `PENDING`.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_form_id"
+    ```
 
-## Wait for processing
+    The upload ID from the web interface, a URL, or a listing.
+
+=== "Reference"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_form_reference"
+    ```
+
+    A [reference](objects.md#references) string, for example from `project.reference`.
+
+=== "Upload record"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_form_record"
+    ```
+
+    Any `Upload` returned by another operation.
+
+=== "Project object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_form_project"
+    ```
+
+    A `Project` from `client.data`.
+
+=== "Mapping"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_form_dict"
+    ```
+
+    A REST-shaped dictionary with `upload_id`, for example from JSON you stored.
+
+An entry reference (`nomad:/uploads/UP1/archive/E_relax`) is refused here, because it
+names an entry, not an upload.
+
+## Create an upload from files { #create }
+
+Replace the example paths with your own files. Files are streamed to NOMAD, so large
+files do not fill memory. Zip and tar files are extracted by NOMAD; the SDK first
+checks them for unsafe member paths.
+
+=== "Object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_create_object"
+    ```
+
+    Prints `UP2 Si PBE relaxation SUCCESS`. `create_project()` waits until NOMAD has
+    processed the files.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_create"
+    ```
+
+    Prints `UP2 Si PBE relaxation PENDING`. The request returns before processing
+    starts; [wait](#wait-for-processing) afterwards.
+
+=== "With an embargo"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_create_embargo"
+    ```
+
+    Prints `UP2 PENDING`. `embargo_length` (0 to 36 months) applies once the upload
+    is published.
+
+## Wait for processing { #wait-for-processing }
 
 `wait()` returns a poller. `result(timeout=...)` checks the upload with growing
 intervals, from 2 s up to 15 s, until processing ends.
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_wait"
-```
+=== "Object"
 
-The example prints `SUCCESS True`. If the time runs out, `result()` raises
-`ProcessingTimeoutError`; processing continues on NOMAD, and `error.last` holds the
-last snapshot. A failed run ends with `process_status == "FAILURE"`, and the upload's
-`errors` list explains why.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_wait_object"
+    ```
 
-## List your uploads
+=== "Operation"
 
-Filters use NOMAD's REST names, such as `is_published`, `roles`, `upload_name`, and
-`process_status`. The listing is lazy: requests happen while you iterate.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_wait"
+    ```
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_list"
-```
+=== "When time runs out"
 
-The example prints `UP1 Si PBE relaxation 1 entries`.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_wait_timeout"
+    ```
 
-## Look up one upload
+    Prints `still PENDING - check again later`. Processing continues on NOMAD;
+    `error.last` holds the last snapshot.
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_get"
-```
+The first two print `SUCCESS True`. A failed run ends with
+`process_status == "FAILURE"`, and the upload's `errors` list explains why.
 
-The example prints `Si PBE relaxation | published: False | license: CC BY 4.0`. See
-the [`Upload` fields](api.md#upload-model) for everything an upload reports.
+## List your uploads { #list }
 
-## List an upload's entries
+=== "Objects"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_list_object"
+    ```
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_list"
+    ```
+
+    Filters use NOMAD's REST names, such as `is_published`, `roles`, `upload_name`,
+    and `process_status`.
+
+=== "Page by page"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_list_pages"
+    ```
+
+    Prints `total: 1 | on this page: 1`. `pages()` gives the raw pages with their
+    `pagination` information.
+
+The first two print `UP1 Si PBE relaxation 1 entries`. Listings are lazy: requests
+happen while you iterate.
+
+## Look up one upload { #get }
+
+=== "Object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_get_object"
+    ```
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_get"
+    ```
+
+    `upload=` takes any of the [forms above](#upload-forms).
+
+Both print `Si PBE relaxation | published: False | license: CC BY 4.0`. See the
+[`Upload` fields](api.md#upload-model) for everything an upload reports.
+
+## List an upload's entries { #entries }
 
 Each entry comes from one mainfile. The listing reports each entry's processing
 state, so you can find files that failed to parse.
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_entries"
-```
+=== "Objects"
 
-The example prints `E_relax relax/vasprun.xml parsers/vasp SUCCESS`. Use
-[Entries and metadata](entries.md) to search entries across uploads.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_entries_object"
+    ```
 
-## Edit metadata and members
+    Prints `E_relax relax/vasprun.xml`; each item is an `Entry` object.
 
-`metadata` uses NOMAD's edit format: a plain value sets a field, and
-`{"add": [...]}` or `{"remove": [...]}` changes a list such as `coauthors`. Pass
-`verify_only=True` first to let NOMAD check the change without applying it.
+=== "Operation"
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_edit"
-```
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_entries"
+    ```
 
-The example prints `Si PBE relaxation (520 eV) ('bob-user-id',)`. Use
-[Accounts and users](../identity/users.md) to find user IDs.
+    Prints `E_relax relax/vasprun.xml parsers/vasp SUCCESS`.
 
-## Reprocess an upload
+=== "One entry"
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_reprocess"
-```
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_entry_one"
+    ```
 
-The example prints `started: PENDING` and `finished: SUCCESS`. NOMAD only
-reprocesses a published upload for administrators.
+    Prints `relax/vasprun.xml SUCCESS`. `entry_id=` also takes an `Entry` or an entry
+    reference.
 
-## Stop processing
+Use [Entries and metadata](entries.md) to search entries across uploads.
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_stop"
-```
+## Edit metadata and members { #edit-metadata-and-members }
 
-The example prints `FAILURE - Process stopped by the user`.
+`metadata` uses NOMAD's edit format. Use [Accounts and users](../identity/users.md) to
+find user IDs.
 
-## Publish
+=== "Set a field"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_set"
+    ```
+
+    Prints `Si PBE relaxation (520 eV)`. A plain value replaces the field.
+
+=== "Add to a list"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_add"
+    ```
+
+    Prints `('bob-user-id',)`. `{"add": [...]}` extends lists such as `coauthors`,
+    `reviewers`, or `references`.
+
+=== "Remove from a list"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_remove"
+    ```
+
+    Prints `()`.
+
+=== "Check only"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_verify"
+    ```
+
+    Prints `Si PBE relaxation`: NOMAD validated the change but stored nothing.
+    Useful before large or shared changes.
+
+## Reprocess an upload { #reprocess }
+
+=== "Object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_reprocess_object"
+    ```
+
+    Prints `finished: SUCCESS`.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_reprocess"
+    ```
+
+    Prints `started: PENDING` and `finished: SUCCESS`.
+
+NOMAD only reprocesses a published upload for administrators.
+
+## Stop processing { #stop }
+
+=== "Upload ID"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_stop"
+    ```
+
+    Prints `FAILURE - Process stopped by the user`.
+
+=== "Project object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_stop_project"
+    ```
+
+    Prints `FAILURE`.
+
+## Publish { #publish }
 
 !!! warning "Publishing cannot be undone"
     After publishing, the upload's files are read-only. Only the embargo and DOI
     actions remain. An embargo of 1 to 36 months keeps the data visible only to the
     upload's members until it ends.
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_publish"
-```
+=== "Publish now"
 
-The example prints `published: True | embargo: 6 months`.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_publish"
+    ```
 
-`create(publish_directly=True)` asks NOMAD to publish automatically after
-processing. NOMAD's route checks only `uploads:write`, so the SDK also requires
-`uploads:publish` before it sends the request:
+    Prints `published: True | embargo: False`.
+
+=== "With an embargo"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_publish_embargo"
+    ```
+
+    Prints `published: True | embargo: 6 months`.
+
+=== "Publish when processed"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_publish_directly_ok"
+    ```
+
+    Prints `UP2 PENDING`. NOMAD publishes automatically once processing succeeds.
+
+NOMAD's route for `publish_directly` checks only `uploads:write`, so the SDK also
+requires `uploads:publish` before it sends the request:
 
 ```python
 --8<-- "tests/snippets/data/test_upload_data.py:upload_publish_directly"
@@ -163,40 +376,71 @@ processing. NOMAD's route checks only `uploads:write`, so the SDK also requires
 The client refuses without sending a request:
 `uploads.create_published requires scopes outside this client's policy: uploads:publish.`
 
-## Lift an embargo
+## Lift an embargo { #lift-embargo }
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_lift_embargo"
-```
+=== "Upload ID"
 
-The example prints `embargo: False`. The upload's entries become public.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_lift_embargo"
+    ```
 
-## Delete an upload
+=== "Project object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_lift_embargo_project"
+    ```
+
+Both print `embargo: False`. The upload's entries become public.
+
+## Delete an upload { #delete }
 
 NOMAD deletes only uploads that are unpublished and not processing. Otherwise it
 answers `400`, raised as `UploadRequestError`.
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_delete"
-```
+=== "Upload ID"
 
-The example prints `UP2 DELETED`.
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_delete"
+    ```
 
-## Export an upload as a bundle
+=== "Upload record"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_delete_record"
+    ```
+
+=== "Project object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_delete_project"
+    ```
+
+All print `UP2 DELETED`.
+
+## Export an upload as a bundle { #bundle-export }
 
 A bundle is a zip of an upload for moving it to another NOMAD deployment, for example
 from an Oasis to NOMAD Central. It contains the raw files, the archive files, dataset
-references, and optionally the schemas. The include options default to the
-deployment's settings.
+references, and optionally the schemas.
 
-```python
---8<-- "tests/snippets/data/test_upload_data.py:upload_bundle_export"
-```
+=== "Deployment defaults"
 
-The example prints the first files of the bundle:
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_bundle_export"
+    ```
+
+=== "Choose the content"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_bundle_export_choose"
+    ```
+
+    Each `include_*` option left out uses the deployment's setting.
+
+Both print the first files of the bundle:
 `['bundle_info.json', 'raw/relax/INCAR', 'raw/relax/KPOINTS']`.
 
-## Import a bundle (administrators)
+## Import a bundle (administrators) { #bundle-import }
 
 NOMAD restricts bundle import to administrators and Oasis administrators. Only
 `embargo_length` may be changed by other users, so the SDK sends nothing else.

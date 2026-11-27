@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import httpx
 from pydantic import ValidationError
 
+from .._core._ids import resource_id
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._pipeline import RequestPipeline
 from .._scopes import Scope
+from ..entries._operations import entry_id
 from ..exceptions import (
     DataWriteOutcomeUnknownError, DatasetNotFoundError, DatasetRequestError, HttpResponseError,
     InvalidResponseError, PoolTimeoutError, TransportError,
@@ -20,7 +21,6 @@ from ..exceptions import (
 from ..identity._directory_support import query_extension
 from ._models import Dataset, DatasetPage
 
-_ID = re.compile(r"[A-Za-z0-9_-]+")
 _ONE = "/datasets/{dataset_id}"
 _FILTERS = {"dataset_id", "dataset_name", "user_id", "dataset_type", "doi", "prefix"}
 _PAGING = {"page_size", "order_by", "order", "page_after_value", "page", "page_offset"}
@@ -40,10 +40,7 @@ _OPS = {op.info.name.split(".", 1)[1]: op for op in (
 
 
 def dataset_id(target: object) -> str:
-    value = target.dataset_id if isinstance(target, Dataset) else target
-    if not isinstance(value, str) or not _ID.fullmatch(value):
-        raise ValueError("Supply a Dataset or a valid dataset ID.")
-    return value
+    return resource_id(target, "dataset_id")
 
 
 class DatasetOperations:
@@ -80,7 +77,7 @@ class DatasetOperations:
             raise ValueError("dataset_type must be 'owned' or 'foreign'.")
         body: dict[str, Any] = {"dataset_name": dataset_name, "dataset_type": dataset_type}
         if entries is not None:
-            body["entries"] = [getattr(e, "entry_id", e) for e in entries]
+            body["entries"] = [entry_id(e) for e in entries]
         if query is not None:
             body["query"] = dict(query)
         return self._send(_OPS["create"], None, body=body, write=True)
