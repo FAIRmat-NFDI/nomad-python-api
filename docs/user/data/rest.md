@@ -11,7 +11,10 @@ All routes are relative to the API base URL, by default
 
 The data objects in `client.data` call the methods below; the
 [data objects page](objects.md#objects-and-operations) lists which method each
-object call uses.
+object call uses. Queries built with `client.data.entries` send `POST /entries/query`
+(`iter_query`, counts and `count_by` with `page_size: 0` and a terms aggregation) and,
+for `prefetch`, `POST /entries/archive/query`; `of_type` filters on
+`section_defs.definition_qualified_name`.
 
 ## Uploads { #uploads-rest }
 

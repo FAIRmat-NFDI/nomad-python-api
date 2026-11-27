@@ -220,6 +220,17 @@ flowchart LR
 | `tests/unit/test_codegen.py` regenerates in memory and compares with the committed files, and checks that the snapshot matches the pins in `tools/codegen/requirements.txt`; this runs in the existing test job | — |
 | The SDK has no runtime or development dependency on NOMAD; regenerating needs the pinned wheels in a separate environment | `tools/codegen/README.md` |
 
+## Queries (`client.data.entries`)
+
+| Rule | Where |
+| --- | --- |
+| `Field` walks the generated definitions of `EntryMetadata` (plus `results`); without definitions it accepts any name | `data/_query.py` |
+| Conditions are NOMAD query fragments; several conditions are joined with `{"and": [...]}`, `!=` is `{"not": …}` | `Condition`, `EntryQuery.query` |
+| Quantities (SDK or pint) convert to the field's definition unit, or to SI base units when the field has none; datetimes become ISO text; enum values are validated with suggestions | `Field._value` |
+| `of_type` filters `section_defs.definition_qualified_name`, which NOMAD indexes for every used definition and its bases, so subclasses match on the server | `EntryQuery.of_type` |
+| Queries are immutable; only iteration, `count`, `count_by`, `get_values`, `to_table`, `first`, `with_*`, and `prefetch` send requests. `where` runs locally, so it disables the server-side limit and makes `count` iterate | `EntryQuery` |
+| Repeating subsections give one value per item in `get_values` and tables, decided from the quantity's shape | `_present` |
+
 ## Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and

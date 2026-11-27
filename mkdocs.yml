@@ -41,6 +41,7 @@ nav:
               - Raw files: user/data/raw-files.md
           - Entries:
               - Entries and metadata: user/data/entries.md
+              - Search entries and build tables: user/data/search.md
               - Navigate archive data: user/data/archive-objects.md
               - "Typed data: NOMAD's data model": user/data/typed-data.md
               - Simulation data: user/data/simulation.md

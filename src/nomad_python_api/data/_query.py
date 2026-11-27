@@ -1,0 +1,484 @@
+"""Search entries with typed fields: ``client.data.entries.filter(F.results.material.elements.contains("Si"))``.
+
+``F`` builds field paths that are checked against NOMAD's definitions (typos fail at
+once, with suggestions). Comparisons turn into NOMAD search queries that run on the
+server; values with units are converted to the units NOMAD stores. An
+:class:`EntryQuery` is immutable: each method returns a new query.
+"""
+
+from __future__ import annotations
+
+import csv
+import difflib
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from datetime import datetime
+from os import PathLike
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import pint
+
+from .. import units
+from ..models._definitions import QuantityDefinition, SectionDefinition, convert_value, section_class
+
+if TYPE_CHECKING:
+    from ._objects import Entry, NomadData
+
+_METADATA = "nomad.datamodel.datamodel.EntryMetadata"
+_RESULTS = "nomad.datamodel.results.Results"
+_ALWAYS = ("entry_id", "upload_id", "mainfile")
+
+
+def _definition(name: str) -> SectionDefinition | None:
+    cls = section_class(name)
+    return cls._m_definition if cls is not None else None
+
+
+# ── fields ─────────────────────────────────────────────────────────────────────
+class Field:
+    """A searchable metadata field, such as ``F.results.material.elements``.
+
+    Attribute access walks NOMAD's definitions of the entry metadata and ``results``;
+    compare a field to build a :class:`Condition`.
+    """
+
+    __slots__ = ("_path", "_node", "_display")
+
+    def __init__(self, path: tuple[str, ...] = (), node: Any = None, display: str | None = None) -> None:
+        self._path, self._node, self._display = path, node, display
+
+    # navigation
+    def __getattr__(self, name: str) -> Field:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return self._child(name)
+
+    def _child(self, name: str) -> Field:
+        if isinstance(self._node, QuantityDefinition):
+            raise AttributeError(f"{self.path} is a quantity; it has no field {name!r}.")
+        children = self._children()
+        if children is None:                         # definitions not available: accept any name
+            return Field(self._path + (name,), None)
+        if name not in children:
+            close = difflib.get_close_matches(name, list(children), n=3)
+            hint = f" Did you mean {', '.join(close)}?" if close else ""
+            where = self.path or "Entry metadata"
+            raise AttributeError(f"{where} has no searchable field {name!r}.{hint}")
+        return Field(self._path + (name,), children[name])
+
+    def _children(self) -> dict[str, Any] | None:
+        if not self._path:
+            metadata, results = _definition(_METADATA), _definition(_RESULTS)
+            if metadata is None:
+                return None
+            children: dict[str, Any] = dict(metadata.all_quantities)
+            children.update({k: _definition(v.section) for k, v in metadata.all_sub_sections.items()})
+            children["results"] = results
+            return children
+        if isinstance(self._node, SectionDefinition):
+            children = dict(self._node.all_quantities)
+            children.update({k: _definition(v.section) for k, v in self._node.all_sub_sections.items()})
+            return children
+        return None
+
+    def __dir__(self) -> list[str]:
+        children = self._children() or {}
+        return sorted(set(children) | {"path", "to", "isin", "contains", "contains_all", "contains_any",
+                                       "excludes", "between"})
+
+    @property
+    def path(self) -> str:
+        """The dotted name NOMAD's search uses, such as ``results.material.elements``."""
+        return ".".join(self._path)
+
+    @property
+    def definition(self) -> QuantityDefinition | SectionDefinition | None:
+        return self._node
+
+    def to(self, unit: str) -> Field:
+        """The same field, reported in ``unit`` by ``get_values`` and ``to_table``."""
+        if isinstance(self._node, QuantityDefinition) and self._node.unit:
+            units.unit(unit)  # fails early for unknown units
+        return Field(self._path, self._node, unit)
+
+    # conditions
+    def _quantity(self) -> QuantityDefinition | None:
+        if isinstance(self._node, SectionDefinition):
+            raise TypeError(f"{self.path} is a section; compare one of its quantities, "
+                            f"such as {self.path}.{next(iter(self._node.all_quantities), 'name')}.")
+        return self._node
+
+    def _value(self, value: Any) -> Any:
+        quantity = self._quantity()
+        if isinstance(value, (units.Quantity, pint.Quantity)):
+            pint_value = value.as_pint() if isinstance(value, units.Quantity) else value
+            if quantity is not None and quantity.unit:
+                return float(pint_value.to(quantity.unit).magnitude)
+            return float(pint_value.to_base_units().magnitude)
+        if isinstance(value, datetime):
+            return value.isoformat()
+        if quantity is not None and quantity.values and isinstance(value, str) and value not in quantity.values:
+            close = difflib.get_close_matches(value, list(quantity.values), n=3)
+            hint = f" Did you mean {', '.join(close)}?" if close else ""
+            raise ValueError(f"{value!r} is not an allowed value of {self.path}.{hint}")
+        return value
+
+    def _values(self, values: Iterable[Any]) -> list[Any]:
+        if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
+            raise TypeError("Pass a list of values.")
+        return [self._value(v) for v in values]
+
+    def __eq__(self, value: object) -> Condition:  # type: ignore[override]
+        return Condition({self.path: self._value(value)})
+
+    def __ne__(self, value: object) -> Condition:  # type: ignore[override]
+        return ~(self == value)
+
+    def __gt__(self, value: Any) -> Condition:
+        return Condition({self.path: {"gt": self._value(value)}})
+
+    def __ge__(self, value: Any) -> Condition:
+        return Condition({self.path: {"gte": self._value(value)}})
+
+    def __lt__(self, value: Any) -> Condition:
+        return Condition({self.path: {"lt": self._value(value)}})
+
+    def __le__(self, value: Any) -> Condition:
+        return Condition({self.path: {"lte": self._value(value)}})
+
+    def between(self, low: Any, high: Any) -> Condition:
+        """``low <= field <= high``."""
+        return Condition({self.path: {"gte": self._value(low), "lte": self._value(high)}})
+
+    def isin(self, values: Iterable[Any]) -> Condition:
+        """The field equals any of ``values`` (for lists: contains any of them)."""
+        return Condition({self.path: {"any": self._values(values)}})
+
+    def contains(self, value: Any) -> Condition:
+        """A list field contains ``value``, such as an element in ``results.material.elements``."""
+        return Condition({self.path: {"all": [self._value(value)]}})
+
+    def contains_all(self, values: Iterable[Any]) -> Condition:
+        return Condition({self.path: {"all": self._values(values)}})
+
+    def contains_any(self, values: Iterable[Any]) -> Condition:
+        return self.isin(values)
+
+    def excludes(self, values: Iterable[Any]) -> Condition:
+        """The field contains none of ``values``."""
+        return Condition({self.path: {"none": self._values(values)}})
+
+    def __hash__(self) -> int:
+        return hash(self._path)
+
+    def __bool__(self) -> bool:
+        raise TypeError("Fields cannot be used as booleans; compare them, e.g. F.entry_type == 'ELNSample'.")
+
+    def __repr__(self) -> str:
+        node = self._node
+        if isinstance(node, QuantityDefinition):
+            detail = f" ({node.type}{', ' + node.unit if node.unit else ''})"
+        elif isinstance(node, SectionDefinition):
+            detail = f" (section {node.name})"
+        else:
+            detail = ""
+        return f"<Field {self.path or 'entry'}{detail}>"
+
+
+F = Field()
+
+
+def field(path: str) -> Field:
+    """A field from its dotted name: ``field("results.material.elements")`` is ``F.results.material.elements``."""
+    node = F
+    for part in path.split("."):
+        node = node._child(part)
+    return node
+
+
+class Condition:
+    """A search condition. Combine with ``&`` (and), ``|`` (or), and ``~`` (not)."""
+
+    __slots__ = ("query",)
+
+    def __init__(self, query: dict[str, Any]) -> None:
+        self.query = query
+
+    def __and__(self, other: Condition) -> Condition:
+        return Condition({"and": [self.query, _condition(other).query]})
+
+    def __or__(self, other: Condition) -> Condition:
+        return Condition({"or": [self.query, _condition(other).query]})
+
+    def __invert__(self) -> Condition:
+        return Condition({"not": self.query})
+
+    def __bool__(self) -> bool:
+        raise TypeError("Combine conditions with & and |, not with 'and' and 'or'.")
+
+    def __repr__(self) -> str:
+        return f"<Condition {self.query}>"
+
+
+def _condition(value: object) -> Condition:
+    if isinstance(value, Condition):
+        return value
+    raise TypeError("Combine conditions built from fields, such as F.entry_type == 'ELNSample'.")
+
+
+def _get(data: Any, path: Sequence[str]) -> Any:
+    """Read a dotted path from a search hit; lists along the way give lists."""
+    for i, part in enumerate(path):
+        if isinstance(data, list):
+            return [_get(item, path[i:]) for item in data]
+        if not isinstance(data, dict):
+            return None
+        data = data.get(part)
+    return data
+
+
+def _present(field_: Field, value: Any) -> Any:
+    if isinstance(value, list) and not isinstance(field_._node, QuantityDefinition):
+        return [_present(field_, v) for v in value]
+    if isinstance(field_._node, QuantityDefinition):
+        if isinstance(value, list) and (not field_._node.shape or (value and isinstance(value[0], list)
+                                                                   and len(field_._node.shape) < 2)):
+            return [_present(field_, v) for v in value]      # one value per repeated subsection
+        value = convert_value(field_._node, value)
+    if field_._display and isinstance(value, units.Quantity):
+        return value.to(field_._display).magnitude
+    if isinstance(value, list):
+        return [_present(field_, v) for v in value] if field_._display else value
+    return value
+
+
+# ── queries ────────────────────────────────────────────────────────────────────
+class EntryQuery:
+    """A search over entries; immutable and lazy. Iterate it to get :class:`Entry` objects."""
+
+    def __init__(self, data: NomadData, *, owner: str = "visible", conditions: tuple[dict, ...] = (),
+                 order: tuple[str, bool] | None = None, maximum: int | None = None,
+                 predicates: tuple[Callable[[Entry], bool], ...] = (), page_size: int = 50) -> None:
+        self._data, self._owner, self._conditions = data, owner, conditions
+        self._order, self._maximum, self._predicates, self._page_size = order, maximum, predicates, page_size
+
+    def _copy(self, **changes: Any) -> EntryQuery:
+        state = {"owner": self._owner, "conditions": self._conditions, "order": self._order,
+                 "maximum": self._maximum, "predicates": self._predicates, "page_size": self._page_size}
+        state.update(changes)
+        return EntryQuery(self._data, **state)
+
+    # building
+    def filter(self, *conditions: Condition, **equals: Any) -> EntryQuery:
+        """Keep entries that meet every condition. Keywords are equality on top-level fields."""
+        added = [_condition(c).query for c in conditions]
+        added += [(getattr(F, name) == value).query for name, value in equals.items()]
+        return self._copy(conditions=self._conditions + tuple(added))
+
+    def of_type(self, definition: type | str | SectionDefinition) -> EntryQuery:
+        """Keep entries that contain a section of this definition or of a subclass of it.
+
+        Accepts a class from ``nomad_python_api.models``, a definition, or a name as in
+        ``m_def``. NOMAD matches base definitions too, so ``of_type(basesections.Activity)``
+        finds every process, measurement, and analysis.
+        """
+        if isinstance(definition, SectionDefinition):
+            name = definition.qualified_name
+        elif isinstance(definition, type):
+            found = vars(definition).get("_m_definition") or getattr(definition, "_m_definition", None)
+            if found is None:
+                raise TypeError("Pass a class from nomad_python_api.models, a definition, or a definition name.")
+            name = found.qualified_name
+        elif isinstance(definition, str):
+            cls = section_class(definition)
+            name = cls._m_definition.qualified_name if cls is not None else definition
+        else:
+            raise TypeError("Pass a class from nomad_python_api.models, a definition, or a definition name.")
+        return self._copy(conditions=self._conditions + ({"section_defs.definition_qualified_name": name},))
+
+    def where(self, predicate: Callable[[Entry], bool]) -> EntryQuery:
+        """Keep entries for which ``predicate(entry)`` is true. Runs locally, after the search."""
+        return self._copy(predicates=self._predicates + (predicate,))
+
+    def sort_by(self, field_: Field | str, *, descending: bool = False) -> EntryQuery:
+        path = field_.path if isinstance(field_, Field) else field(field_).path
+        return self._copy(order=(path, descending))
+
+    def limit(self, count: int) -> EntryQuery:
+        if type(count) is not int or count < 0:
+            raise ValueError("limit must be a nonnegative whole number.")
+        return self._copy(maximum=count)
+
+    def page_size(self, size: int) -> EntryQuery:
+        if type(size) is not int or not 1 <= size <= 10000:
+            raise ValueError("page_size must be between 1 and 10000.")
+        return self._copy(page_size=size)
+
+    # REST
+    @property
+    def query(self) -> dict[str, Any]:
+        """The NOMAD search query this object sends."""
+        if not self._conditions:
+            return {}
+        return dict(self._conditions[0]) if len(self._conditions) == 1 else {"and": list(self._conditions)}
+
+    def as_rest_request(self, *fields: Field) -> dict[str, Any]:
+        """The ``POST /entries/query`` request that runs this search, for use outside the SDK."""
+        body: dict[str, Any] = {"owner": self._owner, "query": self.query,
+                                "pagination": {"page_size": self._page_size},
+                                "required": {"include": self._include(fields)}}
+        if self._order:
+            body["pagination"].update(order_by=self._order[0], order="desc" if self._order[1] else "asc")
+        return {"method": "POST", "path": "/entries/query", "json": body}
+
+    def _include(self, fields: Sequence[Field]) -> list[str]:
+        return list(dict.fromkeys([*_ALWAYS, *(f.path for f in fields)]))
+
+    def _hits(self, fields: Sequence[Field] = ()) -> Iterator[dict[str, Any]]:
+        order_by, order = (self._order[0], "desc" if self._order[1] else "asc") if self._order else (None, None)
+        limit = None if self._predicates else self._maximum
+        yield from self._data._client.entries.iter_query(
+            owner=self._owner, query=self.query, required={"include": self._include(fields)},
+            page_size=self._page_size, order_by=order_by, order=order, limit=limit)
+
+    def _entry(self, hit: dict[str, Any]) -> Entry:
+        entry = self._data._entry(hit["entry_id"])
+        entry._upload_id = hit.get("upload_id", entry._upload_id)
+        return entry
+
+    def _pairs(self, fields: Sequence[Field] = ()) -> Iterator[tuple[Entry, dict[str, Any]]]:
+        count = 0
+        for hit in self._hits(fields):
+            entry = self._entry(hit)
+            if all(predicate(entry) for predicate in self._predicates):
+                if self._maximum is not None and count >= self._maximum:
+                    return
+                count += 1
+                yield entry, hit
+
+    # results
+    def __iter__(self) -> Iterator[Entry]:
+        return (entry for entry, _ in self._pairs())
+
+    def first(self) -> Entry | None:
+        return next(iter(self.limit(1) if not self._predicates else self), None)
+
+    def with_lowest(self, field_: Field, count: int | None = None) -> Entry | list[Entry] | None:
+        """The entry (or the ``count`` entries) with the smallest value of ``field_``."""
+        query = self.sort_by(field_)
+        return query.first() if count is None else list(query.limit(count))
+
+    def with_highest(self, field_: Field, count: int | None = None) -> Entry | list[Entry] | None:
+        query = self.sort_by(field_, descending=True)
+        return query.first() if count is None else list(query.limit(count))
+
+    def count(self) -> int:
+        """The number of matching entries (one request, unless ``where`` filters locally)."""
+        if self._predicates:
+            return sum(1 for _ in self)
+        page = self._data._client.entries.query(owner=self._owner, query=self.query, pagination={"page_size": 0})
+        total = page.pagination.total
+        return min(total, self._maximum) if self._maximum is not None else total
+
+    def count_by(self, field_: Field, *, size: int = 20) -> dict[Any, int]:
+        """How many matching entries have each value of ``field_`` (the ``size`` most common)."""
+        page = self._data._client.entries.query(
+            owner=self._owner, query=self.query, pagination={"page_size": 0},
+            aggregations={"counts": {"terms": {"quantity": field_.path, "size": size}}})
+        buckets = ((page.aggregations or {}).get("counts") or {}).get("terms", {}).get("data", [])
+        return {bucket["value"]: bucket["count"] for bucket in buckets}
+
+    def get_values(self, field_: Field) -> list[Any]:
+        """The values of one field for every matching entry, typed (units, datetimes)."""
+        return [_present(field_, _get(hit, field_._path)) for _, hit in self._pairs([field_])]
+
+    def to_table(self, *fields: Field, **named: Field) -> Table:
+        """A table with one row per entry: ``entry_id`` and the given fields."""
+        columns = [(f.path if f._display is None else f"{f.path} [{f._display}]", f) for f in fields]
+        columns += list(named.items())
+        rows = [(entry.id, *(_present(f, _get(hit, f._path)) for _, f in columns))
+                for entry, hit in self._pairs([f for _, f in columns])]
+        return Table(["entry_id", *(name for name, _ in columns)], rows)
+
+    def prefetch(self, *sections: str) -> Iterator[Entry]:
+        """Iterate the matching entries with these archive sections loaded, one request per page."""
+        if not sections or any(not isinstance(s, str) or s == "*" for s in sections):
+            raise ValueError("Name the top-level sections to load, such as prefetch('results', 'run').")
+        count = 0
+        for record in self._data._client.entries.iter_archives(
+                owner=self._owner, query=self.query, required={s: "*" for s in sections},
+                page_size=self._page_size):
+            entry = self._data._entry(record.entry_id)
+            entry._upload_id = record.upload_id
+            entry.archive._store(record.archive, list(sections))
+            if all(predicate(entry) for predicate in self._predicates):
+                if self._maximum is not None and count >= self._maximum:
+                    return
+                count += 1
+                yield entry
+
+    def __repr__(self) -> str:
+        parts = [f"owner={self._owner}", f"{len(self._conditions)} conditions"]
+        if self._order:
+            parts.append(f"sorted by {self._order[0]}{' descending' if self._order[1] else ''}")
+        if self._maximum is not None:
+            parts.append(f"limit {self._maximum}")
+        if self._predicates:
+            parts.append(f"{len(self._predicates)} local filters")
+        return f"<EntryQuery {', '.join(parts)}>"
+
+
+class Table:
+    """Rows of values with named columns. Print it, iterate it, or export it."""
+
+    def __init__(self, columns: list[str], rows: list[tuple[Any, ...]]) -> None:
+        self.columns, self.rows = columns, rows
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __iter__(self) -> Iterator[tuple[Any, ...]]:
+        return iter(self.rows)
+
+    def column(self, name: str) -> list[Any]:
+        index = self.columns.index(name)
+        return [row[index] for row in self.rows]
+
+    def to_dicts(self) -> list[dict[str, Any]]:
+        return [dict(zip(self.columns, row)) for row in self.rows]
+
+    def to_csv(self, destination: str | PathLike[str]) -> Path:
+        path = Path(destination)
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(self.columns)
+            writer.writerows([[_text(v) for v in row] for row in self.rows])
+        return path
+
+    def to_pandas(self):
+        """A ``pandas.DataFrame``; needs pandas installed."""
+        try:
+            import pandas
+        except ImportError:
+            raise ImportError("to_pandas() needs pandas: pip install pandas") from None
+        return pandas.DataFrame(self.rows, columns=self.columns)
+
+    def __repr__(self) -> str:
+        cells = [self.columns] + [[_text(v) for v in row] for row in self.rows]
+        widths = [max(len(row[i]) for row in cells) for i in range(len(self.columns))]
+        lines = ["  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip() for row in cells]
+        return "\n".join([lines[0], "  ".join("-" * w for w in widths), *lines[1:]])
+
+
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float):
+        return f"{value:.6g}"
+    if isinstance(value, units.Quantity):
+        return f"{value.magnitude:.6g} {value.unit:~}" if isinstance(value.magnitude, float) else str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, list):
+        return "[" + ", ".join(_text(v) for v in value) + "]"
+    return str(value)

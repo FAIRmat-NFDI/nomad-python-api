@@ -15,6 +15,7 @@ from ._references import Reference
 if TYPE_CHECKING:
     from .._client import NomadClient
     from ._archive import ArchiveRoot, Section, SectionList
+    from ._query import EntryQuery
     from ._files import RawDir, RawFile
 
 _EDITABLE = frozenset({"comment", "references", "external_id"})
@@ -66,6 +67,19 @@ class NomadData:
             yield self._project(snapshot.upload_id, snapshot)
 
     # ── entries ─────────────────────────────────────────────────────────────
+    @property
+    def entries(self) -> EntryQuery:
+        """Search all entries you can see (``owner="visible"``): ``filter``, ``of_type``, ``sort_by``, …"""
+        from ._query import EntryQuery
+
+        return EntryQuery(self)
+
+    def search(self, *, owner: str = "visible") -> EntryQuery:
+        """Search with another ``owner``, such as ``"public"``, ``"user"``, or ``"shared"``."""
+        from ._query import EntryQuery
+
+        return EntryQuery(self, owner=owner)
+
     def entry(self, entry: Entry | str) -> Entry:
         """Return the entry with this ID. Its metadata loads on first use."""
         return self._entry(self._key(entry, Entry, "entry_id"))
@@ -268,6 +282,40 @@ class ProjectEntries:
     def __len__(self) -> int:
         page = next(self._project._data._client.uploads.list_entries(self._project.id, page_size=1).pages())
         return page.pagination.total
+
+    @property
+    def query(self) -> EntryQuery:
+        """A search limited to this project; the same methods as ``client.data.entries``."""
+        from ._query import F
+
+        return self._project._data.entries.filter(F.upload_id == self._project.id)
+
+    def filter(self, *conditions, **equals) -> EntryQuery:
+        return self.query.filter(*conditions, **equals)
+
+    def of_type(self, definition) -> EntryQuery:
+        return self.query.of_type(definition)
+
+    def where(self, predicate) -> EntryQuery:
+        return self.query.where(predicate)
+
+    def sort_by(self, field, *, descending: bool = False) -> EntryQuery:
+        return self.query.sort_by(field, descending=descending)
+
+    def get_values(self, field) -> list[Any]:
+        return self.query.get_values(field)
+
+    def to_table(self, *fields, **named):
+        return self.query.to_table(*fields, **named)
+
+    def count_by(self, field, *, size: int = 20) -> dict[Any, int]:
+        return self.query.count_by(field, size=size)
+
+    def with_lowest(self, field, count: int | None = None):
+        return self.query.with_lowest(field, count)
+
+    def with_highest(self, field, count: int | None = None):
+        return self.query.with_highest(field, count)
 
     def prefetch(self, *sections: str, page_size: int = 20) -> Iterator[Entry]:
         """Iterate the entries with these archive sections already loaded, one request per page.

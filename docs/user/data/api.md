@@ -10,6 +10,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
   <a href="#data-objects"><strong>Data objects</strong><span>Projects, files, entries, metadata, references</span></a>
   <a href="#archive-sections"><strong>Archive data</strong><span>Sections, lists, references</span></a>
   <a href="#models"><strong>Typed models</strong><span>A class per NOMAD definition</span></a>
+  <a href="#queries"><strong>Queries</strong><span>Typed fields, filters, tables</span></a>
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
@@ -27,6 +28,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
     | [`RawDir`](#raw-dir), [`RawFile`](#raw-file) | Data objects | Folders and files in a project |
     | [`Reference`](#reference) | Dataclass | A portable `nomad:` reference |
     | [`Section`](#section), [`SectionList`](#section-list), [`ArchiveRoot`](#archive-root), [`ArchiveReference`](#archive-reference) | Data objects | An entry's archive data |
+    | [`F`, `Field`, `Condition`](#fields), [`EntryQuery`](#entry-query), [`Table`](#table) | Queries | Typed search over entries |
     | [`UploadOperations`](#upload-operations) | Operation group | `client.uploads`: the `/uploads` REST operations |
     | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | Pydantic models | Upload and entry processing records |
     | [`UploadPoller`](#upload-poller) | Class | Waits for processing with a bounded timeout |
@@ -251,6 +253,50 @@ For a section of a known definition, a name the definition has but the archive l
 out reads as `None` (an empty `SectionList` if it repeats); a name it does not have
 raises `AttributeError`. Sections of unknown definitions get the class of the parent's
 subsection definition, or `Section`.
+
+## Queries { #queries .api-reference-section }
+
+Search entries with typed fields; see [Search entries and build tables](search.md).
+Import `F`, `field`, `Field`, `Condition`, `EntryQuery`, and `Table` from
+`nomad_python_api.data`.
+
+### Fields { #fields }
+
+| Member | Description |
+| --- | --- |
+| `F.<name>.<name>…` | A `Field`; each name is checked against NOMAD's definitions of the entry metadata and `results`; unknown names raise `AttributeError` with suggestions |
+| `field("a.b.c")` | The same from a dotted name |
+| `field.path`, `field.definition` | The dotted name; the `QuantityDefinition` or `SectionDefinition` |
+| `field.to(unit)` | The field reported in `unit` by `get_values` and `to_table` |
+| `==`, `!=`, `>`, `>=`, `<`, `<=` | A `Condition`. Quantities convert to the stored unit, datetimes to ISO text; enum values are checked |
+| `between(low, high)`, `isin(values)`, `contains(value)`, `contains_all(values)`, `contains_any(values)`, `excludes(values)` | Range and list conditions |
+
+`Condition.query` is the NOMAD query; combine conditions with `&`, `|`, and `~`.
+
+### EntryQuery { #entry-query }
+
+`client.data.entries` (owner `visible`), `client.data.search(owner=...)`, and
+`project.entries` (limited to the project) start a query. Building methods return a
+new query and send nothing.
+
+| Method | Description |
+| --- | --- |
+| `filter(*conditions, **equals)` | Adds conditions; keywords are equality on top-level fields |
+| `of_type(definition)` | Entries with a section of this definition or a subclass: a `models` class, a `SectionDefinition`, or a name |
+| `where(predicate)` | A local filter run on each `Entry` after the search |
+| `sort_by(field, *, descending=False)`, `limit(n)`, `page_size(n)` | Order, maximum, request page size (default 50) |
+| iterate, `first()` | `Entry` objects |
+| `with_lowest(field, count=None)`, `with_highest(…)` | The entry (or a list of `count`) with the extreme value |
+| `count()`, `count_by(field, *, size=20)` | Number of entries; entries per value (a terms aggregation) |
+| `get_values(field)` | Typed values of one field per entry |
+| `to_table(*fields, **named)` | A `Table` with `entry_id` and the fields |
+| `prefetch(*sections)` | Entries with these archive sections loaded, one archive query per page |
+| `query`, `as_rest_request(*fields)` | The NOMAD query; the full `POST /entries/query` request |
+
+### Table { #table }
+
+`columns`, `rows`, `len()`, iteration over rows, `column(name)`, `to_dicts()`,
+`to_csv(path)`, and `to_pandas()` (needs pandas). Printing a table gives aligned text.
 
 ## Uploads { #upload-operations .api-reference-section }
 

@@ -41,6 +41,7 @@ Two styles are available and can be mixed:
 | **Projects** | [Upload and process data](upload.md) | Create, list, rename, process, publish, export, and delete projects (REST: uploads) |
 | | [Raw files](raw-files.md) | Paths in every form, browse folders, read, download, upload, create, and delete files |
 | **Entries** | [Entries and metadata](entries.md) | Search entries, read and edit metadata, aggregations, raw files of entries |
+| | [Search entries and build tables](search.md) | `client.data.entries.filter(F.…)`: typed fields, units, `of_type`, sort, values, tables, counts |
 | | [Navigate archive data](archive-objects.md) | `entry.run[0].system[-1].atoms`: sections, lists, units, references, loading |
 | | [Typed data: NOMAD's data model](typed-data.md) | A class per NOMAD definition: `isinstance`, inheritance, units, datetimes, schema descriptions |
 | | [Simulation data](simulation.md) | Program, method, structures, energies, forces, band gaps, DOS |

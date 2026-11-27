@@ -6,9 +6,11 @@ mainfile, authors, formula, method, and the normalised `results`. The full parse
 is the entry's [archive](archive.md).
 
 Work with one entry as an object (`client.data.entry(...)`, see
-[How data objects work](objects.md)), or search and edit many through
-`client.entries`, which mirrors NOMAD's `/entries` REST operations. Most examples show
-both as tabs.
+[How data objects work](objects.md)), search with typed fields through
+`client.data.entries` (see [Search entries and build tables](search.md)), or search and
+edit many through `client.entries`, which mirrors NOMAD's `/entries` REST operations
+with NOMAD's own query syntax. Most examples show the object and operation forms as
+tabs.
 
 The examples use entry `E_relax` of project `UP1` from
 [Upload and process data](upload.md#example-data).

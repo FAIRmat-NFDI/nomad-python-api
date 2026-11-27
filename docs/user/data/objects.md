@@ -334,7 +334,7 @@ metadata names, as in [Entries and metadata](entries.md).
     --8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata_rest"
     ```
 
-    Prints `['comment', 'entry_id', 'entry_type']`.
+    Prints `['comment', 'entry_create_time', 'entry_id']`.
 
 === "Operation"
 

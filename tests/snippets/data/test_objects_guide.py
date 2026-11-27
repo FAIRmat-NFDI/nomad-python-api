@@ -185,7 +185,7 @@ def test_entry_metadata(client, capsys):
     values = metadata.to_rest()                # a plain dict, as NOMAD returned it
     print(sorted(values)[:3])
     # --8<-- [end:objects_metadata_rest]
-    assert lines(capsys) == ["relax/vasprun.xml parsers/vasp", "Si2", "['comment', 'entry_id', 'entry_type']"]
+    assert lines(capsys) == ["relax/vasprun.xml parsers/vasp", "Si2", "['comment', 'entry_create_time', 'entry_id']"]
 
 
 def test_entry_metadata_operation(client, capsys):

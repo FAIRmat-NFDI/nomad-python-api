@@ -35,6 +35,8 @@ PROJECTS = {"UP1": ("Si PBE relaxation", SI, False),
 ARCHIVES = {path.stem.removeprefix("archive_"): json.loads(path.read_text(encoding="utf-8"))
             for _, folder, _ in PROJECTS.values() for path in folder.glob("archive_*.json")}
 ARCHIVE = ARCHIVES["E_relax"]
+CREATED = {"UP1": "2026-11-18T09:00:00+00:00", "UPW": "2026-11-19T09:00:00+00:00",
+           "UPL": "2026-11-20T09:00:00+00:00"}
 PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="utf-8"))
 
 
@@ -51,21 +53,39 @@ def _select(data, required):
 
 
 def _get(data, dotted):
+    """Values at a dotted path; lists along the way are flattened, as NOMAD's search index does."""
+    values = [data]
     for part in dotted.split("."):
-        data = data.get(part) if isinstance(data, dict) else None
-    return data
+        found = []
+        for value in values:
+            value = value.get(part) if isinstance(value, dict) else None
+            found.extend(value if isinstance(value, list) else [] if value is None else [value])
+        values = found
+    return values
 
 
 def _matches(entry, query):
-    """A small subset of NOMAD's search: exact values, lists, and {"all": [...]} / {"any": [...]}."""
+    """A subset of NOMAD's search: values, lists, any/all/none, ranges, and and/or/not."""
     for key, wanted in (query or {}).items():
-        value = entry.get(key) if key in entry else _get(entry, key)
-        values = value if isinstance(value, list) else [value]
-        if isinstance(wanted, dict) and "all" in wanted:
-            if not set(wanted["all"]) <= set(values):
+        if key == "and":
+            if not all(_matches(entry, q) for q in wanted):
                 return False
-        elif isinstance(wanted, dict) and "any" in wanted:
-            if not set(wanted["any"]) & set(values):
+            continue
+        if key == "or":
+            if not any(_matches(entry, q) for q in wanted):
+                return False
+            continue
+        if key == "not":
+            if _matches(entry, wanted):
+                return False
+            continue
+        values = _get(entry, key)
+        if isinstance(wanted, dict):
+            checks = {"all": lambda w: set(w) <= set(values), "any": lambda w: bool(set(w) & set(values)),
+                      "none": lambda w: not set(w) & set(values),
+                      "gt": lambda w: any(v > w for v in values), "gte": lambda w: any(v >= w for v in values),
+                      "lt": lambda w: any(v < w for v in values), "lte": lambda w: any(v <= w for v in values)}
+            if not all(checks[op](w) for op, w in wanted.items()):
                 return False
         elif isinstance(wanted, list):
             if not set(wanted) <= set(values):
@@ -73,6 +93,27 @@ def _matches(entry, query):
         elif wanted not in values:
             return False
     return True
+
+
+def _section_defs(archive):
+    """NOMAD indexes every definition an archive uses, with its base definitions."""
+    from nomad_python_api import models
+
+    names = set()
+    for key in ("data", "workflow2"):
+        m_def = (archive.get(key) or {}).get("m_def")
+        cls = models.get(m_def) if isinstance(m_def, str) else None
+        if cls is None and key == "data" and archive.get("data"):
+            cls = models.get("nomad.datamodel.data.EntryData")       # custom schemas extend EntryData
+        if cls is not None:
+            names |= {k._m_definition.qualified_name for k in cls.__mro__ if "_m_definition" in vars(k)}
+    if archive.get("run"):
+        names.add("runschema.run.Run")
+    return [{"definition_qualified_name": name, "used_directly": True} for name in sorted(names)]
+
+
+def _sort_key(value):
+    return (value is None, value)
 
 
 class FakeNomad:
@@ -88,7 +129,10 @@ class FakeNomad:
             self.entries[entry_id] = {
                 "entry_id": entry_id, "upload_id": meta["upload_id"], "mainfile": meta["mainfile"],
                 "parser_name": meta["parser_name"], "entry_type": meta["entry_type"], "comment": None,
-                "published": PROJECTS[meta["upload_id"]][2], "results": archive.get("results", {})}
+                "published": PROJECTS[meta["upload_id"]][2], "results": archive.get("results", {}),
+                "upload_create_time": CREATED[meta["upload_id"]],
+                "entry_create_time": CREATED[meta["upload_id"]][:11] + f"10:{len(self.entries):02d}:00+00:00",
+                "section_defs": _section_defs(archive)}
             self.uploads[meta["upload_id"]]["entries"] += 1
         self.polls: dict[str, int] = {}
         self.requests: list[tuple[str, str]] = []
@@ -143,7 +187,8 @@ class FakeNomad:
             archive["metadata"].update(entry_id=entry_id, upload_id=upload_id, mainfile=mainfile)
             self.archives[entry_id] = archive
             self.entries[entry_id] = {**self.entries["E_relax"], "entry_id": entry_id, "upload_id": upload_id,
-                                      "mainfile": mainfile, "comment": None, "published": False}
+                                      "mainfile": mainfile, "comment": None, "published": False,
+                                      "upload_create_time": "2026-11-27T09:00:00+00:00"}
 
     def _zip(self, files):
         buffer = io.BytesIO()
@@ -340,16 +385,22 @@ class FakeNomad:
         query = body.get("query")
         if path == "/entries/query":
             hits = self._visible(owner, query)
+            pagination = body.get("pagination") or {}
+            if pagination.get("order_by"):
+                hits = sorted(hits, key=lambda e: _sort_key((_get(e, pagination["order_by"]) or [None])[0]),
+                              reverse=pagination.get("order") == "desc")
             aggregations = None
             if body.get("aggregations"):
-                counts = {}
-                for e in hits:
-                    for element in _get(e, "results.material.elements") or []:
-                        counts[element] = counts.get(element, 0) + 1
-                aggregations = {"elements": {"terms": {"data": [{"value": k, "count": v}
-                                                                for k, v in sorted(counts.items())]}}}
+                aggregations = {}
+                for name, spec in body["aggregations"].items():
+                    counts = {}
+                    for e in hits:
+                        for value in set(_get(e, spec["terms"]["quantity"])):
+                            counts[value] = counts.get(value, 0) + 1
+                    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], str(kv[0])))[:spec["terms"].get("size", 10)]
+                    aggregations[name] = {"terms": {"data": [{"value": k, "count": v} for k, v in ranked]}}
             include = (body.get("required") or {}).get("include")
-            size = (body.get("pagination") or {}).get("page_size")
+            size = pagination.get("page_size")
             data = [{k: v for k, v in e.items() if not include or k in include or k.split(".")[0] in
                      {i.split(".")[0] for i in include}} for e in hits]
             return httpx.Response(200, json={"owner": owner or "public", "pagination": {"total": len(data)},
