@@ -8,6 +8,7 @@ __all__ = [
     "BrowserAuthenticationError",
     "ClientAuthenticationError",
     "CredentialEndpointMismatchError",
+    "DataWriteOutcomeUnknownError",
     "GroupNotFoundError",
     "HttpResponseError",
     "IdentityWriteOutcomeUnknownError",
@@ -22,11 +23,14 @@ __all__ = [
     "PatWriteOutcomeUnknownError",
     "PasswordAuthenticationError",
     "PoolTimeoutError",
+    "ProcessingTimeoutError",
     "RateLimitError",
     "ReauthenticationRequiredError",
     "ScopeNotAllowedError",
     "ScopeNotGrantedError",
     "TransportError",
+    "UploadNotFoundError",
+    "UploadRequestError",
     "UserNotFoundError",
 ]
 
@@ -183,4 +187,38 @@ class PatWriteOutcomeUnknownError(NomadError):
         super().__init__(
             f"The outcome of {operation} is unknown. "
             f"{guidance or 'Check your PATs in NOMAD before retrying.'}"
+        )
+
+
+class UploadNotFoundError(HttpResponseError):
+    """NOMAD could not find an upload (project) accessible to the caller."""
+
+    _guidance = "Check the upload ID, account, and deployment."
+
+
+class UploadRequestError(HttpResponseError):
+    """NOMAD rejected the upload request or the upload's current state."""
+
+    _guidance = "Check the upload's state: it may be processing, published, or not yet processed."
+
+
+class DataWriteOutcomeUnknownError(NomadError):
+    """A data write may have taken effect before its outcome could be confirmed."""
+
+    def __init__(self, operation: str, status_code: int | None = None) -> None:
+        self.operation = operation
+        self.status_code = status_code
+        super().__init__(
+            f"The outcome of {operation} is unknown. Refresh the upload and check its state before another write."
+        )
+
+
+class ProcessingTimeoutError(NomadError, TimeoutError):
+    """Processing did not finish within the wait time; it continues on the server."""
+
+    def __init__(self, upload_id: str, last: object) -> None:
+        self.upload_id = upload_id
+        self.last = last
+        super().__init__(
+            f"Upload {upload_id} is still processing. Processing continues on NOMAD; wait again later."
         )

@@ -35,6 +35,8 @@ nav:
       - Data:
           - Overview: user/data/index.md
           - Units and quantities: user/data/units.md
+          - Operations (advanced):
+              - Uploads: user/data/operations-uploads.md
   - Developer:
       - Develop the SDK: dev/index.md
       - Develop for NOMAD Oasis: dev/oasis/index.md

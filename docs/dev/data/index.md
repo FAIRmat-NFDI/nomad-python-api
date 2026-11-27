@@ -88,3 +88,44 @@ needs 3.11, so the lock resolves a version per interpreter and keeps the 3.10 fl
 scopes `uploads:process/publish/assign_doi/export/import`, `entries:read/write`,
 `datasets:*`, `metainfo:read`, and `graph:read`. A unit test pins the members to the server
 catalog. `Scope.resource` and `Scope.action` split a value the way NOMAD's own enum does.
+
+## Upload operations (`client.uploads`)
+
+`uploads/_operations.py` registers each REST route once (`_OPS`), with its method, path,
+and scopes from NOMAD 2.0.1's route declarations. Methods take REST names unchanged.
+
+| Rule | Where |
+| --- | --- |
+| Reads map 404 to `UploadNotFoundError` | `_send_read` |
+| Writes never retry. Transport failures, invalid replies, 5xx, and unexpected 2xx raise `DataWriteOutcomeUnknownError`; 400/409/422 raise `UploadRequestError`; 404 raises `UploadNotFoundError`; 401/403/429 keep their identity errors | `_write` |
+| A pool timeout means the request was not sent, so it keeps `PoolTimeoutError` | `_write` |
+| `publish_directly=True` uses a separate operation that also requires `uploads:publish` (the server route checks only `uploads:write`) | `_OPS["create_published"]` |
+| Server-side options `local_path`, `example_upload_id` (in `extra_query`), `Upload-Token`, `to_central_nomad`, and `wait_for_processing` are not sent | `create`, `begin_publish` |
+| Response models ignore unknown fields, so server additions do not break clients, and server file-system paths are dropped | `uploads/_models.py` |
+
+Processing follows NOMAD's `ProcessStatus` (`nomad/models/common.py`). `UploadPoller`
+polls `GET /uploads/{upload_id}` with intervals growing from 2 s to 15 s, within a finite
+timeout:
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : create / process / publish
+    PENDING --> RUNNING
+    RUNNING --> WAITING_FOR_RESULT
+    WAITING_FOR_RESULT --> RUNNING
+    RUNNING --> SUCCESS
+    RUNNING --> FAILURE
+    SUCCESS --> PENDING : add/delete files, reprocess
+    FAILURE --> PENDING : reprocess
+    SUCCESS --> DELETED : delete (unpublished only)
+    note right of RUNNING : poller waits (bounded)\nProcessingTimeoutError keeps the last snapshot
+```
+
+## Contract tests
+
+`tests/unit/contract/nomad-2.0.1-openapi-data.json` is a trimmed record of NOMAD 2.0.1's
+OpenAPI document for the data routes: per route and method, the query parameters, path
+parameters, body fields, and success codes. The `contract` fixture checks every request
+an operation sends: the route and method must exist, and every query parameter and JSON
+body field must be documented. When NOMAD changes its API, regenerate the file from the
+target deployment's `/openapi.json` and review the diff.

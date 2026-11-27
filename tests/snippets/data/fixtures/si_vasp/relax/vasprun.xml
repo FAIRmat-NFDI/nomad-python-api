@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<modeling>
+ <generator>
+  <i name="program" type="string">vasp </i>
+  <i name="version" type="string">6.4.2  </i>
+ </generator>
+ <incar>
+  <i type="string" name="SYSTEM">Si bulk, PBE relaxation</i>
+  <i name="ENCUT">    520.00000000</i>
+  <i type="int" name="IBRION">     2</i>
+ </incar>
+ <!-- trimmed: 6 ionic steps; only the final energy is kept here -->
+ <calculation>
+  <energy>
+   <i name="e_fr_energy">    -10.80030000 </i>
+  </energy>
+ </calculation>
+</modeling>

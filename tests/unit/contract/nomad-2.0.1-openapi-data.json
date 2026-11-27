@@ -1,0 +1,945 @@
+{
+ "paths": {
+  "/datasets": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "dataset_id",
+     "dataset_name",
+     "dataset_type",
+     "doi",
+     "order",
+     "order_by",
+     "page",
+     "page_after_value",
+     "page_offset",
+     "page_size",
+     "prefix",
+     "user_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST": {
+    "body": {
+     "application/json": [
+      "dataset_name",
+      "dataset_type",
+      "entries",
+      "query"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/datasets/{dataset_id}": {
+   "DELETE": {
+    "body": {},
+    "path": [
+     "dataset_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET": {
+    "body": {},
+    "path": [
+     "dataset_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/datasets/{dataset_id}/action/doi": {
+   "POST": {
+    "body": {},
+    "path": [
+     "dataset_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "exclude",
+     "include",
+     "json_query",
+     "order",
+     "order_by",
+     "owner",
+     "page",
+     "page_after_value",
+     "page_offset",
+     "page_size",
+     "q"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/archive": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "json_query",
+     "order",
+     "order_by",
+     "owner",
+     "page",
+     "page_after_value",
+     "page_offset",
+     "page_size",
+     "q"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/archive/download": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "compress",
+     "glob_pattern",
+     "include_files",
+     "json_query",
+     "owner",
+     "q",
+     "re_pattern"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/archive/download/query": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "files",
+      "owner",
+      "query",
+      "required"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/archive/query": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "owner",
+      "pagination",
+      "query",
+      "required"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/edit": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "entries",
+      "entries_key",
+      "metadata",
+      "owner",
+      "query",
+      "verify_only"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/edit_v0": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "actions",
+      "owner",
+      "query",
+      "verify"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/export": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "exclude",
+     "include",
+     "json_query",
+     "owner",
+     "page_size",
+     "q"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/query": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "aggregations",
+      "owner",
+      "pagination",
+      "query",
+      "required"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/raw": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "compress",
+     "glob_pattern",
+     "include_files",
+     "json_query",
+     "owner",
+     "q",
+     "re_pattern"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/raw/query": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "files",
+      "owner",
+      "query"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/rawdir": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "json_query",
+     "order",
+     "order_by",
+     "owner",
+     "page",
+     "page_after_value",
+     "page_offset",
+     "page_size",
+     "q"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/rawdir/query": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "owner",
+      "pagination",
+      "query"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id"
+    ],
+    "query": [
+     "exclude",
+     "include"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}/archive": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}/archive/download": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}/archive/query": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "required"
+     ]
+    },
+    "path": [
+     "entry_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}/edit": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "changes"
+     ]
+    },
+    "path": [
+     "entry_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}/raw": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id"
+    ],
+    "query": [
+     "compress",
+     "glob_pattern",
+     "include_files",
+     "re_pattern"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}/raw/{path}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id",
+     "path"
+    ],
+    "query": [
+     "decompress",
+     "length",
+     "offset"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/entries/{entry_id}/rawdir": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/graph/query": {
+   "POST": {
+    "body": {
+     "application/json": []
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/metainfo/{definition_id}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "definition_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [
+     "doi",
+     "include_all",
+     "is_owned",
+     "is_processing",
+     "is_published",
+     "order",
+     "order_by",
+     "page",
+     "page_after_value",
+     "page_offset",
+     "page_size",
+     "process_status",
+     "roles",
+     "upload_id",
+     "upload_name"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST": {
+    "body": {
+     "multipart/form-data": [
+      "file"
+     ]
+    },
+    "path": [],
+    "query": [
+     "auto_decompress",
+     "embargo_length",
+     "example_upload_id",
+     "file_name",
+     "local_path",
+     "publish_directly",
+     "upload_name"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/bundle": {
+   "POST": {
+    "body": {
+     "multipart/form-data": [
+      "file"
+     ]
+    },
+    "path": [],
+    "query": [
+     "embargo_length",
+     "format",
+     "include_archive_files",
+     "include_bundle_info",
+     "include_datasets",
+     "include_raw_files",
+     "keep_original_timestamps",
+     "local_path",
+     "set_from_oasis",
+     "trigger_processing"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/command-examples": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/import": {
+   "POST": {
+    "body": {
+     "multipart/form-data": [
+      "file"
+     ]
+    },
+    "path": [],
+    "query": [
+     "embargo_length",
+     "format",
+     "include_archive_files",
+     "include_bundle_info",
+     "include_datasets",
+     "include_raw_files",
+     "keep_original_timestamps",
+     "local_path",
+     "set_from_oasis",
+     "trigger_processing"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}": {
+   "DELETE": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [
+     "wait_for_processing"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/action/assign-doi": {
+   "POST": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/action/delete-entry-files": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "include_parent_folders",
+      "owner",
+      "query"
+     ]
+    },
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/action/lift-embargo": {
+   "POST": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/action/process": {
+   "POST": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/action/publish": {
+   "POST": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [
+     "embargo_length",
+     "to_central_nomad",
+     "wait_for_processing"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/action/stop-processing": {
+   "POST": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/action/transfer": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "auth_token",
+      "embargo_length",
+      "include_archive_files",
+      "include_datasets",
+      "include_raw_files",
+      "include_schemas",
+      "target_deployment_url"
+     ]
+    },
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/archive/mainfile/{mainfile}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "mainfile",
+     "upload_id"
+    ],
+    "query": [
+     "mainfile_key"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/archive/{entry_id}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id",
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/bundle": {
+   "GET": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [
+     "format",
+     "include_archive_files",
+     "include_datasets",
+     "include_raw_files",
+     "include_schemas"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/edit": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "entries",
+      "entries_key",
+      "metadata",
+      "owner",
+      "query",
+      "verify_only"
+     ]
+    },
+    "path": [
+     "upload_id"
+    ],
+    "query": [
+     "wait_for_processing"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/entries": {
+   "GET": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [
+     "order",
+     "order_by",
+     "page",
+     "page_after_value",
+     "page_offset",
+     "page_size"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/entries/{entry_id}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id",
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/export": {
+   "GET": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [
+     "format",
+     "include_archive_files",
+     "include_datasets",
+     "include_raw_files",
+     "include_schemas"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/included-entries": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "query"
+     ]
+    },
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/included-entries/validate": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "pagination",
+      "query"
+     ]
+    },
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/raw": {
+   "GET": {
+    "body": {},
+    "path": [
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/raw-create-dir/{path}": {
+   "POST": {
+    "body": {},
+    "path": [
+     "path",
+     "upload_id"
+    ],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/raw/{path}": {
+   "DELETE": {
+    "body": {},
+    "path": [
+     "path",
+     "upload_id"
+    ],
+    "query": [
+     "trigger_processing"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET": {
+    "body": {},
+    "path": [
+     "path",
+     "upload_id"
+    ],
+    "query": [
+     "compress",
+     "decompress",
+     "glob_pattern",
+     "ignore_mime_type",
+     "include_files",
+     "length",
+     "offset",
+     "re_pattern"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "PUT": {
+    "body": {
+     "multipart/form-data": [
+      "file"
+     ]
+    },
+    "path": [
+     "path",
+     "upload_id"
+    ],
+    "query": [
+     "auto_decompress",
+     "copy_or_move",
+     "copy_or_move_source_path",
+     "entry_hash",
+     "file_name",
+     "include_archive",
+     "local_path",
+     "overwrite_if_exists",
+     "trigger_processing",
+     "wait_for_processing"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/uploads/{upload_id}/rawdir/{path}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "path",
+     "upload_id"
+    ],
+    "query": [
+     "include_entry_info",
+     "page",
+     "page_after_value",
+     "page_offset",
+     "page_size"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  }
+ },
+ "source": "https://nomad-lab.eu/prod/v1/api/v1/openapi.json",
+ "version": "v1, NOMAD 2.0.1"
+}
