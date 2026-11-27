@@ -181,15 +181,20 @@ class RequestPipeline:
         files: UploadFiles | None = None,
         content: Iterable[bytes] | None = None,
         overall_timeout: float | None = None,
+        max_response_bytes: int = _MAX_RESPONSE_BYTES,
     ) -> object:
         """Send an operation and return its bounded JSON response.
 
         ``files`` (multipart) or ``content`` (a byte stream) upload request data
         without loading it into memory. ``overall_timeout`` bounds the whole
         exchange in addition to the per-phase network timeouts.
+        ``max_response_bytes`` caps the JSON reply (256 KiB unless raised, e.g.
+        for archive data).
         """
         if sum(value is not None for value in (json_body, files, content)) > 1:
             raise ValueError("Send JSON, multipart files, or a content stream, not several.")
+        if type(max_response_bytes) is not int or max_response_bytes < 1:
+            raise ValueError("max_response_bytes must be a positive integer.")
         deadline = _Deadline(operation.info.name, overall_timeout)
         body: dict[str, object] = {"json": json_body}
         if files is not None:
@@ -197,7 +202,10 @@ class RequestPipeline:
                               for field, (name, file, kind) in files]}
         elif content is not None:
             body = {"content": _deadline_chunks(content, deadline)}
-        content_bytes = self._call(operation, path_parameters, query, body, self._read_bounded, deadline)
+        def read(response: httpx.Response, name: str) -> bytes:
+            return self._read_bounded(response, name, max_response_bytes)
+
+        content_bytes = self._call(operation, path_parameters, query, body, read, deadline)
         if content_bytes is None:
             return None
         try:
@@ -239,10 +247,10 @@ class RequestPipeline:
 
         return self._call(operation, path_parameters, query, {"json": json_body}, consume, deadline) or 0
 
-    def _read_bounded(self, response: httpx.Response, name: str) -> bytes:
+    def _read_bounded(self, response: httpx.Response, name: str, limit: int = _MAX_RESPONSE_BYTES) -> bytes:
         content = bytearray()
         for chunk in response.iter_bytes(chunk_size=_CHUNK):
-            if len(content) + len(chunk) > _MAX_RESPONSE_BYTES:
+            if len(content) + len(chunk) > limit:
                 raise InvalidResponseError(f"{name} response exceeded the size limit.")
             content.extend(chunk)
         return bytes(content)

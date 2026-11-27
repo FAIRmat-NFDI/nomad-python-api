@@ -149,3 +149,28 @@ mapped to `RawFileNotFoundError`.
 
 Fixture files under `tests/snippets/data/fixtures/` are marked `-text` in
 `.gitattributes`, so documented file sizes stay byte-exact on every platform.
+
+## Entry operations (`client.entries`)
+
+`entries/_operations.py` covers the canonical POST searches and the per-entry routes.
+The GET twins of the searches, `edit_v0`, the experimental export, and the per-entry
+archive edit are not registered.
+
+| Rule | Where |
+| --- | --- |
+| `owner` is passed through; when omitted, NOMAD applies its own default (`public`). Values are checked against NOMAD's `Owner` enum | `_owner`, `_search_body` |
+| POST searches page through the JSON body: `BodyPagedList` sends the previous `next_page_after_value` as `pagination.page_after_value` and stops on a repeated cursor | `_core/_lists.BodyPagedList` |
+| Archive reads require an explicit `required` selection (`"*"` allowed), because NOMAD's default is the whole archive | `_required` |
+| Archive replies may be large: `RequestPipeline.send(max_response_bytes=…)` raises the JSON cap for archive reads to 32 MiB by default, still bounded | `ARCHIVE_RESPONSE_LIMIT` |
+| Reads map 404 to `EntryNotFoundError` and 400/422 to `EntryRequestError`; edits never retry and use `DataWriteOutcomeUnknownError` | `_read`, `_write` |
+| Metadata and archive content stay plain dictionaries at this layer; typed views come with the data objects | `entries/_models.py` |
+
+## Data guide structure and examples
+
+The user guide follows the Identity guide's structure: an overview with a summary and
+workflows, one page per core object (upload as an action, raw files, entries and
+metadata, archive data, units) with one example per operation, and Python API and REST
+references. The examples run in CI against `tests/snippets/data/conftest.py`, a
+stateful fake of NOMAD's data routes that serves one silicon project (upload `UP1`,
+entry `E_relax`) from `tests/snippets/data/fixtures/si_vasp`, so every page tells the
+same story. Each example opens its own client and uses named arguments.

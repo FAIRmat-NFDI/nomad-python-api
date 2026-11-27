@@ -12,6 +12,7 @@ from ._scopes import Scope
 from .identity import BearerTokenCredential, BrowserCredential, PasswordCredential
 from .identity._operations import IdentityOperations
 from .ownership import OwnershipTransferOperations
+from .entries import EntryOperations
 from .raw import RawOperations
 from .uploads import UploadOperations
 
@@ -54,6 +55,7 @@ class NomadClient:
         self._identity = IdentityOperations(self._pipeline, self._ownership_transfers)
         self._uploads = UploadOperations(self._pipeline)
         self._raw = RawOperations(self._pipeline)
+        self._entries = EntryOperations(self._pipeline)
 
     @property
     def identity(self) -> IdentityOperations:
@@ -74,6 +76,11 @@ class NomadClient:
     def raw(self) -> RawOperations:
         """REST-aligned raw-file operations: ``/uploads/{upload_id}/raw…``."""
         return self._raw
+
+    @property
+    def entries(self) -> EntryOperations:
+        """REST-aligned entry, metadata, and archive operations: ``/entries``."""
+        return self._entries
 
     @property
     def enforced_scopes(self) -> frozenset[Scope] | None:

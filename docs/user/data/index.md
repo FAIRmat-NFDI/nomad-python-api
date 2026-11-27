@@ -1,47 +1,60 @@
 # Data
 
-NOMAD keeps research data in several places at once. Files, records, parsed data,
-and search summaries each live in the system that suits them. The SDK's data layer
-presents them as **one connected set of Python objects**, in the same shape as the
-NOMAD web interface.
+Put research data into NOMAD and get it back: upload files, follow their
+processing, browse the raw files, search entries, and read the parsed archive
+data. The examples use the REST-aligned operation groups `client.uploads`,
+`client.raw`, and `client.entries`. Each method mirrors one NOMAD REST
+operation, with the same parameter names.
 
 !!! info "In development"
-    The data layer is being built in increments on the `dev/feat/nomad-data` branch.
-    This section grows as each part lands. Pages describe only what is available.
+    The data layer is being built in increments. This section grows as each part
+    lands and describes only what is available.
 
-## The NOMAD data model in one picture
+## Summary
+
+| Task | Use | Works with |
+| --- | --- | --- |
+| [Upload and process data](upload.md) | `client.uploads` | An upload: your files, members, processing state, publishing |
+| [Browse and transfer raw files](raw-files.md) | `client.raw` | Files and folders inside an upload |
+| [Find entries and read metadata](entries.md) | `client.entries` | Entries and their searchable metadata |
+| [Read archive data](archive.md) | `client.entries` | The parsed data of an entry |
+| [Work with units](units.md) | `nomad_python_api.units` | Stored SI values and their units |
+
+## How NOMAD organises data { #data-model }
 
 ```mermaid
 flowchart LR
-    project["Project<br/>(REST: upload)"] --> raw["Raw files<br/>your original files"]
+    upload["Upload<br/>(GUI: project)"] --> raw["Raw files<br/>your original files"]
     raw -- "a parser recognises<br/>a mainfile" --> entry["Entry<br/>one result per mainfile"]
     entry --> metadata["Metadata<br/>small, searchable summary"]
     entry --> archive["Archive data<br/>run · data · workflow2 · results"]
-    archive -. "m_def" .-> schema["Schema<br/>core · plugin · custom"]
-    archive -. "references" .-> archive
 ```
 
-| Concept | What it is | Where NOMAD stores it |
+| Concept | What it is | Where NOMAD keeps it |
 | --- | --- | --- |
-| **Project** | The container you create, share, and publish. NOMAD's REST API calls it an *upload*; the GUI calls it a *project*. | MongoDB record + a folder of files |
-| **Raw files** | Your original files, kept unchanged | File storage (a folder while unpublished, a zip after publishing) |
-| **Entry** | One result NOMAD found in your files: each file a parser recognises (a *mainfile*) becomes one entry | MongoDB record |
-| **Metadata** | The entry's small summary used for search: IDs, mainfile, authors, formula, method | Search index |
-| **Archive data** | The entry's full parsed data as a tree of sections and quantities, such as `run`, `data`, `workflow2`, `results` | Archive files with a table of contents for partial reads |
-| **Schema** | The definition of each section: quantities, types, shapes, units | NOMAD core, installed plugins, or custom schemas inside a project |
+| **Upload** | The container you create, share, and publish. The NOMAD web interface calls it a *project*. | A database record and a folder of files |
+| **Raw files** | Your original files, kept unchanged | File storage: a folder while unpublished, a zip after publishing |
+| **Entry** | One result NOMAD found in your files. Each file a parser recognises (a *mainfile*) becomes one entry. | A database record |
+| **Metadata** | The entry's small summary used for search: IDs, mainfile, authors, formula, method | The search index |
+| **Archive data** | The entry's full parsed data as a tree of sections and quantities | Archive files that support partial reads |
 
-## Values and units
+NOMAD stores every number in SI units and keeps the unit in the schema. See
+[Units and quantities](units.md) for reading values in other units.
 
-NOMAD stores every number in SI units and keeps the unit in the schema, not next to the
-number. The SDK joins them again, so you can read a stored energy in electronvolts or a
-length in ångström. See [Units and quantities](units.md).
+## Workflows { #examples }
 
-## How the SDK is organised
+- [Upload and process data](upload.md): create an upload from files, wait for processing,
+  edit its metadata and members, publish it, or delete it.
+- [Raw files](raw-files.md): list folders, read and download files, upload more files, and
+  delete files.
+- [Entries and metadata](entries.md): search entries, choose the metadata fields to return,
+  count with aggregations, edit entry metadata, and download an entry's files.
+- [Archive data](archive.md): read the parts of an archive you need, for one entry or many,
+  and download full archives.
+- [Units and quantities](units.md): read stored values in eV, Å, °C, and other units.
 
-The data layer sits on the same secure request pipeline as the identity features:
+## API reference
 
-| Layer | For | Shape |
-| --- | --- | --- |
-| **Data objects** | Everyday data work | Projects, files, entries, and archive sections as connected objects |
-| **Operations** | Advanced users and tool builders | One typed call per REST operation, with the same names as the REST API |
-| **Pipeline** | Every request | Credentials, scopes, TLS, timeouts, size limits, streaming, typed errors |
+- [Python API](api.md) covers the operation groups, their parameters and return models,
+  and the errors they raise.
+- [REST API](rest.md) maps every SDK method to its NOMAD REST route, scope, and fields.

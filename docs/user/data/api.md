@@ -1,0 +1,212 @@
+# Data Python API { .api-reference-title }
+
+## Summary
+
+This reference covers the data operation groups, their return models, units, and the
+errors they raise. The [Data guide](index.md#examples) has runnable examples. The
+[REST reference](rest.md) maps each method to its NOMAD REST route.
+
+<nav class="api-reference-nav" aria-label="Data API sections">
+  <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
+  <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
+  <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
+  <a href="#units-reference"><strong>Units</strong><span>Quantities and unit objects</span></a>
+  <a href="#data-exceptions"><strong>Exceptions</strong><span>Errors raised by data operations</span></a>
+</nav>
+
+??? info "Browse classes and models"
+
+    | Type | Kind | Purpose |
+    | --- | --- | --- |
+    | [`UploadOperations`](#upload-operations) | Operation group | `client.uploads`: the `/uploads` REST operations |
+    | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | Pydantic models | Upload and entry processing records |
+    | [`UploadPoller`](#upload-poller) | Class | Waits for processing with a bounded timeout |
+    | [`RawOperations`](#raw-operations) | Operation group | `client.raw`: the raw-file REST operations |
+    | [`RawDirResponse`](#raw-models), `RawFileInfo`, `RawDirElement` | Pydantic models | File and folder metadata |
+    | [`EntryOperations`](#entry-operations) | Operation group | `client.entries`: the `/entries` REST operations |
+    | [Entry models](#entry-models) | Pydantic models | Query pages, metadata, archives, and entry raw files |
+    | [`PagedList`, `BodyPagedList`](#lazy-listings) | Iterables | Lazy listings that fetch pages while you iterate |
+    | [`units.Quantity`](#units-reference) | Class | A stored value with its schema unit |
+
+All operation groups belong to a client: `client.uploads`, `client.raw`, and
+`client.entries`. Their methods use NOMAD's REST parameter names. Arguments after `*`
+are keyword-only.
+
+## Uploads { #upload-operations .api-reference-section }
+
+### UploadOperations
+
+Access the upload operations through `client.uploads`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `list(*, limit=None, extra_query=None, **filters)` | REST filters `roles`, `include_all`, `upload_id`, `doi`, `upload_name`, `is_processing`, `is_published`, `process_status`, `is_owned`, plus paging `page_size`, `order_by`, `order`, `page_after_value`, `page`, `page_offset`. | Lazy `PagedList[Upload]` | `uploads:read` |
+| `get(upload)` | An `Upload` or upload ID. | `Upload` | `uploads:read` |
+| `create(*, files=(), upload_name=None, embargo_length=None, publish_directly=False, overall_timeout=None, extra_query=None)` | Local file paths; an upload name; embargo months (0–36). | `Upload` | `uploads:write`, plus `uploads:publish` with `publish_directly=True` |
+| `edit(upload, *, metadata=None, verify_only=False, query=None, owner=None, entries=None, entries_key=None, extra_json=None)` | `metadata` in NOMAD's edit format; `verify_only=True` checks without applying. | `Upload` | `uploads:write` |
+| `begin_process(upload)` | Upload. | [`UploadPoller`](#upload-poller) | `uploads:process` |
+| `stop_processing(upload)` | Upload. | `Upload` | `uploads:process` |
+| `begin_publish(upload, *, embargo_length=None)` | Upload; optional new embargo in months (0–36). | `UploadPoller` | `uploads:publish` |
+| `lift_embargo(upload)` | Upload. | `Upload` | `uploads:publish` |
+| `delete(upload)` | An unpublished upload that is not processing. | `Upload` | `uploads:write` |
+| `wait(upload)` | Upload. | `UploadPoller` for the current processing | `uploads:read` |
+| `list_entries(upload, *, limit=None, **paging)` | Upload; paging options. | Lazy `PagedList[UploadEntry]` | `uploads:read` |
+| `get_entry(upload, entry_id)` | Upload and entry ID. | `UploadEntry` | `uploads:read` |
+| `get_operation_info(name)` | Unqualified name, such as `"publish"`. | `OperationInfo` | None |
+
+<strong class="api-reference-label">Raises</strong> `UploadNotFoundError` for a missing upload, `UploadRequestError` when NOMAD rejects a write for the upload's state, `DataWriteOutcomeUnknownError` for an uncertain write, `ValueError` for invalid arguments, and the [shared request errors](../identity/api.md#exceptions).
+
+#### UploadPoller { #upload-poller }
+
+Returned by `begin_process()`, `begin_publish()`, and `wait()`.
+
+| Member | Description |
+| --- | --- |
+| `snapshot` | The latest `Upload` seen by the poller. |
+| `done()` | Whether the latest snapshot has finished processing. Local; no request. |
+| `result(*, timeout=600, interval=2.0, max_interval=15.0)` | Polls `GET /uploads/{upload_id}` with growing intervals until processing ends, then returns the final `Upload`. Raises `ProcessingTimeoutError` after `timeout` seconds; processing continues on NOMAD. |
+
+#### Upload model { #upload-model }
+
+`Upload` follows NOMAD's `UploadProcData`. Unknown server fields are ignored, and
+server file-system paths are not exposed.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `upload_id` | `str` | Upload ID |
+| `upload_name`, `description` | `str \| None` | Name and description |
+| `upload_create_time`, `publish_time` | `datetime \| None` | Creation and publication time |
+| `main_author` | `str \| None` | User ID of the main author |
+| `coauthors`, `reviewers`, `writers`, `viewers` | `tuple[str, ...]` | User IDs per role; each also has a `_groups` variant with group IDs |
+| `published`, `with_embargo` | `bool` | Publication and embargo state |
+| `embargo_length` | `int` | Embargo in months |
+| `license`, `doi` | `str \| None`, any | License and DOI information |
+| `entries` | `int \| None` | Number of entries |
+| Processing fields | see below | From [`ProcessingState`](#processing-state) |
+
+#### ProcessingState { #processing-state }
+
+Shared by `Upload` and `UploadEntry`.
+
+| Field or property | Type | Description |
+| --- | --- | --- |
+| `process_status` | `str \| None` | NOMAD's status: `READY`, `PENDING`, `RUNNING`, `WAITING_FOR_RESULT`, `SUCCESS`, `FAILURE`, `DELETED` |
+| `process_running` | `bool` | Whether a process runs |
+| `current_process`, `last_status_message` | `str \| None` | The current or last process and its message |
+| `errors`, `warnings` | `tuple` | Messages reported by processing |
+| `complete_time` | `datetime \| None` | When the last process finished |
+| `is_processing` | `bool` property | `True` while pending or running |
+| `succeeded`, `failed` | `bool` properties | Finished with `SUCCESS` or `FAILURE` |
+
+#### UploadEntry model { #upload-entry-model }
+
+An entry as seen from its upload (`EntryProcData`): `entry_id`, `upload_id`,
+`mainfile`, `mainfile_key`, `parser_name`, `entry_create_time`, `entry_metadata`, and
+the processing fields.
+
+## Raw files { #raw-operations .api-reference-section }
+
+### RawOperations
+
+Access the raw-file operations through `client.raw`. Every `path` is a path inside the
+upload, given as a string (`"relax/POSCAR"`) or a tuple of names (`("relax", "POSCAR")`).
+Paths with `.` or `..` segments, backslashes, or control characters raise `ValueError`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get_rawdir(upload, path="", *, include_entry_info=False, page_size=None, page_after_value=None)` | Upload and path; an empty path is the root. | [`RawDirResponse`](#raw-models) | `uploads:read` |
+| `list_dir(upload, path="", *, include_entry_info=False, limit=None, page_size=None)` | Folder path. | Lazy `PagedList[RawDirElement]` | `uploads:read` |
+| `read_bytes(upload, path, *, offset=None, length=None, decompress=None, max_bytes=16 MiB, overall_timeout=None)` | File path; optional byte range. | `bytes` | `uploads:read` |
+| `download(upload, path, *, destination, replace_existing=False, offset=None, length=None, decompress=None, compress=None, glob_pattern=None, re_pattern=None, include_files=None, max_bytes=None, overall_timeout=None)` | A file, or a folder with `compress=True`. | `Path` of the saved file | `uploads:read` |
+| `download_upload(upload, *, destination, replace_existing=False, max_bytes=None, overall_timeout=None)` | A published upload. | `Path` of the saved zip | `uploads:read` |
+| `upload_files(upload, *, files, path="", overwrite_if_exists=True, auto_decompress=True, trigger_processing=True, overall_timeout=None, extra_query=None)` | Local files and a target folder. | `Upload` | `uploads:write` |
+| `delete(upload, path, *, trigger_processing=True, delete_everything=False)` | File or folder path. An empty path requires `delete_everything=True`. | `Upload` | `uploads:write` |
+| `create_dir(upload, path)` | New folder path. | `Upload` | `uploads:write` |
+
+<strong class="api-reference-label">Raises</strong> `RawFileNotFoundError` for a missing upload or path, `FileExistsError` or `IsADirectoryError` for the local destination, `InvalidResponseError` when a download exceeds `max_bytes`, `ValueError` for unsafe paths or archives, and the upload write errors for writes.
+
+#### Raw-file models { #raw-models }
+
+| Model | Fields |
+| --- | --- |
+| `RawDirResponse` | `path`, `access`, `file_metadata: RawFileInfo \| None`, `directory_metadata: RawDirListing \| None`, `pagination`; properties `is_file` and `data` (the folder's children on this page) |
+| `RawFileInfo` | `name`, `size`, `entry_id`, `parser_name` |
+| `RawDirElement` | The `RawFileInfo` fields plus `is_file` |
+| `RawDirListing` | `name`, `size`, `content: tuple[RawDirElement, ...]` |
+
+## Entries and archives { #entry-operations .api-reference-section }
+
+### EntryOperations
+
+Access the entry operations through `client.entries`. `owner` follows NOMAD: when
+omitted, NOMAD searches **public** data only; see
+[Choose whose data to search](entries.md#choose-whose-data-to-search). `query` uses
+NOMAD's search syntax.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `query(*, owner=None, query=None, pagination=None, required=None, aggregations=None)` | One page of a search. | [`EntryQueryPage`](#entry-models) | `entries:read` |
+| `iter_query(*, owner=None, query=None, required=None, page_size=None, order_by=None, order=None, limit=None)` | A search over all pages. | Lazy `BodyPagedList[dict]` of metadata | `entries:read` |
+| `get(entry, *, include=None, exclude=None)` | Entry ID. | `EntryMetadataResult` | `entries:read` |
+| `edit(*, metadata, owner=None, query=None, entries=None, entries_key=None, verify_only=False, extra_json=None)` | Entry-level fields; select entries with `entries` or `query`. | `EntryEditResult` | `entries:write` |
+| `get_archive(entry, *, required, max_response_bytes=32 MiB)` | Entry ID and an explicit `required` selection, or `"*"`. | `EntryArchive` | `entries:read` |
+| `query_archives(*, required, owner=None, query=None, pagination=None, max_response_bytes=32 MiB)` | One page of archive parts. | `EntryArchivePage` | `entries:read` |
+| `iter_archives(*, required, owner=None, query=None, page_size=None, limit=None, max_response_bytes=32 MiB)` | Archive parts over all pages. | Lazy `BodyPagedList[EntryArchive]` | `entries:read` |
+| `download_archive(entry, *, destination, replace_existing=False, max_bytes=None, overall_timeout=None)` | Entry ID. | `Path` of the JSON file | `entries:read` |
+| `download_archives(*, destination, owner=None, query=None, required=None, files=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | A search. | `Path` of the zip | `entries:read` |
+| `get_raw_files(entry)` | Entry ID. | `EntryRawFiles` | `entries:read` |
+| `iter_raw_files(*, owner=None, query=None, page_size=None, limit=None)` | A search. | Lazy `BodyPagedList[EntryRawFiles]` | `entries:read` |
+| `download_raw(entry, *, destination, compress=None, glob_pattern=None, re_pattern=None, include_files=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | Entry ID. | `Path` of the zip | `entries:read` |
+| `download_raw_file(entry, path, *, destination, offset=None, length=None, decompress=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | Entry ID and a path relative to the mainfile's folder. | `Path` of the file | `entries:read` |
+| `download_raw_query(*, destination, owner=None, query=None, files=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | A search. | `Path` of the zip | `entries:read` |
+
+<strong class="api-reference-label">Raises</strong> `EntryNotFoundError` for a missing entry, `EntryRequestError` when NOMAD rejects a query or edit, `DataWriteOutcomeUnknownError` for an uncertain edit, `InvalidResponseError` when a reply exceeds its size limit, `TypeError` when `required` is missing from an archive read, and `ValueError` for an invalid `owner` or selection.
+
+#### Entry models { #entry-models }
+
+Metadata and archive content are returned as plain JSON dictionaries, exactly as
+NOMAD sends them.
+
+| Model | Fields |
+| --- | --- |
+| `EntryQueryPage` | `owner`, `pagination`, `data: tuple[dict, ...]`, `aggregations` |
+| `EntryMetadataResult` | `entry_id`, `data: dict` |
+| `EntryArchive` | `entry_id`, `upload_id`, `parser_name`, `archive: dict` |
+| `EntryArchivePage` | `owner`, `pagination`, `data: tuple[EntryArchive, ...]` |
+| `EntryRawFiles` | `entry_id`, `upload_id`, `mainfile`, `mainfile_key`, `files: tuple[EntryRawFile, ...]` (`path`, `size`), mainfile first |
+| `EntryEditResult` | The edit request as NOMAD accepted it: `owner`, `query`, `metadata`, `entries`, `entries_key`, `verify_only` |
+
+#### Lazy listings { #lazy-listings }
+
+`PagedList` (GET listings) and `BodyPagedList` (POST searches) fetch pages while you
+iterate and stop after `limit` items. `pages()` returns the raw pages, including
+`pagination.total`. A repeated continuation token raises `InvalidResponseError`.
+
+## Units { #units-reference .api-reference-section }
+
+Import with `from nomad_python_api import units as u`.
+
+| Member | Description |
+| --- | --- |
+| `u.eV`, `u.angstrom`, `u.kelvin`, … | Unit objects from the pint registry; combine with `*` and `/` |
+| `u.unit(value)` | A unit from a unit object or an expression such as `"eV / angstrom"` |
+| `u.Quantity(magnitude, unit)` | A value with its unit. Unit attributes (`q.eV`) convert within the same dimension; `to(unit)` returns a `Quantity`; `magnitude`, `unit`, `dimensionality`; comparisons and arithmetic with other quantities |
+
+See [Units and quantities](units.md).
+
+## Exceptions { #data-exceptions .api-reference-section }
+
+Import from `nomad_python_api.exceptions`.
+
+| Exception | Base class | Meaning |
+| --- | --- | --- |
+| `UploadNotFoundError` | `HttpResponseError` | The upload does not exist or is not visible to you |
+| `UploadRequestError` | `HttpResponseError` | NOMAD rejected an upload request for the upload's state (400, 409, 422) |
+| `RawFileNotFoundError` | `HttpResponseError` | The upload or the path inside it does not exist |
+| `EntryNotFoundError` | `HttpResponseError` | The entry does not exist or is not visible with the chosen owner |
+| `EntryRequestError` | `HttpResponseError` | NOMAD rejected an entry query or edit |
+| `DataWriteOutcomeUnknownError` | `NomadError` | A write may have taken effect; check state before writing again |
+| `ProcessingTimeoutError` | `NomadError`, `TimeoutError` | Waiting ran out; `upload_id` and `last` describe the last snapshot |
+
+The [shared SDK errors](../identity/api.md#exceptions), such as `ScopeNotAllowedError`,
+`AuthorizationError`, and `TransportError`, also apply.

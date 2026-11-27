@@ -1,0 +1,50 @@
+{
+  "metadata": {
+    "entry_id": "E_relax",
+    "upload_id": "UP1",
+    "mainfile": "relax/vasprun.xml",
+    "parser_name": "parsers/vasp",
+    "entry_type": "GeometryOptimization"
+  },
+  "results": {
+    "material": {
+      "elements": ["Si"],
+      "n_elements": 1,
+      "chemical_formula_hill": "Si2",
+      "symmetry": {"crystal_system": "cubic", "space_group_number": 227, "space_group_symbol": "Fd-3m"}
+    },
+    "method": {
+      "method_name": "DFT",
+      "workflow_name": "GeometryOptimization",
+      "simulation": {"program_name": "VASP"}
+    },
+    "properties": {"n_calculations": 2}
+  },
+  "run": [
+    {
+      "program": {"name": "VASP", "version": "6.4.2"},
+      "method": [
+        {"dft": {"xc_functional": {"exchange": [{"name": "GGA_X_PBE"}], "correlation": [{"name": "GGA_C_PBE"}]}}}
+      ],
+      "system": [
+        {"atoms": {"labels": ["Si", "Si"], "periodic": [true, true, true],
+                   "lattice_vectors": [[0.0, 2.734e-10, 2.734e-10], [2.734e-10, 0.0, 2.734e-10], [2.734e-10, 2.734e-10, 0.0]],
+                   "positions": [[0.0, 0.0, 0.0], [1.367e-10, 1.367e-10, 1.367e-10]]}},
+        {"atoms": {"labels": ["Si", "Si"], "periodic": [true, true, true],
+                   "lattice_vectors": [[0.0, 2.715e-10, 2.715e-10], [2.715e-10, 0.0, 2.715e-10], [2.715e-10, 2.715e-10, 0.0]],
+                   "positions": [[0.0, 0.0, 0.0], [1.3575e-10, 1.3575e-10, 1.3575e-10]]}}
+      ],
+      "calculation": [
+        {"system_ref": "#/run/0/system/0", "method_ref": "#/run/0/method/0",
+         "energy": {"total": {"value": -1.7290e-18}}, "n_scf_iterations": 18},
+        {"system_ref": "#/run/0/system/1", "method_ref": "#/run/0/method/0",
+         "energy": {"total": {"value": -1.7304e-18}}, "n_scf_iterations": 7}
+      ]
+    }
+  ],
+  "workflow2": {
+    "m_def": "simulationworkflowschema.GeometryOptimization",
+    "outputs": [{"name": "Output calculation", "section": "#/run/0/calculation/-1"}],
+    "results": {"optimization_steps": 2, "is_converged_geometry": true}
+  }
+}

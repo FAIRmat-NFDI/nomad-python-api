@@ -9,6 +9,8 @@ __all__ = [
     "ClientAuthenticationError",
     "CredentialEndpointMismatchError",
     "DataWriteOutcomeUnknownError",
+    "EntryNotFoundError",
+    "EntryRequestError",
     "GroupNotFoundError",
     "HttpResponseError",
     "IdentityWriteOutcomeUnknownError",
@@ -229,3 +231,15 @@ class RawFileNotFoundError(HttpResponseError):
     """NOMAD could not find the raw file or folder in the upload."""
 
     _guidance = "Check the upload ID and the path inside the upload."
+
+
+class EntryNotFoundError(HttpResponseError):
+    """NOMAD could not find an entry accessible to the caller."""
+
+    _guidance = "Check the entry ID, account, and deployment. Unpublished entries need a suitable owner setting."
+
+
+class EntryRequestError(HttpResponseError):
+    """NOMAD rejected the entry query or edit."""
+
+    _guidance = "Check the query, the required sections, and the edit fields."

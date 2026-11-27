@@ -34,10 +34,14 @@ nav:
               - REST API: user/identity/rest.md
       - Data:
           - Overview: user/data/index.md
+          - Upload and process data: user/data/upload.md
+          - Raw files: user/data/raw-files.md
+          - Entries and metadata: user/data/entries.md
+          - Archive data: user/data/archive.md
           - Units and quantities: user/data/units.md
-          - Operations (advanced):
-              - Uploads: user/data/operations-uploads.md
-              - Raw files: user/data/operations-raw.md
+          - Reference:
+              - Python API: user/data/api.md
+              - REST API: user/data/rest.md
   - Developer:
       - Develop the SDK: dev/index.md
       - Develop for NOMAD Oasis: dev/oasis/index.md
