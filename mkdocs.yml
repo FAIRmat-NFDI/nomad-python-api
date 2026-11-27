@@ -32,10 +32,14 @@ nav:
           - Reference:
               - Python API: user/identity/api.md
               - REST API: user/identity/rest.md
+      - Data:
+          - Overview: user/data/index.md
+          - Units and quantities: user/data/units.md
   - Developer:
       - Develop the SDK: dev/index.md
       - Develop for NOMAD Oasis: dev/oasis/index.md
       - Architecture: dev/architecture/index.md
       - Features:
           - Identity: dev/identity/index.md
+          - Data: dev/data/index.md
       - Branches and deployment: dev/deployment.md

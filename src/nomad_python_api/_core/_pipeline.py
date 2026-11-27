@@ -1,8 +1,9 @@
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from os import PathLike
-from typing import Protocol
+from time import monotonic
+from typing import IO, Protocol
 from urllib.parse import quote
 
 import httpx
@@ -26,7 +27,44 @@ from ._operation import Operation
 from ._transport import NomadTransport, _BorrowedTransport, _httpx_limits, _tls
 
 _MAX_RESPONSE_BYTES = 256 * 1024
+_CHUNK = 64 * 1024
 _HTTP_ERRORS = {401: ClientAuthenticationError, 403: AuthorizationError, 429: RateLimitError}
+UploadFiles = Sequence[tuple[str, tuple[str, IO[bytes], str]]]
+
+
+class _Deadline:
+    """Fail a streamed transfer once its overall time budget is spent."""
+
+    def __init__(self, operation: str, seconds: float | None) -> None:
+        if seconds is not None and (type(seconds) not in (int, float) or not 0 < seconds < float("inf")):
+            raise ValueError("overall_timeout must be a finite positive number of seconds.")
+        self._operation = operation
+        self._end = None if seconds is None else monotonic() + seconds
+
+    def check(self) -> None:
+        if self._end is not None and monotonic() > self._end:
+            raise TransportError(f"{self._operation} exceeded its overall time limit.")
+
+
+class _DeadlineReader:
+    """Wrap an upload file object so each read checks the overall deadline."""
+
+    def __init__(self, file: IO[bytes], deadline: _Deadline) -> None:
+        self._file = file
+        self._deadline = deadline
+
+    def read(self, size: int = -1) -> bytes:
+        self._deadline.check()
+        return self._file.read(size)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._file, name)
+
+
+def _deadline_chunks(chunks: Iterable[bytes], deadline: _Deadline) -> Iterator[bytes]:
+    for chunk in chunks:
+        deadline.check()
+        yield chunk
 
 
 def _status_error(operation: str, status_code: int) -> HttpResponseError:
@@ -140,6 +178,83 @@ class RequestPipeline:
         path_parameters: Mapping[str, str] | None = None,
         query: httpx.QueryParams | None = None,
         json_body: dict[str, object] | None = None,
+        files: UploadFiles | None = None,
+        content: Iterable[bytes] | None = None,
+        overall_timeout: float | None = None,
+    ) -> object:
+        """Send an operation and return its bounded JSON response.
+
+        ``files`` (multipart) or ``content`` (a byte stream) upload request data
+        without loading it into memory. ``overall_timeout`` bounds the whole
+        exchange in addition to the per-phase network timeouts.
+        """
+        if sum(value is not None for value in (json_body, files, content)) > 1:
+            raise ValueError("Send JSON, multipart files, or a content stream, not several.")
+        deadline = _Deadline(operation.info.name, overall_timeout)
+        body: dict[str, object] = {"json": json_body}
+        if files is not None:
+            body = {"files": [(field, (name, _DeadlineReader(file, deadline), kind))
+                              for field, (name, file, kind) in files]}
+        elif content is not None:
+            body = {"content": _deadline_chunks(content, deadline)}
+        content_bytes = self._call(operation, path_parameters, query, body, self._read_bounded, deadline)
+        if content_bytes is None:
+            return None
+        try:
+            return json.loads(content_bytes)
+        except (ValueError, RecursionError):
+            pass
+        raise InvalidResponseError(f"{operation.info.name} returned invalid JSON.")
+
+    def stream(
+        self,
+        operation: Operation,
+        *,
+        sink: Callable[[bytes], None],
+        path_parameters: Mapping[str, str] | None = None,
+        query: httpx.QueryParams | None = None,
+        json_body: dict[str, object] | None = None,
+        max_bytes: int | None = None,
+        overall_timeout: float | None = None,
+    ) -> int:
+        """Stream a response body to ``sink`` in chunks and return the byte count.
+
+        Memory stays bounded by the chunk size. ``max_bytes`` caps the body and
+        ``overall_timeout`` caps the transfer duration. The read timeout still
+        bounds inactivity between chunks.
+        """
+        if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
+            raise ValueError("max_bytes must be a nonnegative integer.")
+        deadline = _Deadline(operation.info.name, overall_timeout)
+
+        def consume(response: httpx.Response, name: str) -> int:
+            total = 0
+            for chunk in response.iter_bytes(chunk_size=_CHUNK):
+                deadline.check()
+                total += len(chunk)
+                if max_bytes is not None and total > max_bytes:
+                    raise InvalidResponseError(f"{name} download exceeded the {max_bytes}-byte limit.")
+                sink(chunk)
+            return total
+
+        return self._call(operation, path_parameters, query, {"json": json_body}, consume, deadline) or 0
+
+    def _read_bounded(self, response: httpx.Response, name: str) -> bytes:
+        content = bytearray()
+        for chunk in response.iter_bytes(chunk_size=_CHUNK):
+            if len(content) + len(chunk) > _MAX_RESPONSE_BYTES:
+                raise InvalidResponseError(f"{name} response exceeded the size limit.")
+            content.extend(chunk)
+        return bytes(content)
+
+    def _call(
+        self,
+        operation: Operation,
+        path_parameters: Mapping[str, str] | None,
+        query: httpx.QueryParams | None,
+        body: dict[str, object],
+        consume: Callable[[httpx.Response, str], object],
+        deadline: _Deadline,
     ) -> object:
         self.check_operation(operation)
         info = operation.info
@@ -147,19 +262,16 @@ class RequestPipeline:
         path = operation.path
         if path_parameters:
             path = path.format(**{key: quote(value, safe="") for key, value in path_parameters.items()})
+        deadline.check()
         try:
-            with closing(self._send_request(operation, token, path, query, json_body)) as response:
+            with closing(self._send_request(operation, token, path, query, body)) as response:
                 if response.status_code != operation.success_status:
                     raise _status_error(info.name, response.status_code)
                 if operation.success_status == 204:
                     return None
                 if response.headers.get("Content-Encoding", "identity").lower() != "identity":
                     raise InvalidResponseError(f"{info.name} returned an unsupported content encoding.")
-                content = bytearray()
-                for chunk in response.iter_bytes(chunk_size=64 * 1024):
-                    if len(content) + len(chunk) > _MAX_RESPONSE_BYTES:
-                        raise InvalidResponseError(f"{info.name} response exceeded the size limit.")
-                    content.extend(chunk)
+                result = consume(response, info.name)
         except httpx.TransportError as error:
             failure = TransportError(
                 f"{info.name} could not reach NOMAD or exceeded a network timeout."
@@ -169,11 +281,7 @@ class RequestPipeline:
                     f"{info.name} timed out waiting for a connection before sending the request."
                 )
         else:
-            try:
-                return json.loads(content)
-            except (ValueError, RecursionError):
-                pass
-            raise InvalidResponseError(f"{info.name} returned invalid JSON.")
+            return result
         raise failure
 
     def _send_request(
@@ -182,7 +290,7 @@ class RequestPipeline:
         token: str,
         path: str,
         query: httpx.QueryParams | None,
-        json_body: dict[str, object] | None,
+        body: dict[str, object],
     ) -> httpx.Response:
         url = httpx.URL(self._endpoint + path)
         request = None
@@ -194,7 +302,7 @@ class RequestPipeline:
                 operation.method,
                 url,
                 params=query,
-                json=json_body,
+                **body,
                 headers={
                     "Host": url.netloc.decode("ascii"),
                     "Authorization": f"Bearer {token}",

@@ -9,3 +9,4 @@ dist/
 site/
 .pytest-tmp*/
 .wheel-smoke*/
+.pytest-review*/
