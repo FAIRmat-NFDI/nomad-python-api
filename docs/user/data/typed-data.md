@@ -162,17 +162,22 @@ section's own. The same information is on each class: `eln.ELNSample._m_definiti
 
 ## Custom schemas and plugins you do not have { #unknown }
 
-Definitions the SDK has no class for, such as a custom schema from a YAML file in a
-project, or an Oasis plugin not included here, still read by attribute. The section
-gets the class its parent defines, here `EntryData`, and its own quantities come back
-as stored:
+A custom schema from a schema file in a project has no generated class, but NOMAD
+keeps its definitions with the project. The SDK reads them on first use and builds the
+class, with the schema's units and its built-in base sections:
 
 ```python
 --8<-- "tests/snippets/data/test_typed_models.py:typed_custom"
 ```
 
-The example prints the `EntryData` fallback with the custom `m_def`, then `1.25e-05`.
-See [Custom schemas and ELN data](custom-schemas.md) for working with such data.
+The example prints `LabSample` with its `m_def`, then `<Quantity 12.5 mg>` and the
+bases `['EntryData', 'ArchiveSection']`. See
+[Custom schemas and ELN data](custom-schemas.md) for your own `schemas.py`, creating
+entries, and editing.
+
+Definitions the SDK cannot find, such as an Oasis plugin not included here or a
+schema you have no access to, still read by attribute: the section gets the class its
+parent defines (often `EntryData`), and its own quantities come back as stored.
 
 ## How the classes are made { #codegen }
 

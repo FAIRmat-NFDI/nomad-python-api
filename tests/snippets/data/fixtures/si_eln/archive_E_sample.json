@@ -10,7 +10,7 @@
   "data": {
     "m_def": "../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
     "sample_id": "Si-W-01",
-    "mass": 1.25e-05,
+    "mass": 12.5,
     "anneal_T": 1173.15,
     "simulation": "../uploads/UP1/archive/E_relax#/run/0/system/1"
   }

@@ -47,10 +47,10 @@ Two styles are available and can be mixed:
 | | [Simulation data](simulation.md) | Program, method, structures, energies, forces, band gaps, DOS |
 | | [Workflows](workflows.md) | `workflow2`: inputs, outputs, tasks across entries and projects |
 | | [Lab data: samples, processes, analyses](eln.md) | ELN entities and activities, `ReadableIdentifiers`, references from lab work to simulations |
-| | [Custom schemas and ELN data](custom-schemas.md) | `entry.data` of your own schemas, Oasis plugins, references to simulations |
+| | [Custom schemas and ELN data](custom-schemas.md) | Typed custom data, your `schemas.py`, drift checks, creating entries, saving ELN changes, publishing schemas |
 | | [Archive queries](archive.md) | Select archive branches for one or many entries, download archives, schema packages |
 | **Collections** | [Datasets](datasets.md) | Group entries, assign DOIs |
-| **Values** | [Units and quantities](units.md) | Read stored SI values in eV, Å, °C, and other units |
+| **Values** | [Units and quantities](units.md) | Read stored values in eV, Å, °C, and other units |
 
 ### Create, read, update, delete { #crud }
 
@@ -58,8 +58,9 @@ Two styles are available and can be mixed:
 | --- | --- | --- | --- | --- |
 | Project | `client.data.create_project()` | `client.data.project()`, `.projects()`, `project.metadata` | `rename()`, `reprocess()`, `publish()`, `lift_embargo()` | `delete_project(confirm=True)` |
 | Folder, file | `folder.create_folder()`, `folder.upload_files()` | `project[path]`, iterate, `read_text()`, `download_file()` | `upload_files(replace_existing=True)` | `delete_file(confirm=True)`, `delete_folder(confirm=True)` |
-| Entry | NOMAD creates entries when it processes mainfiles | `client.data.entry()`, `project.entries`, `file.entry` | `entry.metadata.<field> = …`, `save_changes()` | Delete its mainfile |
-| Archive section | Written by NOMAD's parsers | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Read-only for parsed data | — |
+| Entry | `project.create_entry(data, file_name=…)`; NOMAD also creates entries for every mainfile it parses | `client.data.entry()`, `project.entries`, `file.entry`, `client.data.entries.filter()` | `entry.metadata.<field> = …`, `save_changes()` | Delete its mainfile |
+| Archive section | Parsers write parsed data; you write `data` with `create_entry()` | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | `entry.data.<name> = …`, `entry.save_changes()` for ELN and custom data; parsed data is read-only | — |
+| Custom schema | `project.schemas.publish(*classes)`, or upload a schema file | `project.schemas`, `entry.data.m_definition` | Publish again | Delete its file |
 | Dataset | `client.datasets.create()` | `client.datasets.get()`, `.list()` | `client.entries.edit(metadata={"datasets": …})` | `client.datasets.delete()` |
 
 Members, roles, and ownership of projects follow later with the administration
@@ -86,7 +87,8 @@ flowchart LR
 | **Archive data** | The entry's full parsed data as a tree of sections and quantities | Archive files that support partial reads | `Section`, `SectionList` |
 | **Schema** | The definitions of sections and quantities: built in, from Oasis plugins, or custom | NOMAD's code, plugins, or schema files in projects | `nomad_python_api.models`, `section.m_definition` |
 
-NOMAD stores every number in SI units and keeps the unit in the schema. See
+NOMAD stores each number in the unit of its definition, SI for the built-in simulation
+quantities, and keeps the unit in the schema. See
 [Units and quantities](units.md) for reading values in other units.
 
 ## API reference

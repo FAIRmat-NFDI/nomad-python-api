@@ -11,6 +11,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
   <a href="#archive-sections"><strong>Archive data</strong><span>Sections, lists, references</span></a>
   <a href="#models"><strong>Typed models</strong><span>A class per NOMAD definition</span></a>
   <a href="#queries"><strong>Queries</strong><span>Typed fields, filters, tables</span></a>
+  <a href="#custom-schemas"><strong>Custom schemas</strong><span>schemas.py, create, save, publish</span></a>
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
@@ -193,7 +194,7 @@ Quantities and subsections are attributes (`section.energy`) and keys
 | `m_entry` | The `Entry` |
 | `m_resolve(path)` | What lies at a relative path, or an absolute one starting with `/`; negative indices allowed |
 | `m_reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>#/path"` |
-| `m_to_dict()` | A plain copy of the stored data (SI values) |
+| `m_to_dict()` | A plain copy of the stored data (values in their definitions' units) |
 | `m_definition` | The [`SectionDefinition`](#models), or `None` for unknown definitions |
 
 Values are returned as `Section`, `SectionList`, `units.Quantity` (for quantities
@@ -297,6 +298,47 @@ new query and send nothing.
 
 `columns`, `rows`, `len()`, iteration over rows, `column(name)`, `to_dicts()`,
 `to_csv(path)`, and `to_pandas()` (needs pandas). Printing a table gives aligned text.
+
+## Custom schemas { #custom-schemas .api-reference-section }
+
+See [Custom schemas and ELN data](custom-schemas.md).
+
+### nomad_python_api.schema { #schema-module }
+
+| Member | Description |
+| --- | --- |
+| `CustomSection` | Base of your section classes. Class keywords: `name` (section name; default the class name), `strict` (default `True`: mismatches raise `SchemaMismatchError`; `False` warns) |
+| `unit(name)` | Marks a quantity's unit: `Annotated[Quantity, unit("mg")]` |
+| `Ref[cls]` | A reference quantity to sections of `cls` |
+| `registered(name)` | The class registered for a section name, or `None` |
+
+Supported annotations: `str`, `int`, `float`, `bool`, `datetime`, `Literal[...]`,
+`Annotated[Quantity | float, unit(...)]`, `Ref[...]`, a section class (subsection),
+`list[...]` of these, and `X | None`.
+
+### Building and changing data { #data-changes }
+
+| Member | Description |
+| --- | --- |
+| `Cls(**values)` | New data for any section class (generated, custom, or yours); values are checked and converted to the definition's units |
+| `project.create_entry(data, *, file_name, folder="", m_def=None, wait=True, timeout=600)` | Writes `{"data": …}` to an `.archive.json` file and returns the processed `Entry` (`uploads:write`) |
+| `section.<name> = value` | Changes a quantity or subsection of `entry.data`; parsed sections raise `AttributeError` |
+| `entry.unsaved_changes` | Pending changes by archive path |
+| `entry.save_changes(*, wait=True, timeout=600)` | Rewrites the `.archive.json` mainfile with the changes (`uploads:write`); other mainfiles raise `ValueError` |
+
+### ProjectSchemas { #project-schemas }
+
+`project.schemas` lists the custom schemas defined in a project (its `Schema` entries).
+
+| Member | Description |
+| --- | --- |
+| iterate, `names()` | The section classes; their names |
+| `schemas[name or cls]` | The class built from the project's definition; `KeyError` if absent |
+| `reference(name or cls)` | The `m_def` data in this project uses |
+| `publish(*classes, file_name="schemas.archive.json", package_name=None, folder="", wait=True, timeout=600)` | Writes the classes as NOMAD definitions and returns the built classes |
+
+`SchemaMismatchError` (in `nomad_python_api.exceptions`) lists every difference between
+a class and NOMAD's schema in `problems`.
 
 ## Uploads { #upload-operations .api-reference-section }
 

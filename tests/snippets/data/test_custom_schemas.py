@@ -1,12 +1,41 @@
 """CI-tested examples for "Custom schemas and ELN data"."""
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import pytest
 
+from nomad_python_api import schema as schema_module
+
 pytestmark = pytest.mark.snippet
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def lines(capsys):
     return capsys.readouterr().out.splitlines()
+
+
+@pytest.fixture(autouse=True)
+def fresh_registry():
+    """Each example registers its own schemas.py classes."""
+    saved = dict(schema_module._REGISTRY)
+    schema_module._REGISTRY.clear()
+    sys.modules.pop("schemas", None)
+    yield
+    schema_module._REGISTRY.clear()
+    schema_module._REGISTRY.update(saved)
+    sys.modules.pop("schemas", None)
+
+
+@pytest.fixture
+def schemas_file():
+    """Make fixtures/lab_schemas.py importable as `schemas`, as in a real project."""
+    spec = importlib.util.spec_from_file_location("schemas", FIXTURES / "lab_schemas.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["schemas"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 @pytest.fixture
@@ -19,67 +48,40 @@ def setup(nomad_data, capsys):
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    sample = client.data.entry("E_sample")     # an ELN entry in project UPL
+    sample = client.data.entry("E_sample")     # data of a custom schema, project UPL
     # --8<-- [end:custom_setup]
     with client:
         yield client, sample, u
     capsys.readouterr()
 
 
-def test_read_data(setup, capsys):
+# ── read ───────────────────────────────────────────────────────────────────────
+def test_read_typed(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_read]
-    data = sample.data
+    data = sample.data                         # typed from the project's schema
     print(data)
-    print(data.sample_id, data.anneal_T)
+    print(data.sample_id, data.mass, data.anneal_T)
+    print(f"{data.mass.g:.4f} g, annealed at {data.anneal_T.to('degC').magnitude:.0f} °C")
     # --8<-- [end:custom_read]
-    assert lines(capsys) == [
-        "<EntryData /data: sample_id, mass, anneal_T, simulation>",
-        "Si-W-01 1173.15",
-    ]
+    assert lines(capsys) == ["<LabSample /data: sample_id, mass, anneal_T, simulation>",
+                             "Si-W-01 <Quantity 12.5 mg> <Quantity 1173.15 K>", "0.0125 g, annealed at 900 °C"]
 
 
-def test_read_keys(setup, capsys):
-    client, sample, u = setup
-    # --8<-- [start:custom_read_keys]
-    values = sample.archive["data"].m_to_dict()
-    print(values["sample_id"], sorted(values))
-    # --8<-- [end:custom_read_keys]
-    assert lines(capsys) == ["Si-W-01 ['anneal_T', 'm_def', 'mass', 'sample_id', 'simulation']"]
-
-
-def test_units(setup, capsys):
-    client, sample, u = setup
-    # --8<-- [start:custom_units]
-    mass = u.Quantity(sample.data.mass, "kg")      # NOMAD stores SI; the schema displays mg
-    anneal = u.Quantity(sample.data.anneal_T, "K")
-    print(f"{mass.mg:.1f} mg, annealed at {anneal.to('degC').magnitude:.0f} °C")
-    # --8<-- [end:custom_units]
-    assert lines(capsys) == ["12.5 mg, annealed at 900 °C"]
-
-
-def test_definition(setup, capsys):
+def test_read_definition(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_definition]
-    print(sample.data.m_def)                       # where the definition lives
-    schema = client.data.project("UPL")["schema.archive.yaml"]
-    print(schema, "|", schema.read_text().splitlines()[1])
+    definition = sample.data.m_definition
+    print(definition.name, "|", sample.data.m_def)
+    for q in definition.quantities.values():
+        print(f"  {q.name:10} {q.type:9} {q.unit or '-'}")
     # --8<-- [end:custom_definition]
-    assert lines(capsys) == ["../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
-                             "<RawFile UPL:schema.archive.yaml 536 B> | definitions:"]
+    assert lines(capsys) == ["LabSample | ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
+                             "  sample_id  str       -", "  mass       float     milligram",
+                             "  anneal_T   float     kelvin", "  simulation reference -"]
 
 
-def test_schema_package(setup, capsys):
-    client, sample, u = setup
-    # --8<-- [start:custom_package]
-    package = client.metainfo.get_package(definition_id="9f1e2d3c4b5a69788776655443322110ffeeddcc")
-    for quantity in package.data["section_definitions"][0]["quantities"]:
-        print(f"{quantity['name']:10} {quantity.get('unit') or '-'}")
-    # --8<-- [end:custom_package]
-    assert lines(capsys) == ["sample_id  -", "mass       milligram", "anneal_T   kelvin"]
-
-
-def test_reference_to_simulation(setup, capsys):
+def test_reference(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_reference]
     structure = sample.data.simulation.resolve()  # a computed structure in another project
@@ -89,23 +91,208 @@ def test_reference_to_simulation(setup, capsys):
     assert lines(capsys) == ["E_relax /run/0/system/1 ['Si', 'Si']", "a = 5.43 Å"]
 
 
-def test_find_samples(setup, capsys):
+def test_project_schemas(setup, capsys):
     client, sample, u = setup
-    # --8<-- [start:custom_find]
-    for metadata in client.entries.iter_query(owner="visible", query={"entry_type": "LabSample"},
-                                              required={"include": ["entry_id"]}):
-        data = client.data.entry(metadata["entry_id"]).data
-        print(data.sample_id, f"{u.Quantity(data.mass, 'kg').mg:.1f} mg")
-    # --8<-- [end:custom_find]
-    assert lines(capsys) == ["Si-W-01 12.5 mg"]
+    # --8<-- [start:custom_project_schemas]
+    lab = client.data.project("UPL")
+    print(lab.schemas.names())
+    LabSample = lab.schemas["LabSample"]       # the class NOMAD's definition describes
+    print(isinstance(sample.data, LabSample), lab.schemas.reference("LabSample"))
+    # --8<-- [end:custom_project_schemas]
+    assert lines(capsys) == ["['LabSample']",
+                             "True ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0"]
 
 
 def test_files(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_files]
     for file in client.data.project("UPL").files.all_files():
-        print(file.path, "→", file.entry.id if file.entry else "schema file")
+        entry = file.entry
+        print(f"{file.path:26} {entry.id if entry else '-':11} {entry.metadata.entry_type if entry else ''}")
     # --8<-- [end:custom_files]
-    assert lines(capsys) == ["analysis_02.archive.yaml → E_analysis", "anneal_02.archive.yaml → E_anneal",
-                             "sample_01.archive.yaml → E_sample", "schema.archive.yaml → schema file",
-                             "wafer_02.archive.yaml → E_wafer"]
+    assert lines(capsys) == [
+        "analysis_02.archive.yaml   E_analysis  ELNAnalysis", "anneal_02.archive.yaml     E_anneal    ELNProcess",
+        "sample_01.archive.yaml     E_sample    LabSample", "schema.archive.yaml        E_schema    Schema",
+        "wafer_02.archive.yaml      E_wafer     ELNSample"]
+
+
+# ── your schemas.py ────────────────────────────────────────────────────────────
+def test_typed_class(setup, schemas_file, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_class]
+    from schemas import LabSample              # your schemas.py
+
+    data = sample.data
+    print(isinstance(data, LabSample), type(data).__mro__[1].__module__)
+    print(data.mass.mg)                        # your editor knows mass is a Quantity
+    # --8<-- [end:custom_class]
+    assert lines(capsys) == ["True schemas", "12.5"]
+
+
+def test_of_type(setup, schemas_file, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_of_type]
+    from schemas import LabSample
+
+    for entry in client.data.entries.of_type(LabSample):
+        print(entry.id, entry.data.sample_id, f"{entry.data.mass.mg:.1f} mg")
+    # --8<-- [end:custom_of_type]
+    assert lines(capsys) == ["E_sample Si-W-01 12.5 mg"]
+
+
+def test_drift(setup, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_drift]
+    from typing import Annotated
+
+    from nomad_python_api.exceptions import SchemaMismatchError
+    from nomad_python_api.models import data
+    from nomad_python_api.schema import CustomSection, unit
+    from nomad_python_api.units import Quantity
+
+    class LabSample(CustomSection, data.EntryData):      # an outdated copy of the schema
+        sample_id: str
+        mass: Annotated[Quantity, unit("kelvin")]        # wrong kind of unit
+        thickness: Annotated[Quantity, unit("mm")]       # not in the schema (any more)
+
+    try:
+        sample.data
+    except SchemaMismatchError as error:
+        print(error)
+    # --8<-- [end:custom_drift]
+    assert lines(capsys) == ["LabSample does not match its schema in NOMAD: 'mass' has unit milligram in the "
+                             "schema, not a unit like kelvin; 'thickness' is not in the schema"]
+
+
+def test_drift_warning(setup, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_drift_warning]
+    import warnings
+
+    from nomad_python_api.models import data
+    from nomad_python_api.schema import CustomSection
+
+    class LabSample(CustomSection, data.EntryData, strict=False):   # warn instead of failing
+        sample_id: str
+        batch: str
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        print(sample.data.sample_id)
+    print(caught[0].message)
+    # --8<-- [end:custom_drift_warning]
+    assert lines(capsys) == ["Si-W-01", "LabSample does not match its schema in NOMAD: 'batch' is not in the schema"]
+
+
+# ── write ──────────────────────────────────────────────────────────────────────
+def test_publish_and_create(setup, schemas_file, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_publish]
+    from schemas import LabSample, Peak, XRDScan
+
+    project = client.data.create_project(name="Si wafers, batch 3")
+    project.schemas.publish(LabSample, Peak, XRDScan, file_name="lab.archive.json")
+    print(project.schemas.names())
+    # --8<-- [end:custom_publish]
+    # --8<-- [start:custom_create]
+    relaxed = client.data.entry("E_relax").run[0].system[-1]
+    new = LabSample(sample_id="Si-W-03", mass=13.1 * u.mg, anneal_T=1223.15 * u.K, simulation=relaxed)
+    print(new)
+    entry = project.create_entry(new, file_name="sample_03.archive.json")
+    print(entry, "|", entry.data.sample_id, entry.data.mass, "|", entry.data.simulation.resolve().m_entry.id)
+    # --8<-- [end:custom_create]
+    # --8<-- [start:custom_create_nested]
+    from datetime import datetime, timezone
+
+    scan = XRDScan(
+        sample=entry.data,                     # a reference to the new sample
+        method="XRD",
+        measured_at=datetime(2026, 11, 25, 15, 0, tzinfo=timezone.utc),
+        peaks=[Peak(position=28.44 * u.degree, intensity=100.0), Peak(position=47.30 * u.degree, intensity=55.0)],
+    )
+    xrd = project.create_entry(scan, file_name="xrd_03.archive.json", folder="xrd")
+    print(xrd.data.method, xrd.data.measured_at.date(), [f"{p.position.magnitude:.2f}°" for p in xrd.data.peaks])
+    print(xrd.data.sample.resolve().sample_id)
+    # --8<-- [end:custom_create_nested]
+    out = lines(capsys)
+    assert out[0] == "['LabSample', 'Peak', 'XRDScan']"
+    assert out[1] == "<LabSample (new): sample_id, mass, anneal_T, simulation>"
+    assert out[2] == "<Entry E_UP2_sample_03> | Si-W-03 <Quantity 13.1 mg> | E_relax"
+    assert out[3:] == ["XRD 2026-11-25 ['28.44°', '47.30°']", "Si-W-03"]
+
+
+def test_create_builtin(setup, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_create_builtin]
+    from nomad_python_api.models import eln
+
+    project = client.data.create_project(name="Si wafers, batch 4")
+    wafer = eln.ELNSample(name="Si wafer W-04", lab_id="HU-hd-20261127-W-04", tags=["wafer"])
+    entry = project.create_entry(wafer, file_name="wafer_04.archive.json")
+    print(entry.metadata.entry_type, "|", entry.data.name, "|", entry.data.lab_id)
+    # --8<-- [end:custom_create_builtin]
+    assert lines(capsys) == ["ELNSample | Si wafer W-04 | HU-hd-20261127-W-04"]
+
+
+def test_edit(setup, schemas_file, capsys):
+    client, sample, u = setup
+    from schemas import LabSample
+
+    project = client.data.create_project(name="Si wafers, batch 3")
+    project.schemas.publish(LabSample, file_name="lab.archive.json")
+    project.create_entry(LabSample(sample_id="Si-W-03", mass=13.1 * u.mg), file_name="sample_03.archive.json")
+    # --8<-- [start:custom_edit]
+    entry = project["sample_03.archive.json"].entry
+    entry.data.mass = 12.9 * u.mg                  # re-weighed
+    entry.data.anneal_T = 1223.15 * u.K
+    print(entry.unsaved_changes)
+    entry.save_changes()                            # rewrites the file; NOMAD processes it again
+    print(entry.data.mass, entry.data.anneal_T, entry.unsaved_changes)
+    # --8<-- [end:custom_edit]
+    assert lines(capsys) == ["{'/data/mass': 12.9, '/data/anneal_T': 1223.15}",
+                             "<Quantity 12.9 mg> <Quantity 1223.15 K> {}"]
+
+
+def test_edit_rules(setup, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_edit_rules]
+    try:
+        client.data.entry("E_relax").run[0].program.name = "VASP 7"   # parsed data
+    except AttributeError as error:
+        print(error)
+    try:
+        sample.data.thickness = 1                                     # not in the schema
+    except AttributeError as error:
+        print(error)
+    sample.data.sample_id = "Si-W-01b"
+    try:
+        sample.save_changes()                                         # a YAML file
+    except ValueError as error:
+        print(error)
+    # --8<-- [end:custom_edit_rules]
+    out = lines(capsys)
+    assert out[0] == "/run/0/program is parsed data and read-only. Only data sections (ELN entries and custom " \
+                     "schemas) can be changed."
+    assert out[1].startswith("LabSample has no quantity or subsection 'thickness'.")
+    assert out[2].startswith("sample_01.archive.yaml is not an .archive.json file")
+
+
+def test_find_samples(setup, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_find]
+    for metadata in client.entries.iter_query(owner="visible", query={"entry_type": "LabSample"},
+                                              required={"include": ["entry_id"]}):
+        data = client.data.entry(metadata["entry_id"]).data
+        print(data.sample_id, f"{data.mass.mg:.1f} mg")
+    # --8<-- [end:custom_find]
+    assert lines(capsys) == ["Si-W-01 12.5 mg"]
+
+
+def test_schema_package(setup, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_package]
+    package = client.metainfo.get_package(definition_id="9f1e2d3c4b5a69788776655443322110ffeeddcc")
+    for quantity in package.data["section_definitions"][0]["quantities"]:
+        print(f"{quantity['name']:10} {quantity.get('unit') or '-'}")
+    # --8<-- [end:custom_package]
+    assert lines(capsys) == ["sample_id  -", "mass       milligram", "anneal_T   kelvin", "simulation -"]

@@ -14,6 +14,7 @@ from ._references import Reference
 
 if TYPE_CHECKING:
     from .._client import NomadClient
+    from ._schemas import ProjectSchemas
     from ._archive import ArchiveRoot, Section, SectionList
     from ._query import EntryQuery
     from ._files import RawDir, RawFile
@@ -40,8 +41,11 @@ class NomadData:
     """
 
     def __init__(self, client: NomadClient) -> None:
+        from ._schemas import SchemaRegistry
+
         self._client = client
         self._objects: WeakValueDictionary[tuple[str, str], _Bound] = WeakValueDictionary()
+        self._schemas = SchemaRegistry(self)
 
     @property
     def endpoint(self) -> str:
@@ -187,6 +191,25 @@ class Project(_Bound):
         from ._files import RawDir
 
         return RawDir(self)
+
+    @property
+    def schemas(self) -> ProjectSchemas:
+        """The custom schemas defined in this project: list, get a class, or publish new ones."""
+        from ._schemas import ProjectSchemas
+
+        return ProjectSchemas(self)
+
+    def create_entry(self, data: Section, *, file_name: str, folder: str = "", m_def: str | None = None,
+                     wait: bool = True, timeout: float = 600) -> Entry | None:
+        """Write new data (built like ``LabSample(sample_id=...)``) to an ``.archive.json`` file.
+
+        NOMAD processes the file into an entry; with ``wait`` (default) the entry is
+        returned. Built-in sections (``eln.ELNSample``) and schemas of this project work.
+        """
+        from ._schemas import create_entry
+
+        return create_entry(self, data, file_name=file_name, folder=folder, m_def=m_def, wait=wait,
+                            timeout=timeout)
 
     def __getitem__(self, path: str | tuple[str, ...]) -> RawFile | RawDir:
         """A file or folder: ``project["relax/INCAR"]`` is ``project.files["relax/INCAR"]``."""
@@ -343,7 +366,7 @@ class Entry(_Bound):
     entry's project.
     """
 
-    __slots__ = ("id", "_upload_id", "_summary", "_metadata", "_archive")
+    __slots__ = ("id", "_upload_id", "_summary", "_metadata", "_archive", "_changes")
 
     def __init__(self, data: NomadData, entry_id: str) -> None:
         self._data, self.id = data, entry_id
@@ -351,6 +374,19 @@ class Entry(_Bound):
         self._summary = None
         self._metadata: EntryMetadata | None = None
         self._archive: ArchiveRoot | None = None
+        self._changes: dict[tuple, Any] = {}
+
+    # ── changes to data ─────────────────────────────────────────────────────
+    @property
+    def unsaved_changes(self) -> dict[str, Any]:
+        """Changes made to ``entry.data`` that ``save_changes()`` will write, by archive path."""
+        return {"/" + "/".join(str(p) for p in path): value for path, value in self._changes.items()}
+
+    def save_changes(self, *, wait: bool = True, timeout: float = 600) -> Entry:
+        """Write changes to ``entry.data`` into the entry's ``.archive.json`` file; NOMAD reprocesses it."""
+        from ._schemas import save_entry_changes
+
+        return save_entry_changes(self, wait=wait, timeout=timeout)
 
     # ── archive data ────────────────────────────────────────────────────────
     @property

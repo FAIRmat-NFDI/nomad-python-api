@@ -119,13 +119,15 @@ def test_kinds(client, capsys):
     from nomad_python_api.models import basesections
 
     for entry in lab.entries.prefetch("data"):
+        if "data" not in entry.archive:            # the schema file itself
+            continue
         data = entry.data
         kind = ("activity" if isinstance(data, basesections.Activity)
                 else "entity" if isinstance(data, basesections.Entity) else "other")
         print(f"{entry.id:11} {type(data).__name__:12} {kind}")
     # --8<-- [end:eln_kinds]
     assert lines(capsys) == ["E_analysis  ELNAnalysis  activity", "E_anneal    ELNProcess   activity",
-                             "E_sample    EntryData    other", "E_wafer     ELNSample    entity"]
+                             "E_sample    LabSample    other", "E_wafer     ELNSample    entity"]
 
 
 def test_find_by_lab_id(client, capsys):

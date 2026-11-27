@@ -121,8 +121,8 @@ search index; filter on them [after the search](#local).
     ```
 
     Prints `['E_dos']` (its gap is 0.60 eV) and `[]`. `>`, `>=`, `<`, `<=`, and
-    `between()` take quantities in any unit; plain numbers are taken in the unit NOMAD
-    stores (SI).
+    `between()` take quantities in any unit; plain numbers are taken in the unit of the field's
+    definition.
 
 === "And, or, not"
 
@@ -238,7 +238,7 @@ the server.
 ```
 
 The example prints `3`, then how many entries have each `entry_type`:
-`{'ELNAnalysis': 1, 'ELNProcess': 1, …}`. Both run as one request each, without
+`{'ELNAnalysis': 1, 'ELNProcess': 1, …, 'Schema': 1, …}`. Both run as one request each, without
 transferring entries.
 
 ## Beyond the search index { #local }

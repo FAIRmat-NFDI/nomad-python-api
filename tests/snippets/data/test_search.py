@@ -203,7 +203,7 @@ def test_counts(client, capsys):
     print(client.data.entries.count_by(F.entry_type))
     # --8<-- [end:search_counts]
     assert lines(capsys) == ["3", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'GeometryOptimization': 1, "
-                             "'LabSample': 1, 'SinglePoint': 1, 'Workflow': 1}"]
+                             "'LabSample': 1, 'Schema': 1, 'SinglePoint': 1, 'Workflow': 1}"]
 
 
 # ── beyond the search index ────────────────────────────────────────────────────
@@ -235,7 +235,7 @@ def test_project_scope(client, capsys):
     print(ids(lab.entries.of_type("nomad.datamodel.metainfo.basesections.v1.Entity")))
     print(lab.entries.count_by(F.entry_type))
     # --8<-- [end:search_project]
-    assert lines(capsys) == ["['E_wafer']", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'LabSample': 1}"]
+    assert lines(capsys) == ["['E_wafer']", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'LabSample': 1, 'Schema': 1}"]
 
 
 def test_owner(client, capsys):

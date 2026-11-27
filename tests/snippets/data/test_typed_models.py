@@ -120,9 +120,9 @@ def test_get_class(client, capsys):
 
 def test_unknown_definitions(client, capsys):
     # --8<-- [start:typed_custom]
-    data = client.data.entry("E_sample").data        # a custom schema from a YAML file
-    print(type(data).__name__, data.m_def)           # known only as EntryData until custom schemas are typed
-    print(data.mass)                                 # custom quantities: the stored value
+    data = client.data.entry("E_sample").data        # a custom schema from a YAML file in the project
+    print(type(data).__name__, data.m_def)           # a class built from the project's schema
+    print(data.mass, [cls.__name__ for cls in type(data).__mro__[1:3]])
     # --8<-- [end:typed_custom]
-    assert lines(capsys) == ["EntryData ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
-                             "1.25e-05"]
+    assert lines(capsys) == ["LabSample ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
+                             "<Quantity 12.5 mg> ['EntryData', 'ArchiveSection']"]

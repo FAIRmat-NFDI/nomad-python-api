@@ -32,10 +32,29 @@ _SECTIONS = ("metadata", "results", "run", "workflow2", "data")
 _ROOT = "nomad.datamodel.datamodel.EntryArchive"
 
 
+def _custom(entry: Entry, reference: str | None) -> type | None:
+    """The class of a custom schema definition, read from the project that holds the schema."""
+    from ..exceptions import NomadError, SchemaMismatchError
+    from ._schemas import is_custom_reference
+
+    if not is_custom_reference(reference):
+        return None
+    try:
+        upload_id = entry._upload_id or entry.project.id
+        return entry._data._schemas.lookup(reference, upload_id=upload_id)
+    except SchemaMismatchError:
+        raise                   # your schemas.py disagrees with NOMAD: always report it
+    except NomadError:          # the schema cannot be read: fall back to the parent's definition
+        return None
+
+
 def _section(entry: Entry, path: tuple, values: dict[str, Any], hint: str | None) -> Section:
     """A section as the class of its ``m_def``, else of the parent's subsection definition."""
     m_def = values.get("m_def")
-    cls = (section_class(m_def) if isinstance(m_def, str) else None) or section_class(hint) or Section
+    cls = None
+    if isinstance(m_def, str):
+        cls = section_class(m_def) or _custom(entry, m_def)
+    cls = cls or section_class(hint) or _custom(entry, hint) or Section
     return cls(entry, path, values)
 
 
@@ -113,8 +132,31 @@ class Section:
 
     __slots__ = ("_entry", "_path", "_values")
 
-    def __init__(self, entry: Entry, path: tuple, values: dict[str, Any]) -> None:
-        self._entry, self._path, self._values = entry, path, values
+    def __init__(self, _entry: Entry | None = None, _path: tuple | None = None,
+                 _values: dict[str, Any] | None = None, /, **values: Any) -> None:
+        """Sections read from NOMAD are made by the SDK. Call the class with keyword
+        arguments to build new data, such as ``eln.ELNSample(name="W-03")``, for
+        ``project.create_entry()``."""
+        object.__setattr__(self, "_entry", _entry)
+        object.__setattr__(self, "_path", _path if _path is not None else ())
+        object.__setattr__(self, "_values", _values if _values is not None else {})
+        for name, value in values.items():
+            setattr(self, name, value)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Change a quantity or subsection of ELN or custom-schema data; save with ``entry.save_changes()``."""
+        from ._schemas import stored_value
+
+        if name.startswith("_"):
+            object.__setattr__(self, name, value)
+            return
+        if self._entry is not None and (not self._path or self._path[0] != "data"):
+            raise AttributeError(f"{self.m_path()} is parsed data and read-only. Only data sections "
+                                 "(ELN entries and custom schemas) can be changed.")
+        stored = stored_value(self._definition(), name, value)
+        self._values[name] = stored
+        if self._entry is not None:
+            self._entry._changes[(*self._path, name)] = stored
 
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):
@@ -222,7 +264,8 @@ class Section:
         kind = definition.name if definition else "Section"
         names = [k for k in self._values if k != "m_def"]
         shown = ", ".join(names[:6]) + (", …" if len(names) > 6 else "")
-        return f"<{kind} {self.m_path()}: {shown}>"
+        where = self.m_path() if self._entry is not None else "(new)"
+        return f"<{kind} {where}: {shown}>"
 
 
 class SectionList:

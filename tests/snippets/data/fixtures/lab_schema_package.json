@@ -3,17 +3,49 @@
   "upload_id": "UPL",
   "snapshot_package_id": "5a3c0e8d1f2b4c6a8e9d0f1a2b3c4d5e6f708192",
   "snapshot_section_id": "9f1e2d3c4b5a69788776655443322110ffeeddcc",
-  "snapshot_section_ids": ["9f1e2d3c4b5a69788776655443322110ffeeddcc"],
+  "snapshot_section_ids": [
+    "9f1e2d3c4b5a69788776655443322110ffeeddcc"
+  ],
   "data": {
     "name": "Lab samples",
     "section_definitions": [
       {
         "name": "LabSample",
-        "base_sections": ["nomad.datamodel.data.EntryData"],
+        "base_sections": [
+          "nomad.datamodel.data.EntryData"
+        ],
         "quantities": [
-          {"name": "sample_id", "type": {"type_kind": "python", "type_data": "str"}},
-          {"name": "mass", "type": {"type_kind": "numpy", "type_data": "float64"}, "unit": "milligram"},
-          {"name": "anneal_T", "type": {"type_kind": "numpy", "type_data": "float64"}, "unit": "kelvin"}
+          {
+            "name": "sample_id",
+            "type": {
+              "type_kind": "python",
+              "type_data": "str"
+            }
+          },
+          {
+            "name": "mass",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "milligram"
+          },
+          {
+            "name": "anneal_T",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "kelvin"
+          },
+          {
+            "name": "simulation",
+            "type": {
+              "type_kind": "reference",
+              "type_data": "runschema.system.System"
+            },
+            "description": "The simulated structure this sample is compared with."
+          }
         ]
       }
     ]

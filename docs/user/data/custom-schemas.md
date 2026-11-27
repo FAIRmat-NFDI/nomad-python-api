@@ -2,20 +2,39 @@
 
 NOMAD is not limited to simulations. Labs describe samples, processes, and analyses
 with NOMAD's built-in ELN sections (see [Lab data](eln.md)), or with their own
-**custom schemas**, and fill them in the web interface's electronic
-lab notebook (ELN) or with YAML and JSON files. The data lives in the entry's `data`
-section, and the SDK reads it like any other archive section: attribute by attribute,
-with references followed across projects.
+**custom schemas**: definitions of sections and quantities in a schema file that is part
+of a project. Data that follows a custom schema lives in an entry's `data` section.
 
-The examples use project `UPL` ("Si wafer samples"):
+The SDK treats custom schemas like built-in ones:
 
-??? example "schema.archive.yaml: the custom schema"
+- **Read:** the SDK reads the schema's definitions from the project and builds a typed
+  class for each section, with the schema's units, types, and built-in base sections.
+  Nothing has to be installed: the schema stays in NOMAD, so it is always the current one.
+- **Describe in Python:** declare the sections you use in your own `schemas.py`. Your
+  classes give editor completion and `isinstance` checks, and the SDK checks them
+  against NOMAD's schema when it reads data.
+- **Write:** create entries from Python objects, change ELN data and save it, and
+  publish your `schemas.py` classes as a NOMAD schema.
+
+```mermaid
+flowchart LR
+    schemas["your schemas.py<br/>class LabSample(CustomSection, EntryData)"] -- "publish()" --> file["schema file in a project<br/>*.archive.json / *.archive.yaml"]
+    file -- "NOMAD processes it" --> schema_entry["Schema entry<br/>definitions"]
+    schema_entry -- "SDK builds classes" --> cls["LabSample class<br/>units, types, bases"]
+    schemas -. "checked against" .-> cls
+    data_entry["data entry<br/>data.m_def → schema"] --> cls
+    cls -- "create_entry(), save_changes()" --> data_file["*.archive.json in the project"]
+```
+
+The examples use project `UPL` ("Si wafer samples"), whose schema and sample are:
+
+=== "schema.archive.yaml"
 
     ```yaml
     --8<-- "tests/snippets/data/fixtures/si_eln/schema.archive.yaml"
     ```
 
-??? example "sample_01.archive.yaml: one sample, entry `E_sample`"
+=== "sample_01.archive.yaml"
 
     ```yaml
     --8<-- "tests/snippets/data/fixtures/si_eln/sample_01.archive.yaml"
@@ -24,17 +43,19 @@ The examples use project `UPL` ("Si wafer samples"):
 The sample's `simulation` quantity references the relaxed structure of `E_relax` in
 project `UP1`, so the measurement and the simulation are connected.
 
+| Action | Required scope |
+| --- | --- |
+| Read custom data and schemas | `entries:read`, `uploads:read` |
+| Create entries, save changes, publish schemas | `uploads:write` |
+
 ## Where schemas come from { #schema-sources }
 
-| Source | Where the definitions live | `m_def` of the data looks like |
-| --- | --- | --- |
-| A schema file in a project | A `*.schema.archive.yaml` or `*.archive.yaml` file you upload | `../upload/raw/schema.archive.yaml#/definitions/section_definitions/0` |
-| A schema published in another project | That project's schema file | `../uploads/<upload_id>/raw/…#/definitions/…` |
-| An Oasis plugin | Python code installed on the NOMAD Oasis | The class name, such as `my_lab_plugin.schema.Sample` |
-| A built-in NOMAD schema | NOMAD itself | Such as `nomad.datamodel.metainfo.eln.ElnBaseSection` |
-
-In every case the SDK reads `entry.data` the same way. Custom schemas never need to be
-installed on your computer: their definitions stay in NOMAD, together with the data.
+| Source | Where the definitions live | `m_def` of the data | Typed in the SDK |
+| --- | --- | --- | --- |
+| A schema file in the same project | A `*.archive.yaml` or `*.archive.json` file with `definitions` | `../upload/raw/schema.archive.yaml#/definitions/section_definitions/0` | Yes, read from the project |
+| A schema file in another project | That project's schema file | `../uploads/<upload_id>/raw/…#/definitions/…` | Yes, if you can read that project |
+| A built-in NOMAD section | NOMAD itself | Such as `nomad.datamodel.metainfo.eln.ELNSample` | Yes, generated classes |
+| An Oasis plugin | Python code installed on the Oasis | The class name, such as `my_lab_plugin.schema.Sample` | By attribute, as the parent's class |
 
 ## Before you start { #setup }
 
@@ -42,48 +63,62 @@ installed on your computer: their definitions stay in NOMAD, together with the d
 --8<-- "tests/snippets/data/test_custom_schemas.py:custom_setup"
 ```
 
-## Read ELN data { #read }
+## Read data of a custom schema { #read }
 
-=== "Attributes"
+=== "Typed values"
 
     ```python
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_read"
     ```
 
-    Prints `<EntryData /data: sample_id, mass, anneal_T, simulation>` and
-    `Si-W-01 1173.15`. The names are the ones your schema defines; the SDK knows the
-    section only as `EntryData` until custom schemas are typed.
+    Prints:
 
-=== "Plain data"
-
-    ```python
-    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_read_keys"
+    ```text
+    <LabSample /data: sample_id, mass, anneal_T, simulation>
+    Si-W-01 <Quantity 12.5 mg> <Quantity 1173.15 K>
+    0.0125 g, annealed at 900 °C
     ```
 
-    Prints `Si-W-01 ['anneal_T', 'm_def', 'mass', 'sample_id', 'simulation']`.
-
-## Units of custom quantities { #units }
-
-NOMAD stores custom quantities in SI units too: the schema's `mass` is in `mg`, so the
-archive holds `1.25e-05` kg. Until typed custom schemas are available, wrap such values
-with the SI unit:
-
-```python
---8<-- "tests/snippets/data/test_custom_schemas.py:custom_units"
-```
-
-The example prints `12.5 mg, annealed at 900 °C`.
-
-## Find the definition { #definition }
-
-=== "The schema file"
+=== "The definition"
 
     ```python
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_definition"
     ```
 
-    Prints the `m_def` reference, then
-    `<RawFile UPL:schema.archive.yaml 536 B> | definitions:`.
+    Prints the section name and its `m_def`, then each quantity with its type and unit,
+    as the schema defines them.
+
+=== "References"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_reference"
+    ```
+
+    Prints `E_relax /run/0/system/1 ['Si', 'Si']` and `a = 5.43 Å`: the simulated lattice
+    constant of the structure the sample is compared with.
+
+The first read of custom data reads the schema entry's definitions once per client
+(one request); further entries of the same schema reuse them. Values are stored in the
+units the schema defines (here `mass` in mg) and come back as quantities.
+
+## The schemas of a project { #project-schemas }
+
+=== "List and get"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_project_schemas"
+    ```
+
+    Prints `['LabSample']`, then `True` and the `m_def` that data in `UPL` uses for it.
+
+=== "The files behind the entries"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_files"
+    ```
+
+    Prints every file with its entry and type; the schema file is an entry of type
+    `Schema`.
 
 === "The stored schema package"
 
@@ -91,48 +126,171 @@ The example prints `12.5 mg, annealed at 900 °C`.
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_package"
     ```
 
-    Prints each quantity with its unit (`mass       milligram`, `anneal_T   kelvin`).
-    NOMAD serves processed schemas by the ID of a section definition; see
-    [Look up a schema package](archive.md#schema-package).
+    Prints each quantity with its unit. NOMAD also serves processed schemas by the ID of
+    a section definition; see [Look up a schema package](archive.md#schema-package).
 
-## Follow references to other data { #references }
+## Describe the schema in your schemas.py { #schemas-py }
 
-```python
---8<-- "tests/snippets/data/test_custom_schemas.py:custom_reference"
+Keep the sections your scripts use in a file of your project, here `schemas.py`, and
+import them where you work with the data:
+
+```python title="schemas.py"
+--8<-- "tests/snippets/data/fixtures/lab_schemas.py"
 ```
 
-The example prints `E_relax /run/0/system/1 ['Si', 'Si']` and `a = 5.43 Å`: the
-simulated lattice constant of the structure the sample is compared with.
+| Annotation | Means |
+| --- | --- |
+| `str`, `int`, `float`, `bool`, `datetime` | A quantity of that type |
+| `Annotated[Quantity, unit("mg")]` | A quantity with a unit |
+| `Literal["XRD", "GIXRD"]` | A quantity with allowed values |
+| `Ref[runschema.System]`, `Ref[LabSample]` | A reference to a section |
+| `Peak`, `list[Peak]` | A subsection, or a repeating subsection |
+| `list[str]`, `list[Annotated[Quantity, unit("eV")]]` | An array quantity |
+| Base classes from `nomad_python_api.models` | The built-in sections the section extends, such as `data.EntryData` |
 
-## Find all samples of a schema { #find }
+The class name is the section name; pass `name="..."` to use another one.
 
-```python
---8<-- "tests/snippets/data/test_custom_schemas.py:custom_find"
-```
+=== "isinstance and types"
 
-The example prints `Si-W-01 12.5 mg`. `entry_type` is the section name of the data.
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_class"
+    ```
 
-## The files behind the entries { #files }
+    Prints `True schemas` and `12.5`: the data is an instance of your class, and your
+    editor knows the types of its quantities.
 
-```python
---8<-- "tests/snippets/data/test_custom_schemas.py:custom_files"
-```
+=== "Find entries of your class"
 
-The example prints one line per file: each `*.archive.yaml` with data is an entry
-(`sample_01.archive.yaml → E_sample`, …), and `schema.archive.yaml → schema file`.
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_of_type"
+    ```
+
+    Prints `E_sample Si-W-01 12.5 mg`. `of_type()` takes your class like any
+    [typed class](typed-data.md).
+
+=== "Without your class"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_find"
+    ```
+
+    Prints `Si-W-01 12.5 mg`. Custom data is typed from the project's schema even
+    without a `schemas.py`.
+
+### When the schema changes { #drift }
+
+Your classes are checked against the schema NOMAD has, the first time data of that
+section is read:
+
+=== "Mismatch"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_drift"
+    ```
+
+    Prints `LabSample does not match its schema in NOMAD: 'mass' has unit milligram in the
+    schema, not a unit like kelvin; 'thickness' is not in the schema`. Units only need
+    the same dimension: `unit("g")` for a schema in `mg` is fine.
+
+=== "Warn instead"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_drift_warning"
+    ```
+
+    Prints `Si-W-01`, then the warning. `strict=False` is useful while a schema is
+    being changed.
+
+Quantities the schema has but your class leaves out are fine; declare only what your
+scripts use.
+
+## Create entries { #create }
+
+`project.create_entry()` writes data to an `.archive.json` file in the project; NOMAD
+processes it into an entry, which the call returns. The data is built by calling a
+class with keyword arguments.
+
+=== "Publish a schema"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_publish"
+    ```
+
+    Prints `['LabSample', 'Peak', 'XRDScan']`. `publish()` writes your classes as NOMAD
+    definitions to `lab.archive.json`; publish classes that refer to each other in one
+    call.
+
+=== "Create from your class"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_create"
+    ```
+
+    Prints the new data, then `<Entry E_UP2_sample_03> | Si-W-03 <Quantity 13.1 mg> |
+    E_relax`. Quantities are converted to the schema's units; a section passed as a
+    reference is stored as a reference to it.
+
+=== "Subsections and references"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_create_nested"
+    ```
+
+    Prints `XRD 2026-11-25 ['28.44°', '47.30°']` and `Si-W-03`. `folder=` puts the file
+    into a folder, which is created if needed.
+
+=== "With a built-in ELN section"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_create_builtin"
+    ```
+
+    Prints `ELNSample | Si wafer W-04 | HU-hd-20261127-W-04`. Built-in sections need no
+    schema file.
+
+`create_entry()` finds the schema of your class among the project's schemas; pass
+`m_def=` to use a schema from elsewhere. Unknown names, values not allowed by the
+schema, and quantities without a unit given with one raise errors before anything is
+sent.
+
+## Change and save ELN data { #edit }
+
+=== "Change and save"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_edit"
+    ```
+
+    Prints the pending changes, `{'/data/mass': 12.9, '/data/anneal_T': 1223.15}`, then
+    `<Quantity 12.9 mg> <Quantity 1223.15 K> {}` after NOMAD has processed the file.
+
+=== "What can be changed"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_edit_rules"
+    ```
+
+    Prints why each change is refused: parsed data is read-only, `thickness` is not in
+    the schema, and `sample_01.archive.yaml` is a YAML file.
+
+Assigning to a quantity or subsection of `entry.data` records the change;
+`entry.save_changes()` reads the entry's mainfile, applies the changes, uploads it again,
+and waits for processing. This works for `.archive.json` mainfiles, which the web
+interface's ELN and `create_entry()` write. Change other files and upload them with
+[`upload_files()`](raw-files.md#upload). Saving replaces the file as it is at that
+moment; changes someone else made to the same file in between are overwritten.
 
 ## Oasis deployments { #oasis }
 
-An Oasis reads data the same way as NOMAD Central; only the endpoint differs (see
-[Connect to an Oasis](../identity/sign-in.md#connect-to-an-oasis)). Oasis plugins add
-schemas as Python classes on the server. Their data appears under `entry.data` with the
-plugin's names, and `m_def` names the class. References between Oasis entries resolve
-on that Oasis; references are only valid on the deployment that issued them.
+An Oasis reads and writes custom data the same way as NOMAD Central; only the endpoint
+differs (see [Connect to an Oasis](../identity/sign-in.md#connect-to-an-oasis)). Schemas
+from Oasis plugins are installed on the server as Python code; their data reads by
+attribute with the class the parent defines (usually `EntryData`), and quantities come
+back as stored. References between Oasis entries resolve on that Oasis; references are
+only valid on the deployment that issued them.
 
-!!! info "Typed custom schemas are coming"
-    Today, custom data is read by attribute without type checks, and units come back
-    as stored SI numbers. Next, you will be able to describe a schema once in a
-    `schemas.py` file of your project (or use a plugin's classes) and read entries as
-    typed objects, with the schema's units, validation, and editor completion:
-    `project.schemas`, `entries.of_type(LabSample)`, `create_entry(...)`, and
-    `save_changes()` for ELN data.
+## Related
+
+- [Typed data](typed-data.md) for the built-in classes your sections extend
+- [Lab data](eln.md) for the built-in ELN sections
+- [Python API: custom schemas](api.md#custom-schemas)

@@ -231,6 +231,18 @@ flowchart LR
 | Queries are immutable; only iteration, `count`, `count_by`, `get_values`, `to_table`, `first`, `with_*`, and `prefetch` send requests. `where` runs locally, so it disables the server-side limit and makes `count` iterate | `EntryQuery` |
 | Repeating subsections give one value per item in `get_values` and tables, decided from the quantity's shape | `_present` |
 
+## Custom schemas
+
+| Rule | Where |
+| --- | --- |
+| A custom `m_def` (`../upload/raw/<path>#…` or `../uploads/<id>/raw/<path>#…`) resolves through the schema file's entry: its archive `definitions` are read once per client and project file, and each section becomes a class built with `type()` | `data/_schemas.py` (`SchemaRegistry`, `_Package`) |
+| Built classes inherit the schema's built-in bases (generated classes; default `ArchiveSection`) and, when `schemas.py` registers the same section name, the user's class first in the MRO | `_Package._build` |
+| User classes are checked when the built class is made; a mismatch raises (or warns with `strict=False`) and is never swallowed by the schema-unavailable fallback | `_check`, `data/_archive._custom` |
+| Section constructors take positional internals from the SDK and keyword values from users; values go through `stored_value` (unknown names, enums, units to the definition unit, datetimes, references from sections and entries) | `Section.__init__`, `stored_value` |
+| Assignment only on `data` sections records `(path, value)` on the entry; `save_changes` applies them to the `.archive.json` mainfile and uploads it with replace; no merge with concurrent edits | `Section.__setattr__`, `save_entry_changes` |
+| `publish` serializes declarations in NOMAD's package form (`type_kind`/`type_data`, inner references `#/definitions/section_definitions/i`) | `definitions_document` |
+| `of_type` with a custom class filters `entry_type` by section name, because custom qualified names are deployment-specific references | `EntryQuery.of_type` |
+
 ## Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and

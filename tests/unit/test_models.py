@@ -64,6 +64,8 @@ def entry(nomad_http):
     def respond(request):
         import json
 
+        if not request.url.path.endswith("/archive/query"):
+            return httpx.Response(404, json={"detail": "not found"})     # e.g. the custom schema file
         required = json.loads(request.content)["required"]
         archive = {k: v for k, v in ARCHIVE.items() if required == "*" or k in required}
         return httpx.Response(200, json={"entry_id": "E1", "data": {"entry_id": "E1", "upload_id": "UP1",

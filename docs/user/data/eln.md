@@ -136,12 +136,13 @@ The example prints each entry with its class and kind:
 ```text
 E_analysis  ELNAnalysis  activity
 E_anneal    ELNProcess   activity
-E_sample    EntryData    other
+E_sample    LabSample    other
 E_wafer     ELNSample    entity
 ```
 
-`E_sample` uses a custom schema, so the SDK knows it only as `EntryData`; see
-[Custom schemas](custom-schemas.md). `prefetch("data")` reads the `data` sections of a
+`E_sample` uses the project's custom schema, a `LabSample` that is neither an entity
+nor an activity; see [Custom schemas](custom-schemas.md). The schema file itself is an
+entry without `data`, so the loop skips it. `prefetch("data")` reads the `data` sections of a
 page of entries in one request.
 
 ## Find by lab ID { #find }

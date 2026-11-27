@@ -137,7 +137,7 @@ NOMAD's metainfo, so they never hide a schema name.
     ```
 
     Prints `{'name': 'VASP', 'version': '6.4.2'}`. `m_to_dict()` returns a copy with the
-    values exactly as stored, in SI units.
+    values exactly as stored, in the units of their definitions.
 
 === "A name that is not there"
 
@@ -182,7 +182,8 @@ the final structure. Paths always show the position counted from the start.
 
 ## Values with units { #units }
 
-NOMAD stores every number in SI units; the unit belongs to the schema.
+NOMAD stores each number in the unit of its definition (SI for the built-in simulation
+quantities); the unit belongs to the schema.
 
 === "Convert"
 
@@ -208,14 +209,14 @@ NOMAD stores every number in SI units; the unit belongs to the schema.
     --8<-- "tests/snippets/data/test_archive_objects.py:nav_units_plain"
     ```
 
-    Prints `7` and `-1.7304e-18`. Counts have no unit; `.magnitude` gives the stored SI
+    Prints `7` and `-1.7304e-18`. Counts have no unit; `.magnitude` gives the stored
     number of a quantity.
 
 !!! info "Which quantities carry units"
-    Every quantity whose NOMAD definition has a unit comes back as a quantity: 803
-    quantities across the built-in, ELN, and simulation schemas. Quantities of custom
-    schemas the SDK has no class for come back as the stored SI number; wrap them with
-    `units.Quantity(value, "kg")` as shown in [Custom schemas](custom-schemas.md#units).
+    Every quantity whose definition has a unit comes back as a quantity: 803 quantities
+    across the built-in, ELN, and simulation schemas, and every quantity with a unit in a
+    [custom schema](custom-schemas.md) of a project. Only sections whose definition the
+    SDK cannot find, such as Oasis plugins not bundled here, return the stored number.
 
 ## Follow references { #references }
 

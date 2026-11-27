@@ -25,6 +25,7 @@ class QuantityDefinition:
     shape: tuple[Any, ...] = ()
     values: tuple[str, ...] = ()
     description: str = ""
+    target: str = ""        # for references: the qualified name of the section they point to
 
 
 @dataclass(frozen=True)
@@ -43,10 +44,12 @@ class SectionDefinition:
     sub_sections: dict[str, SubSectionDefinition] = field(default_factory=dict)
     description: str = ""
     cls: type | None = field(default=None, repr=False)
+    label: str = ""
 
     @property
     def name(self) -> str:
-        return self.qualified_name.rsplit(".", 1)[-1]
+        """The section name, such as ``ELNSample`` or a custom schema's ``LabSample``."""
+        return self.label or self.qualified_name.rsplit(".", 1)[-1]
 
     @cached_property
     def all_quantities(self) -> dict[str, QuantityDefinition]:

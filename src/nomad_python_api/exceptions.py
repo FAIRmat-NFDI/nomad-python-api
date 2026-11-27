@@ -32,6 +32,7 @@ __all__ = [
     "RawFileNotFoundError",
     "RateLimitError",
     "ReauthenticationRequiredError",
+    "SchemaMismatchError",
     "ScopeNotAllowedError",
     "ScopeNotGrantedError",
     "TransportError",
@@ -264,3 +265,12 @@ class DefinitionNotFoundError(HttpResponseError):
     """NOMAD has no stored schema package containing the section definition."""
 
     _guidance = "Check the 40-character section definition ID."
+
+
+class SchemaMismatchError(NomadError, TypeError):
+    """A class in your ``schemas.py`` does not match the schema NOMAD has for it."""
+
+    def __init__(self, name: str, problems: list[str]) -> None:
+        self.name = name
+        self.problems = problems
+        super().__init__(f"{name} does not match its schema in NOMAD: " + "; ".join(problems))

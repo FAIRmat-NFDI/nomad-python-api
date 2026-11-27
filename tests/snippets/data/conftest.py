@@ -175,8 +175,41 @@ class FakeNomad:
             name = head.split(b'filename="', 1)[1].split(b'"', 1)[0].decode()
             (target / name).write_bytes(data[:-2])
 
+    def _entry_type(self, upload_id, data):
+        """The section name of an archive file's data, as NOMAD reports it in ``entry_type``."""
+        m_def = data.get("m_def", "")
+        if "/raw/" in m_def:
+            path, _, fragment = m_def.split("/raw/", 1)[1].partition("#")
+            schema = self._mainfile_entry(upload_id, path)
+            sections = self.archives[schema["entry_id"]]["definitions"]["section_definitions"] if schema else []
+            index = fragment.rstrip("/").rsplit("/", 1)[-1]
+            return sections[int(index)]["name"] if index.isdigit() and int(index) < len(sections) else "EntryData"
+        return m_def.rsplit(".", 1)[-1] or "EntryData"
+
+    def _parse_archive_files(self, upload_id):
+        """Processing of *.archive.json files: schemas become Schema entries, data becomes data entries."""
+        folder = self.server / upload_id
+        files = sorted(folder.rglob("*.archive.json"), key=lambda p: "definitions" not in p.read_text("utf-8"))
+        for path in files:
+            mainfile = path.relative_to(folder).as_posix()
+            document = json.loads(path.read_text(encoding="utf-8"))
+            existing = self._mainfile_entry(upload_id, mainfile)
+            entry_id = existing["entry_id"] if existing else f"E_{upload_id}_{path.name.split('.')[0]}"
+            entry_type = "Schema" if "definitions" in document else self._entry_type(upload_id, document["data"])
+            archive = {"metadata": {"entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile,
+                                    "parser_name": "parsers/archive", "entry_type": entry_type},
+                       "results": {"eln": {"sections": [entry_type]}}, **{k: v for k, v in document.items()
+                                                                          if k in ("data", "definitions")}}
+            self.archives[entry_id] = archive
+            self.entries[entry_id] = {
+                "entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile, "parser_name": "parsers/archive",
+                "entry_type": entry_type, "comment": None, "published": self.uploads[upload_id]["published"],
+                "results": archive["results"], "upload_create_time": CREATED.get(upload_id, "2026-11-27T09:00:00+00:00"),
+                "entry_create_time": "2026-11-27T12:00:00+00:00", "section_defs": _section_defs(archive)}
+
     def _parse(self, upload_id):
         """Processing: each new vasprun.xml becomes an entry with the example relaxation's archive."""
+        self._parse_archive_files(upload_id)
         folder = self.server / upload_id
         for path in sorted(folder.rglob("vasprun.xml")):
             mainfile = path.relative_to(folder).as_posix()

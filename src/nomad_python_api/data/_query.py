@@ -294,6 +294,10 @@ class EntryQuery:
             name = cls._m_definition.qualified_name if cls is not None else definition
         else:
             raise TypeError("Pass a class from nomad_python_api.models, a definition, or a definition name.")
+        if name.startswith("custom:") or "/raw/" in name:     # custom schemas: by section name
+            label = definition.name if isinstance(definition, SectionDefinition) else (
+                (vars(definition).get("_m_definition") or definition._m_definition).name)
+            return self._copy(conditions=self._conditions + ({"entry_type": label},))
         return self._copy(conditions=self._conditions + ({"section_defs.definition_qualified_name": name},))
 
     def where(self, predicate: Callable[[Entry], bool]) -> EntryQuery:

@@ -221,7 +221,7 @@ def test_schema_package(client, capsys):
         print(section["name"], fields)
     # --8<-- [end:archive_schema_package]
     assert lines(capsys) == ["Lab samples from upload UPL",
-                             "LabSample [('sample_id', None), ('mass', 'milligram'), ('anneal_T', 'kelvin')]"]
+                             "LabSample [('sample_id', None), ('mass', 'milligram'), ('anneal_T', 'kelvin'), ('simulation', None)]"]
 
 
 def test_schema_package_record(client, capsys):
