@@ -82,10 +82,10 @@ def test_explore(setup, capsys):
     print(calculation.m_parent)                          # the section that contains it
     # --8<-- [end:nav_explore]
     assert lines(capsys) == [
-        "<Section /run/0/calculation/1: system_ref, method_ref, energy, n_scf_iterations, forces>",
+        "<Calculation /run/0/calculation/1: system_ref, method_ref, energy, n_scf_iterations, forces>",
         "['system_ref', 'method_ref', 'energy', 'n_scf_iterations', 'forces']",
         "/run/0/calculation/1",
-        "<Section /run/0: program, method, system, calculation>",
+        "<Run /run/0: program, method, system, calculation>",
     ]
 
 
@@ -101,13 +101,14 @@ def test_explore_dict(setup, capsys):
 def test_missing(setup, capsys):
     client, entry = setup
     # --8<-- [start:nav_missing]
+    program = entry.run[0].program
+    print(program.compilation_host)          # defined by the schema, not filled by the parser
     try:
-        entry.run[0].program.compilation_host
+        program.versoin                      # not defined: a typo
     except AttributeError as error:
         print(error)
     # --8<-- [end:nav_missing]
-    assert lines(capsys) == ["Section /run/0/program of entry E_relax has no 'compilation_host'. "
-                             "It contains: name, version."]
+    assert lines(capsys) == ["None", "Program section /run/0/program has no 'versoin'. Did you mean version, version_internal?"]
 
 
 # ── lists ──────────────────────────────────────────────────────────────────────

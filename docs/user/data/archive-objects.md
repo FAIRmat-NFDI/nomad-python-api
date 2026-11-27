@@ -101,11 +101,13 @@ relaxation, and the atoms of the structure that calculation used.
 
 | You read | You get | Example |
 | --- | --- | --- |
-| A section | `Section` | `entry.run[0].program` |
+| A section | The [typed class](typed-data.md) of its definition, a `Section` | `entry.run[0].program` is a `runschema.Program` |
 | A repeating section | `SectionList`: index, slice, iterate, `len()` | `entry.run[0].calculation` |
 | A quantity with a unit | [`Quantity`](units.md): `.eV`, `.angstrom`, `.to("…")`, `.magnitude` | `calculation.energy.total.value` |
 | A reference | `ArchiveReference`: the stored text, plus `.resolve()` | `calculation.system_ref` |
+| A datetime | `datetime.datetime` | `entry.data.datetime` of an ELN entry |
 | Any other quantity | The plain value: `str`, `int`, `float`, `bool`, or a list | `calculation.n_scf_iterations` |
+| A defined name the archive leaves out | `None`, or an empty list for repeating subsections | `calculation.stress` |
 
 The names are NOMAD's own: `run`, `workflow2`, `results`, `m_def`, and every schema
 name stay exactly as in the archive. The SDK's own helpers start with `m_`, as in
@@ -122,10 +124,10 @@ NOMAD's metainfo, so they never hide a schema name.
     Prints:
 
     ```text
-    <Section /run/0/calculation/1: system_ref, method_ref, energy, n_scf_iterations, forces>
+    <Calculation /run/0/calculation/1: system_ref, method_ref, energy, n_scf_iterations, forces>
     ['system_ref', 'method_ref', 'energy', 'n_scf_iterations', 'forces']
     /run/0/calculation/1
-    <Section /run/0: program, method, system, calculation>
+    <Run /run/0: program, method, system, calculation>
     ```
 
 === "As plain data"
@@ -143,9 +145,10 @@ NOMAD's metainfo, so they never hide a schema name.
     --8<-- "tests/snippets/data/test_archive_objects.py:nav_missing"
     ```
 
-    Prints `Section /run/0/program of entry E_relax has no 'compilation_host'. It
-    contains: name, version.` NOMAD leaves out quantities a parser did not find, so the
-    message lists what is there.
+    Prints `None`, then `Program section /run/0/program has no 'versoin'. Did you mean
+    version, version_internal?` The schema defines `compilation_host`, so it reads as
+    `None` when the parser did not fill it; a name the schema does not define is an
+    error that suggests close names.
 
 | Helper | Returns |
 | --- | --- |
@@ -156,6 +159,7 @@ NOMAD's metainfo, so they never hide a schema name.
 | `m_resolve(path)` | The section or value at a relative path, or an absolute one starting with `/` |
 | `m_reference` | A portable `nomad:` reference to this section |
 | `m_to_dict()` | A plain copy of the section's data |
+| `m_definition` | The NOMAD definition: quantities with types, units, shapes, descriptions; see [Typed data](typed-data.md#schema) |
 
 ## Repeating sections { #lists }
 
@@ -208,13 +212,10 @@ NOMAD stores every number in SI units; the unit belongs to the schema.
     number of a quantity.
 
 !!! info "Which quantities carry units"
-    The SDK attaches units to the common simulation quantities: structures
-    (`positions`, `lattice_vectors`, `velocities`), energies (total, free, Fermi),
-    forces, stresses, band gaps, densities of states, and the convergence values of
-    `workflow2`. Other quantities, including those of custom schemas, come back as
-    the stored SI number; wrap them with `units.Quantity(value, "kg")` as shown in
-    [Custom schemas](custom-schemas.md#units). Typed models generated from the NOMAD
-    schemas will attach every unit.
+    Every quantity whose NOMAD definition has a unit comes back as a quantity: 803
+    quantities across the built-in, ELN, and simulation schemas. Quantities of custom
+    schemas the SDK has no class for come back as the stored SI number; wrap them with
+    `units.Quantity(value, "kg")` as shown in [Custom schemas](custom-schemas.md#units).
 
 ## Follow references { #references }
 
@@ -306,6 +307,8 @@ select branches with [archive queries](archive.md).
 ## Related
 
 - [Simulation data](simulation.md): structures, energies, forces, band gaps, and DOS
+- [Typed data](typed-data.md): the classes, `isinstance`, and the schema from Python
 - [Workflows](workflows.md): tasks, inputs, and outputs across entries
+- [Lab data](eln.md): ELN samples, processes, and analyses
 - [Custom schemas and ELN data](custom-schemas.md): `entry.data` of your own schemas
 - [Python API: archive data](api.md#archive-sections)

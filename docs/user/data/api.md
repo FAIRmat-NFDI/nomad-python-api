@@ -9,6 +9,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
 <nav class="api-reference-nav" aria-label="Data API sections">
   <a href="#data-objects"><strong>Data objects</strong><span>Projects, files, entries, metadata, references</span></a>
   <a href="#archive-sections"><strong>Archive data</strong><span>Sections, lists, references</span></a>
+  <a href="#models"><strong>Typed models</strong><span>A class per NOMAD definition</span></a>
   <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
   <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
   <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
@@ -191,6 +192,7 @@ Quantities and subsections are attributes (`section.energy`) and keys
 | `m_resolve(path)` | What lies at a relative path, or an absolute one starting with `/`; negative indices allowed |
 | `m_reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>#/path"` |
 | `m_to_dict()` | A plain copy of the stored data (SI values) |
+| `m_definition` | The [`SectionDefinition`](#models), or `None` for unknown definitions |
 
 Values are returned as `Section`, `SectionList`, `units.Quantity` (for quantities
 with a known unit), `ArchiveReference`, or the plain stored value. A missing name
@@ -224,6 +226,31 @@ A `str` subclass holding the stored reference text. `resolve()` returns its targ
 References to raw files (`../upload/raw/…`) raise `ValueError`; a mainfile path that is
 not a mainfile raises `ValueError`; inaccessible entries raise `EntryNotFoundError`.
 Pickling an `ArchiveReference` gives a plain `str`.
+
+## Typed models { #models .api-reference-section }
+
+`nomad_python_api.models` has one class per NOMAD section definition (892 from NOMAD
+2.0.1 and the bundled simulation schema plugins). Archive sections are instances of
+these classes; see [Typed data](typed-data.md).
+
+| Member | Description |
+| --- | --- |
+| `models.<module>` | Generated modules, loaded on first use: `datamodel`, `data`, `results`, `basesections`, `basesections_v2`, `eln`, `workflow`, `metainfo_common`, `simulation_legacy`, `runschema`, `simulationworkflowschema`, `nomad_simulations`, `metainfo` |
+| `models.get(name)` | The class for a name as written in `m_def` (qualified name, Python path, or short plugin form), or `None` |
+| `models.nomad_version()` | The NOMAD release the classes were generated from |
+| `cls._m_definition`, `section.m_definition` | A `SectionDefinition` |
+
+`SectionDefinition` has `qualified_name`, `name`, `description`, `quantities` and
+`sub_sections` (own members), and `all_quantities` and `all_sub_sections` (including
+inherited ones). `QuantityDefinition` has `name`, `type` (`str`, `int`, `float`, `bool`,
+`datetime`, `enum`, `reference`, `json`, or `other`), `unit`, `shape`, `values` (for
+enums), and `description`. `SubSectionDefinition` has `name`, `section` (the qualified
+name), and `repeats`.
+
+For a section of a known definition, a name the definition has but the archive leaves
+out reads as `None` (an empty `SectionList` if it repeats); a name it does not have
+raises `AttributeError`. Sections of unknown definitions get the class of the parent's
+subsection definition, or `Section`.
 
 ## Uploads { #upload-operations .api-reference-section }
 

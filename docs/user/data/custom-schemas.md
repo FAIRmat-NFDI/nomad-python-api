@@ -1,7 +1,8 @@
 # Custom schemas and ELN data
 
-NOMAD is not limited to simulations. Labs describe samples, instruments, and
-measurements with **custom schemas**, and fill them in the web interface's electronic
+NOMAD is not limited to simulations. Labs describe samples, processes, and analyses
+with NOMAD's built-in ELN sections (see [Lab data](eln.md)), or with their own
+**custom schemas**, and fill them in the web interface's electronic
 lab notebook (ELN) or with YAML and JSON files. The data lives in the entry's `data`
 section, and the SDK reads it like any other archive section: attribute by attribute,
 with references followed across projects.
@@ -49,8 +50,9 @@ installed on your computer: their definitions stay in NOMAD, together with the d
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_read"
     ```
 
-    Prints `<Section /data: sample_id, mass, anneal_T, simulation>` and
-    `Si-W-01 1173.15`. The names are the ones your schema defines.
+    Prints `<EntryData /data: sample_id, mass, anneal_T, simulation>` and
+    `Si-W-01 1173.15`. The names are the ones your schema defines; the SDK knows the
+    section only as `EntryData` until custom schemas are typed.
 
 === "Plain data"
 
@@ -116,8 +118,8 @@ The example prints `Si-W-01 12.5 mg`. `entry_type` is the section name of the da
 --8<-- "tests/snippets/data/test_custom_schemas.py:custom_files"
 ```
 
-The example prints `sample_01.archive.yaml → E_sample` and
-`schema.archive.yaml → schema file`.
+The example prints one line per file: each `*.archive.yaml` with data is an entry
+(`sample_01.archive.yaml → E_sample`, …), and `schema.archive.yaml → schema file`.
 
 ## Oasis deployments { #oasis }
 

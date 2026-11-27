@@ -1,0 +1,18 @@
+# An analysis that compares the annealed wafer with the PBE relaxation of project UP1.
+data:
+  m_def: nomad.datamodel.metainfo.eln.ELNAnalysis
+  name: Lattice constant of W-02 vs. PBE
+  datetime: '2026-11-22T14:00:00+00:00'
+  method: XRD peak fit compared with DFT
+  inputs:
+    - name: Annealing of W-02
+      reference: '../upload/archive/mainfile/anneal_02.archive.yaml#data'
+    - name: PBE relaxed structure
+      reference: '../uploads/UP1/archive/E_relax#/run/0/system/1'
+  outputs:
+    - name: Lattice constant
+      result: a(XRD) = 5.431 Å, a(PBE) = 5.430 Å
+  analysis_identifiers:
+    owner: hd
+    institute: HU Berlin
+    short_name: AN-02

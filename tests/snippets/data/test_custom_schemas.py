@@ -34,7 +34,7 @@ def test_read_data(setup, capsys):
     print(data.sample_id, data.anneal_T)
     # --8<-- [end:custom_read]
     assert lines(capsys) == [
-        "<Section /data: sample_id, mass, anneal_T, simulation>",
+        "<EntryData /data: sample_id, mass, anneal_T, simulation>",
         "Si-W-01 1173.15",
     ]
 
@@ -106,4 +106,6 @@ def test_files(setup, capsys):
     for file in client.data.project("UPL").files.all_files():
         print(file.path, "→", file.entry.id if file.entry else "schema file")
     # --8<-- [end:custom_files]
-    assert lines(capsys) == ["sample_01.archive.yaml → E_sample", "schema.archive.yaml → schema file"]
+    assert lines(capsys) == ["analysis_02.archive.yaml → E_analysis", "anneal_02.archive.yaml → E_anneal",
+                             "sample_01.archive.yaml → E_sample", "schema.archive.yaml → schema file",
+                             "wafer_02.archive.yaml → E_wafer"]

@@ -150,8 +150,9 @@ def test_m_resolve_and_errors(client, server):
         entry.archive.m_resolve("run/0/calculation/0/energy/0")
     with pytest.raises(ValueError, match="cannot read"):
         entry.archive.m_resolve("run/0/calculation/0/n_scf_iterations/x")
-    with pytest.raises(AttributeError, match="It contains: system, calculation"):
-        entry.run[0].program
+    assert entry.run[0].program is None                 # defined by the schema, not in the archive
+    with pytest.raises(AttributeError, match="Did you mean calculation"):
+        entry.run[0].calculatoin
 
 
 def test_m_to_dict_is_a_copy(client, server):

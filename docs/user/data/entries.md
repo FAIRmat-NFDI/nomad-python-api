@@ -189,7 +189,7 @@ occurs.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_aggregate"
     ```
 
-    Prints `Si 2`: two of your visible entries contain silicon. `pagination={"page_size": 0}`
+    Prints `Si 3`: three of your visible entries contain silicon. `pagination={"page_size": 0}`
     returns no entries.
 
 === "With the first entries"
@@ -198,7 +198,8 @@ occurs.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_aggregate_with_entries"
     ```
 
-    Prints `['E_relax', 'E_dos', 'E_workflow', 'E_sample'] Si`.
+    Prints `['E_relax', 'E_dos', 'E_workflow', 'E_analysis', 'E_anneal'] Si`: the first five
+    entries, and the statistics over all of them.
 
 ## Edit entry metadata { #edit-entry-metadata }
 

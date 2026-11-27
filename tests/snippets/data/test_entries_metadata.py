@@ -167,7 +167,7 @@ def test_aggregate(client, capsys):
     for bucket in page.aggregations["elements"]["terms"]["data"]:
         print(bucket["value"], bucket["count"])
     # --8<-- [end:entries_aggregate]
-    assert lines(capsys) == ["Si 2"]
+    assert lines(capsys) == ["Si 3"]
 
 
 def test_aggregate_with_entries(client, capsys):
@@ -180,7 +180,7 @@ def test_aggregate_with_entries(client, capsys):
     )
     print([m["entry_id"] for m in page.data], page.aggregations["elements"]["terms"]["data"][0]["value"])
     # --8<-- [end:entries_aggregate_with_entries]
-    assert lines(capsys) == ["['E_relax', 'E_dos', 'E_workflow', 'E_sample'] Si"]
+    assert lines(capsys) == ["['E_relax', 'E_dos', 'E_workflow', 'E_analysis', 'E_anneal'] Si"]
 
 
 # ── edit ───────────────────────────────────────────────────────────────────────

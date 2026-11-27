@@ -1,71 +1,57 @@
 """An entry's archive as connected sections: ``entry.run[0].calculation[-1].energy.total.value``.
 
 Top-level sections load on first use, one request each (or together with
-``entry.prefetch``). Inside a loaded section everything is in memory. Values with a
-known unit come back as :class:`~nomad_python_api.units.Quantity`; references come
-back as :class:`ArchiveReference` and resolve to the section they point to, also in
-other entries and projects.
+``entry.prefetch``). Inside a loaded section everything is in memory.
+
+Each section becomes an instance of the typed class generated from its NOMAD
+definition (``models``), chosen by ``m_def`` or by the parent's subsection definition.
+The definition gives every quantity its type: units become
+:class:`~nomad_python_api.units.Quantity`, datetimes :class:`datetime.datetime`, and
+references :class:`ArchiveReference`. Sections of unknown definitions, such as custom
+schemas, stay plain :class:`Section` objects.
 """
 
 from __future__ import annotations
 
+import difflib
 import re
 from typing import TYPE_CHECKING, Any
 
-from .. import units
 from .._core._references import Reference
+from ..models._definitions import SectionDefinition, convert_value, section_class
 
 if TYPE_CHECKING:
     from ._objects import Entry
 
-# Units of common simulation quantities, by section path without indices. NOMAD stores
-# values in SI units and keeps the unit in the schema; typed models (generated from the
-# NOMAD schemas) will provide every unit. Quantities not listed come back as plain numbers.
-_KNOWN_UNITS = {
-    "run.system.atoms.lattice_vectors": "meter",
-    "run.system.atoms.positions": "meter",
-    "run.system.atoms.velocities": "meter / second",
-    "run.calculation.energy.total.value": "joule",
-    "run.calculation.energy.free.value": "joule",
-    "run.calculation.energy.fermi": "joule",
-    "run.calculation.forces.total.value": "newton",
-    "run.calculation.stress.total.value": "pascal",
-    "run.calculation.band_gap.value": "joule",
-    "run.calculation.dos_electronic.energies": "joule",
-    "run.calculation.dos_electronic.total.value": "1 / joule",
-    "run.calculation.time_calculation": "second",
-    "workflow2.method.convergence_tolerance_force_maximum": "newton",
-    "workflow2.method.convergence_tolerance_energy_difference": "joule",
-    "workflow2.results.final_energy_difference": "joule",
-    "workflow2.results.final_force_maximum": "newton",
-    "results.properties.electronic.band_gap.value": "joule",
-    "results.properties.geometry_optimization.final_energy_difference": "joule",
-}
 _ID = r"[A-Za-z0-9_-]+"
 _REFERENCE = re.compile(r"^(#/|\.\./upload/|\.\./uploads/|/uploads/)")
 _TARGET = re.compile(
     rf"^(?:\.\./upload|\.\./uploads/(?P<upload>{_ID})|/uploads/(?P<absolute>{_ID}))"
     rf"/archive/(?:mainfile/(?P<mainfile>[^#]+)|(?P<entry>{_ID}))$")
 _SECTIONS = ("metadata", "results", "run", "workflow2", "data")
+_ROOT = "nomad.datamodel.datamodel.EntryArchive"
 
 
-def _unit_of(path: tuple) -> str | None:
-    return _KNOWN_UNITS.get(".".join(p for p in path if isinstance(p, str)))
+def _section(entry: Entry, path: tuple, values: dict[str, Any], hint: str | None) -> Section:
+    """A section as the class of its ``m_def``, else of the parent's subsection definition."""
+    m_def = values.get("m_def")
+    cls = (section_class(m_def) if isinstance(m_def, str) else None) or section_class(hint) or Section
+    return cls(entry, path, values)
 
 
-def _wrap(entry: Entry, path: tuple, value: Any) -> Any:
+def _wrap(entry: Entry, path: tuple, value: Any, definition: SectionDefinition | None) -> Any:
+    name = path[-1]
+    sub = definition.all_sub_sections.get(name) if definition else None
+    quantity = definition.all_quantities.get(name) if definition else None
     if isinstance(value, dict):
-        return Section(entry, path, value)
+        return _section(entry, path, value, sub.section if sub else None)
     if isinstance(value, list) and value and all(isinstance(item, dict) for item in value):
-        return SectionList(entry, path, value)
-    if isinstance(value, str) and _REFERENCE.match(value):
+        return SectionList(entry, path, value, sub.section if sub else None)
+    if isinstance(value, str) and (_REFERENCE.match(value) or (quantity and quantity.type == "reference")):
         return ArchiveReference(value, entry)
     if isinstance(value, list) and value and all(isinstance(v, str) and _REFERENCE.match(v) for v in value):
         return [ArchiveReference(v, entry) for v in value]
-    unit = _unit_of(path)
-    if unit is not None and value is not None and not isinstance(value, (str, bool)):
-        return units.Quantity(value, unit)
-    return value
+    return convert_value(quantity, value) if quantity is not None else value
 
 
 def _format(path: tuple) -> str:
@@ -114,9 +100,15 @@ class ArchiveReference(str):
 class Section:
     """One section of an archive. Read quantities and subsections as attributes.
 
+    Sections of known definitions are instances of the generated class for that
+    definition, so ``isinstance(entry.data, models.basesections.Activity)`` works for
+    every subclass. A quantity or subsection the definition has but the archive does
+    not contain reads as ``None`` (or an empty list for repeating subsections), as in
+    NOMAD; a name the definition does not have raises ``AttributeError``.
+
     SDK helpers start with ``m_`` (as in NOMAD's metainfo), so they never hide a
     schema name: ``m_path()``, ``m_parent``, ``m_resolve()``, ``m_reference``,
-    ``m_keys()``, ``m_to_dict()``.
+    ``m_keys()``, ``m_to_dict()``, ``m_definition``.
     """
 
     __slots__ = ("_entry", "_path", "_values")
@@ -133,18 +125,41 @@ class Section:
             raise AttributeError(self._missing(name)) from None
 
     def __getitem__(self, name: str) -> Any:
-        return _wrap(self._entry, self._path + (name,), self._values[name])
+        definition = self._definition()
+        if name in self._values:
+            return _wrap(self._entry, self._path + (name,), self._values[name], definition)
+        if name == "m_def":
+            return definition.qualified_name if definition else None
+        if definition is not None:
+            sub = definition.all_sub_sections.get(name)
+            if sub is not None:
+                return SectionList(self._entry, self._path + (name,), [], sub.section) if sub.repeats else None
+            if name in definition.all_quantities:
+                return None
+        raise KeyError(name)
 
     def __contains__(self, name: object) -> bool:
         return name in self._values
 
     def __dir__(self) -> list[str]:
-        return sorted(set(self._values) | {"m_keys", "m_to_dict", "m_path", "m_parent", "m_resolve",
-                                           "m_reference", "m_entry"})
+        definition = self._definition()
+        defined = set(definition.all_quantities) | set(definition.all_sub_sections) if definition else set()
+        return sorted(set(self._values) | defined | {"m_keys", "m_to_dict", "m_path", "m_parent", "m_resolve",
+                                                     "m_reference", "m_entry", "m_definition"})
+
+    def _definition(self) -> SectionDefinition | None:
+        return getattr(type(self), "_m_definition", None)
 
     def _missing(self, name: str) -> str:
-        known = ", ".join(self.m_keys()) or "nothing"
-        return f"Section {self.m_path()} of entry {self._entry.id} has no {name!r}. It contains: {known}."
+        definition = self._definition()
+        known = sorted(set(self._values) | (set(definition.all_quantities) | set(definition.all_sub_sections)
+                                            if definition else set()))
+        close = difflib.get_close_matches(name, known, n=3)
+        hint = f" Did you mean {', '.join(close)}?" if close else ""
+        if definition is not None:
+            return f"{definition.name} section {self.m_path()} has no {name!r}.{hint}"
+        present = ", ".join(self.m_keys()) or "nothing"
+        return f"Section {self.m_path()} of entry {self._entry.id} has no {name!r}. It contains: {present}.{hint}"
 
     # ── helpers ─────────────────────────────────────────────────────────────
     def m_keys(self) -> list[str]:
@@ -162,6 +177,11 @@ class Section:
     @property
     def m_entry(self) -> Entry:
         return self._entry
+
+    @property
+    def m_definition(self) -> SectionDefinition | None:
+        """The NOMAD definition: quantities with types, units, and descriptions; ``None`` if unknown."""
+        return self._definition()
 
     @property
     def m_parent(self) -> Section | None:
@@ -198,20 +218,20 @@ class Section:
         return hash((self._entry.id, self._path))
 
     def __repr__(self) -> str:
-        m_def = self._values.get("m_def")
-        kind = f" ({m_def})" if isinstance(m_def, str) and not _REFERENCE.match(m_def) else ""
+        definition = self._definition()
+        kind = definition.name if definition else "Section"
         names = [k for k in self._values if k != "m_def"]
         shown = ", ".join(names[:6]) + (", …" if len(names) > 6 else "")
-        return f"<Section {self.m_path()}{kind}: {shown}>"
+        return f"<{kind} {self.m_path()}: {shown}>"
 
 
 class SectionList:
     """Repeating subsections, such as ``run[0].calculation``. Index, slice, iterate, ``len()``."""
 
-    __slots__ = ("_entry", "_path", "_items")
+    __slots__ = ("_entry", "_path", "_items", "_hint")
 
-    def __init__(self, entry: Entry, path: tuple, items: list[dict[str, Any]]) -> None:
-        self._entry, self._path, self._items = entry, path, items
+    def __init__(self, entry: Entry, path: tuple, items: list[dict[str, Any]], hint: str | None = None) -> None:
+        self._entry, self._path, self._items, self._hint = entry, path, items, hint
 
     def __len__(self) -> int:
         return len(self._items)
@@ -224,7 +244,7 @@ class SectionList:
         position = index + len(self._items) if index < 0 else index
         if not 0 <= position < len(self._items):
             raise IndexError(f"{self.m_path()} has {len(self._items)} sections; index {index} is out of range.")
-        return Section(self._entry, self._path + (position,), self._items[position])
+        return _section(self._entry, self._path + (position,), self._items[position], self._hint)
 
     def __iter__(self):
         return (self[i] for i in range(len(self._items)))
@@ -255,11 +275,17 @@ class ArchiveRoot(Section):
         self.m_load(name)
         if name in self._absent:
             raise AttributeError(f"Entry {self._entry.id} has no {name!r} section in its archive.")
-        return super().__getattr__(name)
+        return Section.__getattr__(self, name)
 
     def __getitem__(self, name: str) -> Any:
         self.m_load(name)
+        if name in self._absent:
+            raise KeyError(name)
         return super().__getitem__(name)
+
+    def _definition(self) -> SectionDefinition | None:
+        cls = section_class(_ROOT)
+        return cls._m_definition if cls is not None else None
 
     def __contains__(self, name: object) -> bool:
         if isinstance(name, str):

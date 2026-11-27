@@ -42,8 +42,10 @@ Two styles are available and can be mixed:
 | | [Raw files](raw-files.md) | Paths in every form, browse folders, read, download, upload, create, and delete files |
 | **Entries** | [Entries and metadata](entries.md) | Search entries, read and edit metadata, aggregations, raw files of entries |
 | | [Navigate archive data](archive-objects.md) | `entry.run[0].system[-1].atoms`: sections, lists, units, references, loading |
+| | [Typed data: NOMAD's data model](typed-data.md) | A class per NOMAD definition: `isinstance`, inheritance, units, datetimes, schema descriptions |
 | | [Simulation data](simulation.md) | Program, method, structures, energies, forces, band gaps, DOS |
 | | [Workflows](workflows.md) | `workflow2`: inputs, outputs, tasks across entries and projects |
+| | [Lab data: samples, processes, analyses](eln.md) | ELN entities and activities, `ReadableIdentifiers`, references from lab work to simulations |
 | | [Custom schemas and ELN data](custom-schemas.md) | `entry.data` of your own schemas, Oasis plugins, references to simulations |
 | | [Archive queries](archive.md) | Select archive branches for one or many entries, download archives, schema packages |
 | **Collections** | [Datasets](datasets.md) | Group entries, assign DOIs |
@@ -81,7 +83,7 @@ flowchart LR
 | **Entry** | One result NOMAD found in your files. Each file a parser recognises (a *mainfile*) becomes one entry. | A database record | `Entry` |
 | **Metadata** | The entry's small summary used for search: IDs, mainfile, authors, formula, method | The search index | `EntryMetadata` |
 | **Archive data** | The entry's full parsed data as a tree of sections and quantities | Archive files that support partial reads | `Section`, `SectionList` |
-| **Schema** | The definitions of sections and quantities: built in, from Oasis plugins, or custom | NOMAD's code, plugins, or schema files in projects | `m_def` of each section |
+| **Schema** | The definitions of sections and quantities: built in, from Oasis plugins, or custom | NOMAD's code, plugins, or schema files in projects | `nomad_python_api.models`, `section.m_definition` |
 
 NOMAD stores every number in SI units and keeps the unit in the schema. See
 [Units and quantities](units.md) for reading values in other units.

@@ -197,10 +197,28 @@ modules can use it without importing the data-object layer.
 | The archive loads per top-level section with `required={name: "*"}`; `prefetch` batches names, `"*"` loads everything; names NOMAD does not return are remembered as absent | `ArchiveRoot.m_load` |
 | `Section`/`SectionList` are views over the loaded JSON: no copies, no requests; equality is entry identity plus path | `data/_archive.py` |
 | SDK helpers on sections use the `m_` prefix (as NOMAD's `MSection`), so schema names are never shadowed | `Section` |
-| Units come from a small table of common simulation quantities keyed by the index-free path; generated typed models replace it | `_KNOWN_UNITS` |
+| Units, types, and absent-value semantics come from the generated definitions; unknown definitions keep the stored values | `_wrap`, `models` |
 | A string is a reference when it starts with `#/`, `../upload/`, `../uploads/`, or `/uploads/`; `resolve()` handles same entry, same project by ID or mainfile, and other projects | `ArchiveReference` |
 | `project.entries.prefetch` uses one `entries.iter_archives(owner="visible", query={"upload_id": …})` per page and stores the sections on identity-mapped entries | `ProjectEntries.prefetch` |
 | Project changes `publish`, `lift_embargo`, `delete_project` require `confirm=True` (identity check) and never retry | `Project` |
+
+## Typed models and code generation
+
+```mermaid
+flowchart LR
+    wheels["nomad-lab 2.0.1<br/>+ 3 schema plugins<br/>(separate venv)"] -- "export_metainfo.py" --> snapshot["tools/codegen/snapshot/<br/>metainfo-2.0.1.json.gz"]
+    snapshot -- "generate.py<br/>(no NOMAD needed)" --> generated["models/_generated/*.py<br/>+ _index.py"]
+    generated --> runtime["Section subclasses<br/>chosen by m_def or subsection definition"]
+```
+
+| Rule | Where |
+| --- | --- |
+| The export imports all `nomad.datamodel` modules and the plugin packages, and collects every `Section` (registry packages, inner sections, bases, subsection targets, and section classes of imported modules) | `tools/codegen/export_metainfo.py` |
+| Each definition records only its own quantities and subsections; inheritance is the Python MRO of the generated classes, so `all_quantities` merges along the MRO | `models/_definitions.py` |
+| `_index.py` maps qualified names, Python paths, and unique short plugin names (`simulationworkflowschema.GeometryOptimization`) to `(module, class)`; modules import lazily and lookups are cached | `section_class` |
+| Generated classes have `__slots__ = ()` over `Section`, annotations for editors, and the NOMAD description as docstring | `tools/codegen/generate.py` |
+| `tests/unit/test_codegen.py` regenerates in memory and compares with the committed files, and checks that the snapshot matches the pins in `tools/codegen/requirements.txt`; this runs in the existing test job | — |
+| The SDK has no runtime or development dependency on NOMAD; regenerating needs the pinned wheels in a separate environment | `tools/codegen/README.md` |
 
 ## Data guide structure and examples
 
