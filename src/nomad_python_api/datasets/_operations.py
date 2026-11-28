@@ -9,6 +9,7 @@ import httpx
 from pydantic import ValidationError
 
 from .._core._ids import DatasetLike, EntryLike, resource_id
+from .._core._typed import query_value
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._pipeline import RequestPipeline
@@ -69,7 +70,7 @@ class DatasetOperations:
         return self._send(_OPS["get"], dataset)
 
     def create(self, *, dataset_name: str, dataset_type: str = "owned", entries: Sequence[EntryLike] | None = None,
-               query: Mapping[str, Any] | None = None) -> Dataset:
+               query: Any = None) -> Dataset:
         """``POST /datasets``: a new dataset, optionally with entries (by ID or by query)."""
         if not isinstance(dataset_name, str) or not dataset_name.strip():
             raise ValueError("dataset_name must be a nonempty string.")
@@ -79,7 +80,7 @@ class DatasetOperations:
         if entries is not None:
             body["entries"] = [entry_id(e) for e in entries]
         if query is not None:
-            body["query"] = dict(query)
+            body["query"] = query_value(query)
         return self._send(_OPS["create"], None, body=body, write=True)
 
     def delete(self, dataset: DatasetLike) -> Dataset:

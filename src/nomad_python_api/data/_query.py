@@ -96,7 +96,7 @@ class Field:
     def definition(self) -> QuantityDefinition | SectionDefinition | None:
         return self._node
 
-    def to(self, unit: str) -> Field:
+    def to(self, unit: Any) -> Field:
         """The same field, reported in ``unit`` by ``get_values`` and ``to_table``."""
         if isinstance(self._node, QuantityDefinition) and self._node.unit:
             units.unit(unit)  # fails early for unknown units
@@ -405,17 +405,38 @@ class EntryQuery:
                 for entry, hit in self._pairs([f for _, f in columns])]
         return Table(["entry_id", *(name for name, _ in columns)], rows)
 
-    def prefetch(self, *sections: str) -> Iterator[Entry]:
+    def set_metadata(self, *, verify_only: bool = False, **fields: Any) -> EntryQuery:
+        """Set user metadata on every matching entry in one request (``entries:write``).
+
+        ``fields`` are ``comment``, ``references``, and ``external_id``. With
+        ``verify_only=True`` NOMAD checks the change without storing it.
+        """
+        from ._objects import _EDITABLE
+
+        unknown = sorted(set(fields) - _EDITABLE)
+        if unknown or not fields:
+            raise ValueError(f"set_metadata() takes {', '.join(sorted(_EDITABLE))}; "
+                             f"got {', '.join(unknown) or 'nothing'}.")
+        if self._predicates:
+            raise ValueError("where() filters run locally; edit those entries one by one (entry.metadata).")
+        self._data._client.entries.edit(metadata=dict(fields), owner=self._owner, query=self.query,
+                                        verify_only=verify_only)
+        return self
+
+    def prefetch(self, *sections: Any) -> Iterator[Entry]:
         """Iterate the matching entries with these archive sections loaded, one request per page."""
-        if not sections or any(not isinstance(s, str) or s == "*" for s in sections):
-            raise ValueError("Name the top-level sections to load, such as prefetch('results', 'run').")
+        from ._select import prefetch_plan
+
+        if "*" in sections:
+            raise ValueError("Load whole archives entry by entry (entry.prefetch('*')); for many entries, "
+                             "name the sections, such as prefetch('results') or prefetch(A.run.calculation).")
+        required, full, partial = prefetch_plan(sections)
         count = 0
         for record in self._data._client.entries.iter_archives(
-                owner=self._owner, query=self.query, required={s: "*" for s in sections},
-                page_size=self._page_size):
+                owner=self._owner, query=self.query, required=required, page_size=self._page_size):
             entry = self._data._entry(record.entry_id)
             entry._upload_id = record.upload_id
-            entry.archive._store(record.archive, list(sections))
+            entry.archive._store(record.archive, full, partial=partial)
             if all(predicate(entry) for predicate in self._predicates):
                 if self._maximum is not None and count >= self._maximum:
                     return

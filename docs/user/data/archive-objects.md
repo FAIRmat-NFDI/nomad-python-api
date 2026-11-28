@@ -53,14 +53,6 @@ All forms below read the program name, `VASP`:
     The usual form. Tab completion in notebooks and editors lists the names present in
     each section.
 
-=== "Keys"
-
-    ```python
-    --8<-- "tests/snippets/data/test_archive_objects.py:nav_read_keys"
-    ```
-
-    Useful when the name is in a variable, or is not a valid Python name.
-
 === "Path"
 
     ```python
@@ -79,14 +71,14 @@ All forms below read the program name, `VASP`:
     A portable [reference](#portable-references) into the archive, for example saved by an
     earlier script.
 
-=== "Operation"
+=== "REST JSON"
 
     ```python
-    --8<-- "tests/snippets/data/test_archive_objects.py:nav_read_operation"
+    --8<-- "tests/snippets/data/test_archive_objects.py:nav_read_operation_rest_json"
     ```
 
-    The REST-aligned call returns plain JSON. Use it when you want to pick exactly which
-    branches NOMAD sends; see [Archive queries](archive.md).
+    The operation takes an [`A` selection](archive.md#read-part) and returns NOMAD's
+    plain JSON.
 
 Steps chain, and each step is an object:
 
@@ -103,7 +95,7 @@ relaxation, and the atoms of the structure that calculation used.
 | --- | --- | --- |
 | A section | The [typed class](typed-data.md) of its definition, a `Section` | `entry.run[0].program` is a `runschema.Program` |
 | A repeating section | `SectionList`: index, slice, iterate, `len()` | `entry.run[0].calculation` |
-| A quantity with a unit | [`Quantity`](units.md): `.eV`, `.angstrom`, `.to("…")`, `.magnitude` | `calculation.energy.total.value` |
+| A quantity with a unit | [`Quantity`](units.md): `.eV`, `.angstrom`, `.to(u.meV)`, `.magnitude` | `calculation.energy.total.value` |
 | A reference | `ArchiveReference`: the stored text, plus `.resolve()` | `calculation.system_ref` |
 | A datetime | `datetime.datetime` | `entry.data.datetime` of an ELN entry |
 | Any other quantity | The plain value: `str`, `int`, `float`, `bool`, or a list | `calculation.n_scf_iterations` |

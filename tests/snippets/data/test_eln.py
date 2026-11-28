@@ -2,7 +2,8 @@
 
 import pytest
 
-from nomad_python_api.data import Entry, Project
+from nomad_python_api import units as u
+from nomad_python_api.data import Entries, Entry, F, Project
 
 pytestmark = pytest.mark.snippet
 
@@ -17,7 +18,8 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
-    from nomad_python_api.data import Entry, Project
+    from nomad_python_api import units as u
+    from nomad_python_api.data import Entries, Entry, F, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -58,7 +60,7 @@ def test_process(client, capsys):
     process = lab["anneal_02.archive.yaml"].entry.data
     print(process.name, "|", process.method, "|", process.location)
     for step in process.steps:
-        print(f"  {step.start_time:%H:%M}  {step.name:16} {step.duration.to('min').magnitude:4.0f} min")
+        print(f"  {step.start_time:%H:%M}  {step.name:16} {step.duration.to(u.min).magnitude:4.0f} min")
     print("total:", process.end_time - process.datetime)
     # --8<-- [end:eln_process]
     assert lines(capsys) == [
@@ -136,9 +138,8 @@ def test_kinds(client, capsys):
 def test_find_by_lab_id(client, capsys):
     client, lab = client
     # --8<-- [start:eln_find]
-    found = client.entries.iter_query(owner="visible", query={"results.eln.lab_ids": "HU-hd-20261121-ANN-02"},
-                                      required={"include": ["entry_id"]})
-    for metadata in found:
-        print(metadata["entry_id"], Entry(metadata["entry_id"], client=client).data.name)
+    found = Entries(client=client).filter(F.results.eln.lab_ids == "HU-hd-20261121-ANN-02")
+    for entry in found:
+        print(entry.id, entry.data.name)
     # --8<-- [end:eln_find]
     assert lines(capsys) == ["E_anneal Anneal W-02 at 900 °C"]

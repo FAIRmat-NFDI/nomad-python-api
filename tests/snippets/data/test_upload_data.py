@@ -194,27 +194,27 @@ def test_entry_one(client, capsys):
 
 # ── edit ───────────────────────────────────────────────────────────────────────
 def test_edit_set(client, capsys):
-    # --8<-- [start:upload_edit_set]
+    # --8<-- [start:upload_edit_set_rest_json]
     upload = client.uploads.edit(upload="UP1", metadata={"upload_name": "Si PBE relaxation (520 eV)"})
     print(upload.upload_name)
-    # --8<-- [end:upload_edit_set]
+    # --8<-- [end:upload_edit_set_rest_json]
     assert lines(capsys) == ["Si PBE relaxation (520 eV)"]
 
 
 def test_edit_add(client, capsys):
-    # --8<-- [start:upload_edit_add]
+    # --8<-- [start:upload_edit_add_rest_json]
     upload = client.uploads.edit(upload="UP1", metadata={"coauthors": {"add": ["bob-user-id"]}})
     print(upload.coauthors)
-    # --8<-- [end:upload_edit_add]
+    # --8<-- [end:upload_edit_add_rest_json]
     assert lines(capsys) == ["('bob-user-id',)"]
 
 
 def test_edit_remove(client, capsys):
     client.uploads.edit(upload="UP1", metadata={"coauthors": {"add": ["bob-user-id"]}})
-    # --8<-- [start:upload_edit_remove]
+    # --8<-- [start:upload_edit_remove_rest_json]
     upload = client.uploads.edit(upload="UP1", metadata={"coauthors": {"remove": ["bob-user-id"]}})
     print(upload.coauthors)
-    # --8<-- [end:upload_edit_remove]
+    # --8<-- [end:upload_edit_remove_rest_json]
     assert lines(capsys) == ["()"]
 
 

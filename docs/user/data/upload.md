@@ -272,27 +272,27 @@ find user IDs.
     Prints `Si PBE relaxation (520 eV)`. `project.rename()` changes the name only.
 
 
-=== "Set a field"
+=== "REST JSON: set a field"
 
     ```python
-    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_set"
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_set_rest_json"
     ```
 
     Prints `Si PBE relaxation (520 eV)`. A plain value replaces the field.
 
-=== "Add to a list"
+=== "REST JSON: add to a list"
 
     ```python
-    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_add"
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_add_rest_json"
     ```
 
     Prints `('bob-user-id',)`. `{"add": [...]}` extends lists such as `coauthors`,
     `reviewers`, or `references`.
 
-=== "Remove from a list"
+=== "REST JSON: remove from a list"
 
     ```python
-    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_remove"
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_edit_remove_rest_json"
     ```
 
     Prints `()`.

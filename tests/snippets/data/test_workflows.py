@@ -2,7 +2,7 @@
 
 import pytest
 
-from nomad_python_api.data import Entry
+from nomad_python_api.data import Entries, Entry, F
 
 pytestmark = pytest.mark.snippet
 
@@ -17,7 +17,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
-    from nomad_python_api.data import Entry
+    from nomad_python_api.data import Entries, Entry, F
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -133,10 +133,9 @@ def test_graph(client, capsys):
 
 def test_find_workflows(client, capsys):
     # --8<-- [start:wf_find]
-    for metadata in client.entries.iter_query(owner="visible", query={"entry_type": "Workflow"},
-                                              required={"include": ["entry_id"]}):
-        workflow = Entry(metadata["entry_id"], client=client).workflow2
-        print(metadata["entry_id"], workflow.name, len(workflow.tasks), "tasks")
+    for entry in Entries(client=client).filter(F.entry_type == "Workflow"):
+        workflow = entry.workflow2
+        print(entry.id, workflow.name, len(workflow.tasks), "tasks")
     # --8<-- [end:wf_find]
     assert lines(capsys) == ["E_workflow Si relaxation and density of states 2 tasks"]
 

@@ -2,6 +2,7 @@
 
 import pytest
 
+from nomad_python_api import units as u
 from nomad_python_api.data import Entry
 
 pytestmark = pytest.mark.snippet
@@ -17,6 +18,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api import units as u
     from nomad_python_api.data import Entry
     from nomad_python_api.identity import BearerTokenCredential
 
@@ -106,7 +108,7 @@ def test_types(client, capsys):
     process = Entry("E_anneal", client=client).data
     print(type(process.datetime).__name__, process.datetime.isoformat())       # datetime
     print(process.end_time - process.datetime)                                 # timedelta
-    print([f"{step.duration.to('min').magnitude:.0f} min" for step in process.steps])   # seconds → minutes
+    print([f"{step.duration.to(u.min).magnitude:.0f} min" for step in process.steps])   # seconds → minutes
     # --8<-- [end:typed_values]
     assert lines(capsys) == ["datetime 2026-11-21T08:00:00+00:00", "2:30:00", "['10 min', '60 min', '80 min']"]
 

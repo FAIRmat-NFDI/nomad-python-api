@@ -62,8 +62,8 @@ All forms below find the VASP entries:
     --8<-- "tests/snippets/data/test_search.py:search_field_keyword"
     ```
 
-    Equality on a top-level metadata field, such as `entry_type`, `upload_id`, or
-    `mainfile`.
+    Equality on a top-level metadata field such as `upload_id` or `mainfile`; this one
+    prints `['E_dos', 'E_workflow']`, the entries of `UPW`.
 
 === "Operation"
 
@@ -71,10 +71,10 @@ All forms below find the VASP entries:
     --8<-- "tests/snippets/data/test_search.py:search_field_operation"
     ```
 
-    The REST-aligned search with NOMAD's own query syntax; see
-    [Entries and metadata](entries.md#search-entries).
+    The REST-aligned search takes the same `F` condition and a list of fields to return;
+    its hits are NOMAD's JSON, and `Entry(hit, client=client)` turns one into an object.
 
-The objects print `['E_relax', 'E_dos']`.
+The first two tabs and the operation give `['E_relax', 'E_dos']`.
 
 Fields know their definition:
 
@@ -202,7 +202,7 @@ the server.
 
     Prints `[[<Quantity 9.6e-20 J>]]`, `[['0.599']]`, and a `datetime`. Each entry gives
     one value, or a list for repeating sections such as `band_gap`.
-    `field.to("eV")` returns plain numbers in that unit.
+    `field.to(u.eV)` returns plain numbers in that unit.
 
 === "A table"
 

@@ -108,26 +108,28 @@ Filters use NOMAD's REST names: `dataset_id`, `dataset_name`, `user_id`,
 ## Add and remove entries { #add-entries }
 
 Dataset membership is part of each entry's metadata. Change it by editing the
-entries' `datasets` field with [`client.entries.edit()`](entries.md#edit-entry-metadata).
+entries' `datasets` field. With objects, use `dataset.add_entries()` and
+`dataset.remove_entries()` ([Datasets as objects](admin.md#datasets)); the tabs below show
+the REST-aligned edit in NOMAD's own format.
 
-=== "Add by entry ID"
+=== "REST JSON: add by entry ID"
 
     ```python
-    --8<-- "tests/snippets/data/test_datasets.py:datasets_add_entries"
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_add_entries_rest_json"
     ```
 
-=== "Add by query"
+=== "REST JSON: add by query"
 
     ```python
-    --8<-- "tests/snippets/data/test_datasets.py:datasets_add_entries_query"
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_add_entries_query_rest_json"
     ```
 
     Adds every entry the query matches, here all entries of `UP1`.
 
-=== "Remove"
+=== "REST JSON: remove"
 
     ```python
-    --8<-- "tests/snippets/data/test_datasets.py:datasets_remove_entries"
+    --8<-- "tests/snippets/data/test_datasets.py:datasets_remove_entries_rest_json"
     ```
 
     Prints `()`. The entries stay in NOMAD; only the membership ends.

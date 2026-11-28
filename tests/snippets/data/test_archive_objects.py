@@ -6,7 +6,8 @@ The page shows the setup once (``nav_setup``); the other examples run with the
 
 import pytest
 
-from nomad_python_api.data import Data, Entry, Project
+from nomad_python_api import units as u
+from nomad_python_api.data import A, Data, Entry, Project
 
 pytestmark = pytest.mark.snippet
 
@@ -21,7 +22,8 @@ def setup(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
-    from nomad_python_api.data import Data, Entry, Project
+    from nomad_python_api import units as u
+    from nomad_python_api.data import A, Data, Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -43,10 +45,6 @@ def test_read_forms(setup, capsys):
     name = entry.run[0].program.name
     # --8<-- [end:nav_read_attributes]
     forms = [name]
-    # --8<-- [start:nav_read_keys]
-    name = entry.archive["run"][0]["program"]["name"]
-    # --8<-- [end:nav_read_keys]
-    forms.append(name)
     # --8<-- [start:nav_read_path]
     name = entry.archive.m_resolve("run/0/program/name")
     # --8<-- [end:nav_read_path]
@@ -56,12 +54,12 @@ def test_read_forms(setup, capsys):
     name = program.name
     # --8<-- [end:nav_read_reference]
     forms.append(name)
-    # --8<-- [start:nav_read_operation]
-    archive = client.entries.get_archive(entry="E_relax", required={"run": {"program": "*"}}).archive
-    name = archive["run"][0]["program"]["name"]
-    # --8<-- [end:nav_read_operation]
+    # --8<-- [start:nav_read_operation_rest_json]
+    result = client.entries.get_archive(entry="E_relax", required=A.run.program)   # plain JSON back
+    name = result.archive["run"][0]["program"]["name"]
+    # --8<-- [end:nav_read_operation_rest_json]
     forms.append(name)
-    assert forms == ["VASP"] * 5
+    assert forms == ["VASP"] * 4
 
 
 def test_chain(setup, capsys):
@@ -136,7 +134,7 @@ def test_units(setup, capsys):
     # --8<-- [start:nav_units]
     energy = entry.run[0].calculation[-1].energy.total.value
     print(energy)                                        # stored SI value with its unit
-    print(f"{energy.eV:.4f} eV | {energy.to('hartree').magnitude:.5f} Ha")
+    print(f"{energy.eV:.4f} eV | {energy.to(u.hartree).magnitude:.5f} Ha")
     print(energy < entry.run[0].calculation[0].energy.total.value)     # compare with units
     # --8<-- [end:nav_units]
     assert lines(capsys) == ["<Quantity -1.7304e-18 J>", "-10.8003 eV | -0.39690 Ha", "True"]

@@ -1,12 +1,20 @@
 # Archive queries
 
-An entry's **archive** is its full parsed data: a tree of sections and quantities
-built by NOMAD's parsers and normalisers. Common top-level sections are `results`
-(a code-independent summary), `run` (simulation data), `data` (schema-defined data,
-such as ELN entries), `workflow2` (what kind of calculation it was), and
-`metadata`. This page uses `client.entries` to send archive queries: you choose
-exactly which branches NOMAD returns, for one entry or for many, as plain JSON. To walk
-an archive as objects (`entry.run[0].calculation[-1]`), see
+An entry's **archive** is its full parsed data: a tree of sections and quantities.
+Archives can be large, so NOMAD lets you ask for **branches** only. With the SDK you
+name those branches with `A`, a path through NOMAD's definitions that is checked as you
+type it:
+
+```python
+A.results.material                      # one branch
+A.results.material | A.run.program      # several branches
+A.run[0].calculation[-1].energy         # one item of repeating sections
+```
+
+Use `A` with objects (`entry.prefetch(...)`, `Entries(...).prefetch(...)`) to read the
+branches as [typed sections](archive-objects.md), or with the operations of
+`client.entries` to get NOMAD's JSON. This page covers selecting, many entries at once,
+downloads, and stored schema packages. To walk a loaded archive, see
 [Navigate archive data](archive-objects.md).
 
 The examples use entry `E_relax`; its archive, shortened, is:
@@ -24,22 +32,11 @@ The examples use entry `E_relax`; its archive, shortened, is:
 
 ## Before you start { #setup }
 
-Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
-your deployment.
-
 ```python
 --8<-- "tests/snippets/data/test_archive_data.py:archive_setup"
 ```
 
-`entry=` takes any [entry form](entries.md#entry-forms): an ID, an `Entry` object, a
-reference, or a mapping with `entry_id`.
-
-## Read part of an archive { #read-part }
-
-Archives can be large. `required` selects the branches to return: a section name
-mapped to `"*"` returns everything below it, and a nested mapping narrows further.
-**The SDK has no default.** NOMAD's own default is the whole archive, so pass
-`required="*"` only when you need everything.
+## Select branches { #read-part }
 
 === "One branch"
 
@@ -47,7 +44,8 @@ mapped to `"*"` returns everything below it, and a nested mapping narrows furthe
     --8<-- "tests/snippets/data/test_archive_data.py:archive_part"
     ```
 
-    Prints `Si2 Fd-3m` and `['results']`: only the requested branch came back.
+    Prints `Si2 Fd-3m` and `<Archive of entry E_relax: loaded results>`: one request,
+    for `results.material` only.
 
 === "Several branches"
 
@@ -55,7 +53,8 @@ mapped to `"*"` returns everything below it, and a nested mapping narrows furthe
     --8<-- "tests/snippets/data/test_archive_data.py:archive_part_several"
     ```
 
-    Prints `['results', 'workflow2'] ['material', 'method']`.
+    Prints `VASP True` and the combined selection NOMAD receives. `|` joins branches;
+    a branch inside another is covered by it.
 
 === "Whole archive"
 
@@ -65,142 +64,99 @@ mapped to `"*"` returns everything below it, and a nested mapping narrows furthe
 
     Prints `['metadata', 'results', 'run', 'workflow2']`.
 
-=== "From an Entry object"
+=== "Reading beyond the selection"
 
     ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_part_object"
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_part_more"
     ```
 
-    Prints `Si2`.
+    Prints `2`. A name outside the selected branch is not treated as missing: the SDK
+    reads the rest of that top-level section once, then answers.
 
-## Read simulation data with units { #units }
-
-Simulation archives keep the calculation in `run`: `program`, `method` (how it was
-computed), `system` (the structures), and `calculation` (the results of each step).
-Numbers are stored in SI units; wrap them in a [`Quantity`](units.md) to read them in
-other units.
-
-=== "In eV"
+=== "Operation"
 
     ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_run"
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_part_operation"
     ```
 
-    Prints:
+    Prints `E_relax ['results']`. The operation takes the same `A` selection and returns
+    NOMAD's JSON.
 
-    ```text
-    VASP 6.4.2
-    GGA_X_PBE
-    step 0: -10.792 eV
-    step 1: -10.800 eV
-    converged: True
-    ```
-
-=== "Other units"
+=== "REST JSON"
 
     ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_run_units"
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_part_rest_json"
     ```
 
-    Prints `-10.800 eV | -0.3969 Ha | -0.7938 Ry`. `to()` takes any unit name pint
-    knows; attributes such as `.eV` are shortcuts.
+    The raw `required` dict and reply, as in NOMAD's API documentation.
 
-=== "Stored SI value"
+`A` knows NOMAD's definitions, including those of subclasses (`A.workflow2.results` of a
+geometry optimisation) and any name under `data` for custom schemas:
 
-    ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_run_si"
-    ```
+```python
+--8<-- "tests/snippets/data/test_archive_data.py:archive_part_checks"
+```
 
-    Prints `-1.7304e-18 J`, the number exactly as NOMAD stores it.
+The example prints `results has no 'materal'. Did you mean material?` and
+`run[0].calculation[-1].energy.total`.
 
-## Follow a reference { #references }
+### Items of repeating sections { #items }
 
-Sections point to each other with references. A calculation's `system_ref`, for
-example, names the structure it was computed on, as a path inside the same archive.
+`A.run[0].calculation[-1]` selects single items. NOMAD then returns only those items,
+so the positions in the reply no longer match the archive. Operations send the indices
+as they are:
 
-=== "Read the index"
+```python
+--8<-- "tests/snippets/data/test_archive_data.py:archive_items_operation"
+```
 
-    ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_reference"
-    ```
+The example prints `{'run[0]': {'calculation[-1]': {'energy': '*'}}}`. Objects
+(`prefetch`) load whole lists instead, so `calculation[-1]` stays the last calculation
+when you read it.
 
-    Prints `#/run/0/system/1` and `['Si', 'Si'] [0.0, 2.715, 2.715]`, the relaxed
-    lattice vector in ångström.
+## Archives of many entries { #many }
 
-=== "Walk any path"
-
-    ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_reference_path"
-    ```
-
-    Prints `['Si', 'Si']`. Works for every reference of the form `#/a/0/b/…`.
-
-## Read archives of many entries { #many }
-
-The search options `owner` and `query` work as in
-[Search entries](entries.md#search-entries).
-
-=== "Iterate"
+=== "Objects"
 
     ```python
     --8<-- "tests/snippets/data/test_archive_data.py:archive_many"
     ```
 
-    Prints `E_relax Si2 VASP`. `iter_archives()` returns the `required` part of each
-    archive, one page per request, instead of one request per entry.
+    Prints `E_relax Si2 VASP`. One archive request per page of entries, instead of one
+    per entry.
 
-=== "One page"
+=== "Operation"
 
     ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_many_page"
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_many_operation"
     ```
 
-    Prints `total: 1 ['E_relax']`.
+    Prints `total: 1 ['E_relax']`. `query=` takes [`F` conditions](search.md#conditions).
 
-## Download an archive { #download }
+## Download archives { #download }
 
-`download_archive()` saves an entry's full archive as a JSON file.
-
-=== "Entry ID"
+=== "One entry"
 
     ```python
     --8<-- "tests/snippets/data/test_archive_data.py:archive_download"
     ```
 
-=== "Reference"
+    Prints `['metadata', 'results', 'run', 'workflow2']`: the full archive as a JSON
+    file.
 
-    ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_download_reference"
-    ```
-
-Both print `['metadata', 'results', 'run', 'workflow2']`.
-
-## Download archives for a search { #download-many }
-
-`download_archives()` saves the archives of all matching entries as one zip. It is
-not paged, so narrow the `query` for large searches.
-
-=== "Whole archives"
+=== "For a search"
 
     ```python
     --8<-- "tests/snippets/data/test_archive_data.py:archive_download_many"
     ```
 
-=== "Selected sections"
-
-    ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_download_many_sections"
-    ```
-
-    `required` keeps only the named sections in each file.
-
-Both print `['E_relax.json']`.
+    Prints `['E_relax.json']`: one zip with the selected sections of every matching
+    entry. It is not paged, so narrow the query for large searches.
 
 ## Look up a schema package { #schema-package }
 
-Archive sections follow schema definitions. NOMAD stores schema packages that come
-from uploads, such as custom YAML schemas, and serves them by the 40-character ID of a
-section definition. The package shown is illustrative and shortened.
+NOMAD stores the schema packages that come from projects, such as custom schemas, and
+serves them by the 40-character ID of a section definition.
 
 === "Sections and units"
 
@@ -209,7 +165,7 @@ section definition. The package shown is illustrative and shortened.
     ```
 
     Prints `Lab samples from upload UPL` and the `LabSample` quantities with their
-    units.
+    units, as SDK definitions.
 
 === "Where it is defined"
 
@@ -217,11 +173,11 @@ section definition. The package shown is illustrative and shortened.
     --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package_record"
     ```
 
-    Prints the defining entry and upload, then `<Project UPL>`.
+    Prints `<Entry E_schema> in <Project UPL>`.
 
 !!! note "Response size"
     Archive reads accept up to 32 MiB per response by default (`max_response_bytes`).
-    Select fewer sections, or download the archive to a file, for larger data.
+    Select fewer branches, or download the archive to a file, for larger data.
 
 See the [entry operations reference](api.md#entry-operations) and the
 [REST mapping](rest.md#archives-rest).

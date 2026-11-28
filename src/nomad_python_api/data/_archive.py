@@ -168,6 +168,8 @@ class Section:
 
     def __getitem__(self, name: str) -> Any:
         definition = self._definition()
+        if name not in self._values:
+            self._complete_partial()
         if name in self._values:
             return _wrap(self._entry, self._path + (name,), self._values[name], definition)
         if name == "m_def":
@@ -181,7 +183,15 @@ class Section:
         raise KeyError(name)
 
     def __contains__(self, name: object) -> bool:
+        if name not in self._values:
+            self._complete_partial()
         return name in self._values
+
+    def _complete_partial(self) -> None:
+        """If only a branch of this top-level section was loaded, load all of it now (once)."""
+        root = self._entry._archive if self._entry is not None and self._path else None
+        if root is not None and self._path[0] in root._partial:
+            root.m_load(self._path[0])
 
     def __dir__(self) -> list[str]:
         definition = self._definition()
@@ -206,10 +216,12 @@ class Section:
     # ── helpers ─────────────────────────────────────────────────────────────
     def m_keys(self) -> list[str]:
         """The names of the quantities and subsections present in this section."""
+        self._complete_partial()
         return list(self._values)
 
     def m_to_dict(self) -> dict[str, Any]:
-        """The section as plain JSON-style data, values in SI units as stored."""
+        """The section as plain JSON-style data, values as stored (in their definitions' units)."""
+        self._complete_partial()
         return _copy(self._values)
 
     def m_path(self) -> str:
@@ -305,23 +317,26 @@ class SectionList:
 class ArchiveRoot(Section):
     """``entry.archive``: the whole archive, loaded section by section on first use."""
 
-    __slots__ = ("_absent", "_complete")
+    __slots__ = ("_absent", "_complete", "_partial")
 
     def __init__(self, entry: Entry) -> None:
         super().__init__(entry, (), {})
         self._absent: set[str] = set()
         self._complete = False
+        self._partial: set[str] = set()     # top-level sections of which only branches are loaded
 
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):
             raise AttributeError(name)
-        self.m_load(name)
+        if name not in self._values:            # partly loaded sections complete on a missing name
+            self.m_load(name)
         if name in self._absent:
             raise AttributeError(f"Entry {self._entry.id} has no {name!r} section in its archive.")
         return Section.__getattr__(self, name)
 
     def __getitem__(self, name: str) -> Any:
-        self.m_load(name)
+        if name not in self._values:
+            self.m_load(name)
         if name in self._absent:
             raise KeyError(name)
         return super().__getitem__(name)
@@ -331,32 +346,45 @@ class ArchiveRoot(Section):
         return cls._m_definition if cls is not None else None
 
     def __contains__(self, name: object) -> bool:
-        if isinstance(name, str):
+        if isinstance(name, str) and name not in self._values:
             self.m_load(name)
         return name in self._values
 
     def __dir__(self) -> list[str]:
         return sorted(set(super().__dir__()) | set(_SECTIONS) | {"m_load"})
 
-    def m_load(self, *names: str) -> ArchiveRoot:
-        """Read these top-level sections now, in one request; ``"*"`` reads the whole archive."""
-        if self._complete:
+    def m_load(self, *items: Any) -> ArchiveRoot:
+        """Read now, in one request: top-level names (``"run"``), branches (``A.run.calculation``),
+        or ``"*"`` for the whole archive. Already loaded parts are not read again."""
+        from ._select import prefetch_plan
+
+        if self._complete or not items:
             return self
-        everything = "*" in names
-        wanted = [n for n in names if n != "*" and n not in self._values and n not in self._absent]
-        if not everything and not wanted:
-            return self
-        required: Any = "*" if everything else {name: "*" for name in wanted}
+        required, full, partial = prefetch_plan(items)
+        if required == "*":
+            everything = True
+        else:
+            everything = False
+            required = {key: value for key, value in required.items()
+                        if key not in self._absent and (key not in self._values or key in self._partial)}
+            if not required:
+                return self
         result = self._entry._data._client.entries.get_archive(self._entry.id, required=required)
         if getattr(result, "upload_id", None) and self._entry._upload_id is None:
             self._entry._upload_id = result.upload_id      # saves a metadata read for relative references
-        self._store(result.archive, wanted, complete=everything)
+        self._store(result.archive, [n for n in full if n in required or everything], complete=everything,
+                    partial={p for p in partial if everything is False and p in required})
         return self
 
-    def _store(self, archive: dict[str, Any], wanted: list[str], *, complete: bool = False) -> None:
-        self._values.update(archive)
+    def _store(self, archive: dict[str, Any], wanted: list[str], *, complete: bool = False,
+               partial: set[str] = frozenset()) -> None:
+        _merge_into(self._values, archive)
         self._absent.update(name for name in wanted if name not in archive)
-        self._complete = self._complete or complete
+        self._partial.difference_update(wanted)
+        self._partial.update(p for p in partial if p in archive and p not in wanted)
+        if complete:
+            self._complete = True
+            self._partial.clear()
 
     def __repr__(self) -> str:
         loaded = ", ".join(self._values) or "nothing yet"
@@ -365,6 +393,22 @@ class ArchiveRoot(Section):
 
 def _describe(node: Any) -> str:
     return node.m_path() if isinstance(node, (Section, SectionList)) else f"the value {node!r}"
+
+
+def _merge_into(target: dict[str, Any], source: dict[str, Any]) -> None:
+    """Add newly loaded data in place, so sections already handed out see it too."""
+    for key, value in source.items():
+        current = target.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            _merge_into(current, value)
+        elif isinstance(current, list) and isinstance(value, list) and len(current) == len(value):
+            for index, (old, new) in enumerate(zip(current, value)):
+                if isinstance(old, dict) and isinstance(new, dict):
+                    _merge_into(old, new)
+                else:
+                    current[index] = new
+        else:
+            target[key] = value
 
 
 def _copy(value: Any) -> Any:

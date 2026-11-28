@@ -2,7 +2,8 @@
 
 import pytest
 
-from nomad_python_api.data import Entry
+from nomad_python_api import units as u
+from nomad_python_api.data import A, Entries, Entry, F
 
 pytestmark = pytest.mark.snippet
 
@@ -17,7 +18,8 @@ def setup(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
-    from nomad_python_api.data import Entry
+    from nomad_python_api import units as u
+    from nomad_python_api.data import A, Entries, Entry, F
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -66,7 +68,7 @@ def test_energies(setup, capsys):
     # --8<-- [start:sim_energies]
     for step in relax.run[0].calculation:
         energy = step.energy.total.value
-        largest = max(abs(c) for force in step.forces.total.value.to("eV/angstrom").magnitude for c in force)
+        largest = max(abs(c) for force in step.forces.total.value.to(u.eV / u.angstrom).magnitude for c in force)
         print(f"{step.m_path():22} E = {energy.eV:.4f} eV   max |F| = {largest:.4f} eV/Å   "
               f"SCF steps = {step.n_scf_iterations}")
     # --8<-- [end:sim_energies]
@@ -80,11 +82,11 @@ def test_convergence(setup, capsys):
     client, relax, dos = setup
     # --8<-- [start:sim_convergence]
     workflow = relax.workflow2
-    tolerance = workflow.method.convergence_tolerance_force_maximum.to("eV/angstrom").magnitude
+    tolerance = workflow.method.convergence_tolerance_force_maximum.to(u.eV / u.angstrom).magnitude
     print(workflow.m_def)
     print("converged:", workflow.results.is_converged_geometry, "| steps:", workflow.results.optimization_steps)
     print(f"force tolerance: {tolerance:.3f} eV/Å | "
-          f"energy change: {workflow.results.final_energy_difference.to('meV').magnitude:.2f} meV")
+          f"energy change: {workflow.results.final_energy_difference.to(u.meV).magnitude:.2f} meV")
     # --8<-- [end:sim_convergence]
     assert lines(capsys) == ["simulationworkflowschema.GeometryOptimization",
                              "converged: True | steps: 2", "force tolerance: 0.010 eV/Å | energy change: -8.74 meV"]
@@ -115,7 +117,7 @@ def test_dos(setup, capsys):
     # --8<-- [start:sim_dos]
     curve = dos.run[0].calculation[0].dos_electronic[0]
     energies = curve.energies.eV
-    states = curve.total[0].value.to("1/eV").magnitude
+    states = curve.total[0].value.to(1 / u.eV).magnitude
     for energy, density in zip(energies, states):
         print(f"{energy:.3f} eV  {density:.3f} states/eV")
     # --8<-- [end:sim_dos]
@@ -137,13 +139,8 @@ def test_same_structure(setup, capsys):
 def test_many_entries(setup, capsys):
     client, relax, dos = setup
     # --8<-- [start:sim_many]
-    found = client.entries.iter_query(
-        owner="visible",
-        query={"results.method.simulation.program_name": "VASP"},
-        required={"include": ["entry_id"]},
-    )
-    for metadata in found:
-        entry = Entry(metadata["entry_id"], client=client)
+    vasp = Entries(client=client).filter(F.results.method.simulation.program_name == "VASP")
+    for entry in vasp.prefetch(A.run.calculation.energy | A.results.method):   # one archive request per page
         energy = entry.run[0].calculation[-1].energy.total.value
         print(f"{entry.id:8} {entry.results.method.workflow_name:22} {energy.eV:.4f} eV")
     # --8<-- [end:sim_many]

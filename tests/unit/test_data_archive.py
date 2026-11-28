@@ -190,9 +190,9 @@ def test_project_prefetch(client, server):
     assert [e.results.n for e in entries] == [0, 1] and not archive_calls(server)[1:]
     body = next(b for m, p, b in server["calls"] if p == "/entries/archive/query")
     assert body["query"] == {"upload_id": "UP1"} and body["owner"] == "visible"
-    with pytest.raises(ValueError, match="Name the top-level sections"):
+    with pytest.raises(ValueError, match="Name what to load"):
         next(client.data.project("UP1").entries.prefetch())
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="entry by entry"):
         next(client.data.project("UP1").entries.prefetch("*"))
 
 

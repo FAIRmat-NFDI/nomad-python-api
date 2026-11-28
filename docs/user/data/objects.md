@@ -384,10 +384,10 @@ metadata names, as in [Entries and metadata](entries.md).
 
     Prints `['comment', 'entry_create_time', 'entry_id']`.
 
-=== "Operation"
+=== "REST JSON"
 
     ```python
-    --8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata_operation"
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_metadata_operation_rest_json"
     ```
 
     `client.entries.get()` also takes `include` and `exclude` to limit the fields.
@@ -414,10 +414,10 @@ local until you call `save_changes()`.
     Prints `{'comment': 'Converged'}`: NOMAD accepted the change, but nothing was
     stored, and the change is still pending.
 
-=== "Operation"
+=== "REST JSON"
 
     ```python
-    --8<-- "tests/snippets/data/test_objects_guide.py:objects_edit_metadata_operation"
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_edit_metadata_operation_rest_json"
     ```
 
     Prints `Converged`. `client.entries.edit()` can also select entries with a

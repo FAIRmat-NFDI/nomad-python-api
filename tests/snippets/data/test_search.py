@@ -2,7 +2,8 @@
 
 import pytest
 
-from nomad_python_api.data import Entries, F, Project
+from nomad_python_api.data import Entries, Entry, F, Project
+from nomad_python_api.models import basesections, data, workflow
 
 pytestmark = pytest.mark.snippet
 
@@ -46,14 +47,13 @@ def test_field_forms(client, capsys):
     # --8<-- [end:search_field_string]
     assert ids(found) == first
     # --8<-- [start:search_field_keyword]
-    found = Entries(client=client).filter(entry_type="SinglePoint")       # top-level fields by keyword
+    found = Entries(client=client).filter(upload_id="UPW")                # top-level fields by keyword
     # --8<-- [end:search_field_keyword]
-    assert ids(found) == ["E_dos"]
+    assert ids(found) == ["E_dos", "E_workflow"]
     # --8<-- [start:search_field_operation]
-    hits = client.entries.iter_query(
-        owner="visible", query={"results.method.simulation.program_name": "VASP"},
-        required={"include": ["entry_id"]})
-    found = [hit["entry_id"] for hit in hits]
+    hits = client.entries.iter_query(owner="visible", query=F.results.method.simulation.program_name == "VASP",
+                                     required=[F.entry_id])
+    found = [Entry(hit, client=client).id for hit in hits]           # each hit is NOMAD's JSON
     # --8<-- [end:search_field_operation]
     assert found == first == ["E_relax", "E_dos"]
     print(first)
@@ -113,12 +113,12 @@ def test_conditions(client, capsys):
 def test_of_type(client, capsys):
     client, F, u = client
     # --8<-- [start:search_of_type]
-    from nomad_python_api.models import basesections, eln, simulationworkflowschema
+    from nomad_python_api.models import basesections, eln, simulationworkflowschema, workflow
 
     print(ids(Entries(client=client).of_type(basesections.Activity)))            # every activity
     print(ids(Entries(client=client).of_type(eln.ELNSample)))                    # exactly this kind
     print(ids(Entries(client=client).of_type(simulationworkflowschema.SinglePoint)))
-    print(ids(Entries(client=client).of_type("nomad.datamodel.metainfo.workflow.Workflow")))   # by name
+    print(ids(Entries(client=client).of_type(workflow.Workflow)))   # by name
     # --8<-- [end:search_of_type]
     assert lines(capsys) == ["['E_analysis', 'E_anneal']", "['E_wafer']", "['E_dos']",
                              "['E_relax', 'E_dos', 'E_workflow']"]
@@ -128,7 +128,7 @@ def test_of_type(client, capsys):
 def test_sort_limit(client, capsys):
     client, F, u = client
     # --8<-- [start:search_sort]
-    newest = Entries(client=client).of_type("nomad.datamodel.data.EntryData").sort_by(
+    newest = Entries(client=client).of_type(data.EntryData).sort_by(
         F.entry_create_time, descending=True).limit(2)
     print(newest)
     print(ids(newest))
@@ -154,7 +154,7 @@ def test_get_values(client, capsys):
     # --8<-- [start:search_values]
     gaps = Entries(client=client).filter(F.results.properties.electronic.band_gap.value > 0)
     print(gaps.get_values(F.results.properties.electronic.band_gap.value))          # with units
-    in_ev = gaps.get_values(F.results.properties.electronic.band_gap.value.to("eV"))  # numbers in eV
+    in_ev = gaps.get_values(F.results.properties.electronic.band_gap.value.to(u.eV))  # numbers in eV
     print([[f"{gap:.3f}" for gap in entry_gaps] for entry_gaps in in_ev])
     print(Entries(client=client).filter(F.upload_id == "UPL").get_values(F.upload_create_time)[0])   # a datetime
     # --8<-- [end:search_values]
@@ -168,7 +168,7 @@ def test_table(client, capsys):
         F.entry_type,
         F.results.material.chemical_formula_hill,
         F.results.method.simulation.program_name,
-        gap_eV=F.results.properties.electronic.band_gap.value.to("eV"),
+        gap_eV=F.results.properties.electronic.band_gap.value.to(u.eV),
     )
     print(table)
     # --8<-- [end:search_table]
@@ -184,7 +184,7 @@ def test_table(client, capsys):
 def test_table_export(client, capsys):
     client, F, u = client
     # --8<-- [start:search_table_export]
-    table = Entries(client=client).of_type("nomad.datamodel.metainfo.basesections.v1.Activity").to_table(
+    table = Entries(client=client).of_type(basesections.Activity).to_table(
         F.entry_type, F.results.eln.lab_ids)
     print(table.column("entry_type"))
     print(table.to_dicts()[0])
@@ -234,7 +234,7 @@ def test_project_scope(client, capsys):
     client, F, u = client
     # --8<-- [start:search_project]
     lab = Project("UPL", client=client)
-    print(ids(lab.entries.of_type("nomad.datamodel.metainfo.basesections.v1.Entity")))
+    print(ids(lab.entries.of_type(basesections.Entity)))
     print(lab.entries.count_by(F.entry_type))
     # --8<-- [end:search_project]
     assert lines(capsys) == ["['E_wafer']", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'LabSample': 1, 'Schema': 1}"]

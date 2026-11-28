@@ -142,7 +142,8 @@ Iterating a `Project` iterates its entries.
 
 | Member | Description |
 | --- | --- |
-| `metadata.<field>`, `metadata["field"]` | A metadata field as NOMAD returned it; `AttributeError`/`KeyError` if absent |
+| `metadata.<field>` | A metadata field, typed by NOMAD's `EntryMetadata` definition: nested metadata such as `results` are sections, times are `datetime` |
+| `metadata["field"]` | The field exactly as NOMAD returned it |
 | `comment`, `references`, `external_id` | Editable by assignment |
 | `unsaved_changes` | The assigned fields not yet saved |
 | `save_changes(*, verify_only=False)` | Sends the changes with `entries.edit` (`entries:write`) and returns the metadata read again; with `verify_only=True`, NOMAD only checks them |
@@ -199,7 +200,7 @@ Read an entry's archive as connected sections; see
 | --- | --- | --- |
 | `entry.archive` | The [`ArchiveRoot`](#archive-root); top-level sections load on first use | `entries:read` |
 | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
-| `entry.prefetch(*sections)` | Reads these top-level sections in one request; `"*"` reads all. Returns the entry | `entries:read` |
+| `entry.prefetch(*items)` | Reads in one request: top-level names (`"run"`), branches ([`A.run.calculation`](#archive-paths)), or `"*"`. A partly loaded section reads the rest of itself once when a name outside the branch is read. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
 | `Data(client=client).resolve("nomad:/uploads/…/archive/…#/path")` | The section, list, or value at that path | `entries:read` |
 
@@ -283,6 +284,35 @@ Search entries with typed fields; see [Search entries and build tables](search.m
 Import `F`, `field`, `Field`, `Condition`, `EntryQuery`, and `Table` from
 `nomad_python_api.data`.
 
+### Archive paths { #archive-paths }
+
+`A` (also `ArchivePath`) names archive branches through `EntryArchive`'s definitions:
+`A.results.material`, `A.run[0].calculation[-1].energy`. Names are checked, including
+names of subclasses (`A.workflow2.results.is_converged_geometry`); under `data` any name
+is accepted, for custom schemas. Unknown names raise `AttributeError` with suggestions;
+`[i]` on a section that does not repeat raises `TypeError`.
+
+| Member | Description |
+| --- | --- |
+| `path.required` | NOMAD's `required` selection, such as `{"run[0]": {"calculation[-1]": {"energy": "*"}}}` |
+| `path.path` | The path as text: `run[0].calculation[-1].energy` |
+| `a \| b` | A `Selection` of several paths; `selection.required` merges them (`"*"` covers a branch) |
+
+Objects (`prefetch`) drop indices and load whole lists, because NOMAD returns only the
+selected items of a list and positions would shift; operations send the indices.
+
+### Typed inputs of operations { #typed-inputs }
+
+The `client.entries` and `client.datasets` operations accept the SDK's typed objects
+next to NOMAD's REST shapes:
+
+| Parameter | Typed | REST shape |
+| --- | --- | --- |
+| `query=` | A [`Condition`](#fields) (`F.upload_id == "UP1"`) or an [`EntryQuery`](#entry-query) | `{"upload_id": "UP1"}` |
+| `required=` (metadata searches) | A list of fields: `[F.entry_id, F.results.material]` | `{"include": ["entry_id", …]}` |
+| `required=` (archive reads) | An [`A` path or selection](#archive-paths) | `{"results": {"material": "*"}}` or `"*"` |
+| `order_by=` | A field: `F.entry_create_time` | `"entry_create_time"` |
+
 ### Fields { #fields }
 
 | Member | Description |
@@ -290,7 +320,7 @@ Import `F`, `field`, `Field`, `Condition`, `EntryQuery`, and `Table` from
 | `F.<name>.<name>…` | A `Field`; each name is checked against NOMAD's definitions of the entry metadata and `results`; unknown names raise `AttributeError` with suggestions |
 | `field("a.b.c")` | The same from a dotted name |
 | `field.path`, `field.definition` | The dotted name; the `QuantityDefinition` or `SectionDefinition` |
-| `field.to(unit)` | The field reported in `unit` by `get_values` and `to_table` |
+| `field.to(unit)` | The field reported in `unit` (a unit object such as `u.eV`, or its name) by `get_values` and `to_table` |
 | `==`, `!=`, `>`, `>=`, `<`, `<=` | A `Condition`. Quantities convert to the stored unit, datetimes to ISO text; enum values are checked |
 | `between(low, high)`, `isin(values)`, `contains(value)`, `contains_all(values)`, `contains_any(values)`, `excludes(values)` | Range and list conditions |
 
@@ -313,7 +343,8 @@ new query and send nothing.
 | `count()`, `count_by(field, *, size=20)` | Number of entries; entries per value (a terms aggregation) |
 | `get_values(field)` | Typed values of one field per entry |
 | `to_table(*fields, **named)` | A `Table` with `entry_id` and the fields |
-| `prefetch(*sections)` | Entries with these archive sections loaded, one archive query per page |
+| `prefetch(*items)` | Entries with these sections or [`A` branches](#archive-paths) loaded, one archive query per page |
+| `set_metadata(*, verify_only=False, **fields)` | Sets `comment`, `references`, or `external_id` on every matching entry in one edit (`entries:write`) |
 | `query`, `as_rest_request(*fields)` | The NOMAD query; the full `POST /entries/query` request |
 
 ### Table { #table }

@@ -70,10 +70,10 @@ REST-aligned calls underneath.
 
     Prints `('bob-id',) ()` and `None`: without `role=`, the member leaves every role.
 
-=== "Operation"
+=== "REST JSON"
 
     ```python
-    --8<-- "tests/snippets/data/test_admin.py:admin_members_operation"
+    --8<-- "tests/snippets/data/test_admin.py:admin_members_operation_rest_json"
     ```
 
     The same change as an [upload edit](upload.md#edit-metadata-and-members).

@@ -2,7 +2,7 @@
 
 One line per task: the object call, the REST-aligned operation it uses, and the page
 with a tested example. `client` is a connected [`NomadClient`](../identity/client.md); the classes come from
-`nomad_python_api.data` (`Project`, `Entry`, `Entries`, `Dataset`, `Data`, `F`). Every object call
+`nomad_python_api.data` (`Project`, `Entry`, `Entries`, `Dataset`, `Data`, `F`, `A`). Every object call
 also works chained, e.g. `client.data.project("UP1")` for `Project("UP1", client=client)`;
 `u` is `nomad_python_api.units` and `F` is `nomad_python_api.data.F`.
 
@@ -51,7 +51,7 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 | Read the schema | `section.m_definition.all_quantities["…"].unit` | — | [Schema](typed-data.md#schema) |
 | Workflow tasks | `entry.workflow2.tasks[0].task.resolve()` | `entries.get_archive()` | [Workflows](workflows.md#tasks) |
 | Workflow graph | `entry.workflow_graph(max_depth=5)` | `entries.iter_archives()` per level | [Graph](workflows.md#full-graph) |
-| Select archive branches | — | `entries.get_archive(required={"results": {"material": "*"}})` | [Archive queries](archive.md#read-part) |
+| Select archive branches | `entry.prefetch(A.results.material \| A.run.program)` | `entries.get_archive(required=A.results.material)` | [Archive queries](archive.md#read-part) |
 
 ## Search
 
@@ -61,16 +61,16 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 | Ranges with units | `F.results.properties.electronic.band_gap.value > 0.5 * u.eV` | `{"…": {"gt": 8.01e-20}}` | [Conditions](search.md#conditions) |
 | A kind, with subclasses | `.of_type(models.basesections.Activity)` | `{"section_defs.definition_qualified_name": …}` | [Kinds](search.md#of-type) |
 | Order, pick | `.sort_by(F.entry_create_time, descending=True).limit(5)`, `.with_lowest(F.…)` | `pagination` | [Order](search.md#order) |
-| Values, table | `.get_values(F.….to("eV"))`, `.to_table(F.entry_type, …)` | `required.include` | [Values](search.md#values) |
+| Values, table | `.get_values(F.….to(u.eV))`, `.to_table(F.entry_type, …)` | `required.include` | [Values](search.md#values) |
 | Count | `.count()`, `.count_by(F.entry_type)` | `pagination.page_size: 0`, terms aggregation | [Count](search.md#count) |
-| One project | `project.entries.filter(…)` | `query={"upload_id": …}` | [Scope](search.md#scope) |
+| One project | `project.entries.filter(…)` | `query=F.upload_id == "UP1"` | [Scope](search.md#scope) |
 | The REST request | `.as_rest_request()` | `POST /entries/query` | [REST](search.md#rest) |
 
 ## Lab data and custom schemas
 
 | Task | Object | Operation | Page |
 | --- | --- | --- | --- |
-| Read ELN data | `entry.data.sample_identifiers.lab_id`, `process.steps[0].duration.to("min")` | `entries.get_archive()` | [Lab data](eln.md) |
+| Read ELN data | `entry.data.sample_identifiers.lab_id`, `process.steps[0].duration.to(u.min)` | `entries.get_archive()` | [Lab data](eln.md) |
 | Read custom data | `entry.data.mass.mg` (typed from the project's schema) | `entries.get_archive()` | [Read](custom-schemas.md#read) |
 | Your classes | `class LabSample(CustomSection, data.EntryData): mass: Annotated[Quantity, unit("mg")]` | — | [schemas.py](custom-schemas.md#schemas-py) |
 | Publish a schema | `project.schemas.publish(LabSample, …)` | `raw.upload_files()` | [Create](custom-schemas.md#create) |
@@ -89,5 +89,5 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 
 | Task | Code | Page |
 | --- | --- | --- |
-| Convert | `energy.eV`, `energy.to("meV")`, `energy.magnitude` | [Units](units.md) |
+| Convert | `energy.eV`, `energy.to(u.meV)`, `energy.magnitude` | [Units](units.md) |
 | Make a quantity | `0.5 * u.eV`, `u.Quantity(12.5, "mg")` | [Units](units.md) |

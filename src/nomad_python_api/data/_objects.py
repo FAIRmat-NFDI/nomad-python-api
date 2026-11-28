@@ -473,23 +473,13 @@ class ProjectEntries:
     def with_highest(self, field, count: int | None = None):
         return self.query.with_highest(field, count)
 
-    def prefetch(self, *sections: str, page_size: int = 20) -> Iterator[Entry]:
+    def prefetch(self, *sections: Any, page_size: int = 20) -> Iterator[Entry]:
         """Iterate the entries with these archive sections already loaded, one request per page.
 
         ``project.entries.prefetch("results", "workflow2")`` replaces one request per
         entry with one per ``page_size`` entries.
         """
-        if not sections or any(not isinstance(s, str) or s == "*" for s in sections):
-            raise ValueError("Name the top-level sections to load, such as prefetch('results', 'run').")
-        data = self._project._data
-        archives = data._client.entries.iter_archives(
-            owner="visible", query={"upload_id": self._project.id}, required={s: "*" for s in sections},
-            page_size=page_size)
-        for record in archives:
-            entry = data._entry(record.entry_id)
-            entry._upload_id = self._project.id
-            entry.archive._store(record.archive, list(sections))
-            yield entry
+        yield from self.query.page_size(page_size).prefetch(*sections)
 
 
 class Entry(_Bound):
@@ -581,8 +571,10 @@ class Entry(_Bound):
 
         return build(self, max_depth=max_depth)
 
-    def prefetch(self, *sections: str) -> Entry:
-        """Read these top-level archive sections now, in one request; ``"*"`` reads all of them."""
+    def prefetch(self, *sections: Any) -> Entry:
+        """Read archive data now, in one request: top-level names (``"run"``), branches
+        (``A.run.calculation.energy``), or ``"*"`` for everything. Reading a part that
+        was not loaded later loads the rest of its top-level section once."""
         self.archive.m_load(*sections)
         return self
 
@@ -635,6 +627,25 @@ class Entry(_Bound):
         return f"<Entry {self.id}{' ' + mainfile if mainfile else ''}>"
 
 
+def _typed_metadata(entry: Entry, name: str, value: Any) -> Any:
+    """Sections for nested metadata (``results``, ``optimade``, …), converted quantities otherwise."""
+    from ..models._definitions import convert_value, section_class
+    from ._archive import SectionList, _section
+
+    metadata = section_class("nomad.datamodel.datamodel.EntryMetadata")
+    definition = metadata._m_definition if metadata is not None else None
+    hint = "nomad.datamodel.results.Results" if name == "results" else (
+        definition.all_sub_sections[name].section if definition and name in definition.all_sub_sections else None)
+    if isinstance(value, dict):
+        return _section(entry, (name,), value, hint)
+    if isinstance(value, list) and value and all(isinstance(item, dict) for item in value):
+        return SectionList(entry, (name,), value, hint)
+    quantity = definition.all_quantities.get(name) if definition else None
+    if quantity is not None and (quantity.unit or quantity.type == "datetime"):
+        return convert_value(quantity, value)
+    return value
+
+
 class EntryMetadata:
     """An entry's metadata, readable by attribute or key, as NOMAD returns it.
 
@@ -650,14 +661,17 @@ class EntryMetadata:
         object.__setattr__(self, "_changes", {})
 
     def __getattr__(self, name: str) -> Any:
+        """A metadata field, typed by NOMAD's ``EntryMetadata`` definition: ``metadata.results.material``
+        is a section, times are ``datetime``; ``metadata["name"]`` gives the raw value."""
         if name.startswith("_"):
             raise AttributeError(name)
         if name in self._changes:
             return self._changes[name]
         try:
-            return self._values[name]
+            value = self._values[name]
         except KeyError:
             raise AttributeError(f"Entry {self._entry.id} has no metadata field {name!r}.") from None
+        return _typed_metadata(self._entry, name, value)
 
     def __getitem__(self, name: str) -> Any:
         return self._changes.get(name, self._values[name])

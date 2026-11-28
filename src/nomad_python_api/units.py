@@ -63,6 +63,8 @@ def unit(value: str | pint.Unit) -> pint.Unit:
     """Return a pint unit for a unit object or a unit expression such as ``"eV / angstrom"``."""
     if isinstance(value, pint.Unit):
         return value
+    if isinstance(value, pint.Quantity) and value.magnitude == 1:     # 1 / u.eV, u.eV / u.angstrom
+        return value.units
     if not isinstance(value, str):
         raise TypeError("Use a unit such as u.eV or a unit expression string.")
     try:

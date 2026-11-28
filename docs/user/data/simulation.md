@@ -101,7 +101,7 @@ The example prints:
 /run/0/calculation/1   E = -10.8003 eV   max |F| = 0.0010 eV/Å   SCF steps = 7
 ```
 
-Forces are stored in newton; `.to("eV/angstrom")` converts the whole array.
+Forces are stored in newton; `.to(u.eV / u.angstrom)` converts the whole array.
 
 ## Convergence of the optimisation { #convergence }
 
@@ -141,7 +141,7 @@ The example prints `simulationworkflowschema.GeometryOptimization`,
 
 The example prints the five points of the shortened DOS, from
 `4.993 eV  0.176 states/eV` to `6.242 eV  0.144 states/eV`; the zeros lie in the gap.
-Densities are stored per joule; `.to("1/eV")` gives states per eV.
+Densities are stored per joule; `.to(1 / u.eV)` gives states per eV.
 
 ## Compare two calculations { #compare }
 

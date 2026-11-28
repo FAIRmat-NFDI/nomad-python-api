@@ -358,6 +358,17 @@ flowchart LR
 | Ancestors per path detect cycles; nodes seen through another branch are `repeated`; unreadable entries are `inaccessible`; nodes beyond `max_depth` are `truncated` and not read | `build` |
 | Archive reads record the entry's `upload_id` from the response, so relative references need no metadata request | `ArchiveRoot.m_load` |
 
+### Typed inputs and archive selections
+
+| Rule | Where |
+| --- | --- |
+| `A` walks `EntryArchive`'s generated definitions. Polymorphic sections keep every candidate definition (the definition and its subclasses), so `A.workflow2.results.is_converged_geometry` resolves; under `EntryData` unknown names are accepted for custom schemas | `data/_select.py` (`_lookup`, `_subclasses`) |
+| Operations convert typed inputs in one place by duck typing (`.query`, `.path`, `.required`), so `_core` never imports the data layer | `_core/_typed.py` |
+| NOMAD accepts `run[0]`/`calculation[-1]` keys in `required` (confirmed against Central) but returns only the selected items; `prefetch` therefore drops indices and loads whole lists | `prefetch_plan` |
+| Branch loads mark the top-level section partial. A name missing from a partial section loads the full top-level section once and merges it in place (`_merge_into`), so sections already handed out see the new data and "absent" stays correct | `ArchiveRoot.m_load/_store`, `Section._complete_partial` |
+| `EntryMetadata` attributes are typed by the `EntryMetadata` definition (`results` as `Results`); `metadata["x"]` stays raw | `_typed_metadata` |
+| `tests/unit/test_examples_are_typed.py` fails on string-based REST shapes in guide examples (`query={`, `required={`, `of_type("…")`, string subscripts, unit strings); blocks named `*_rest_json` show NOMAD's raw shapes on purpose | — |
+
 ### Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and

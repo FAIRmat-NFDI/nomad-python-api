@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 
 from .._core._files import write_file
 from .._core._ids import EntryLike, resource_id
+from .._core._typed import archive_required, metadata_required, order_value, query_value
 from .._core._lists import BodyPagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._paths import upload_path
@@ -69,15 +70,13 @@ def _owner(value: str | None) -> str | None:
     return value
 
 
-def _search_body(owner: str | None, query: Mapping[str, Any] | None, **parts: Any) -> dict[str, Any]:
-    body = {"owner": _owner(owner), "query": dict(query) if query is not None else None, **parts}
+def _search_body(owner: str | None, query: Any, **parts: Any) -> dict[str, Any]:
+    body = {"owner": _owner(owner), "query": query_value(query), **parts}
     return {key: value for key, value in body.items() if value is not None}
 
 
-def _required(required: Mapping[str, Any] | str) -> Mapping[str, Any] | str:
-    if not isinstance(required, (Mapping, str)) or (isinstance(required, str) and required != "*"):
-        raise ValueError("required must select archive sections, e.g. {'results': '*'}, or be '*' for all.")
-    return dict(required) if isinstance(required, Mapping) else required
+def _required(required: Any) -> Mapping[str, Any] | str:
+    return archive_required(required)
 
 
 class EntryOperations:
@@ -94,22 +93,23 @@ class EntryOperations:
         return _OPS[name].info
 
     # ── metadata ────────────────────────────────────────────────────────────
-    def query(self, *, owner: str | None = None, query: Mapping[str, Any] | None = None,
-              pagination: Mapping[str, Any] | None = None, required: Mapping[str, Any] | None = None,
+    def query(self, *, owner: str | None = None, query: Any = None,
+              pagination: Mapping[str, Any] | None = None, required: Any = None,
               aggregations: Mapping[str, Any] | None = None) -> EntryQueryPage:
         """``POST /entries/query``: one page of matching entries' metadata."""
-        body = _search_body(owner, query, pagination=_dict(pagination), required=_dict(required),
+        body = _search_body(owner, query, pagination=_dict(pagination), required=metadata_required(required),
                             aggregations=_dict(aggregations))
         return self._read(_OPS["query"], EntryQueryPage, body=body)
 
-    def iter_query(self, *, owner: str | None = None, query: Mapping[str, Any] | None = None,
-                   required: Mapping[str, Any] | None = None, page_size: int | None = None,
-                   order_by: str | None = None, order: str | None = None,
+    def iter_query(self, *, owner: str | None = None, query: Any = None,
+                   required: Any = None, page_size: int | None = None,
+                   order_by: Any = None, order: str | None = None,
                    limit: int | None = None) -> BodyPagedList[dict[str, Any]]:
         """Lazily iterate all matching entries' metadata, page by page."""
-        pagination = {k: v for k, v in {"page_size": page_size, "order_by": order_by, "order": order}.items()
+        pagination = {k: v for k, v in {"page_size": page_size, "order_by": order_value(order_by),
+                                        "order": order}.items()
                       if v is not None}
-        body = _search_body(owner, query, required=_dict(required), pagination=pagination or None)
+        body = _search_body(owner, query, required=metadata_required(required), pagination=pagination or None)
         return BodyPagedList(lambda b: self._read(_OPS["query"], EntryQueryPage, body=b), body,
                              operation="entries.query", limit=limit)
 
@@ -120,7 +120,7 @@ class EntryOperations:
         return self._read(_OPS["get"], EntryMetadataResult, path={"entry_id": entry_id(entry)}, query=query)
 
     def edit(self, *, metadata: Mapping[str, Any], owner: str | None = None,
-             query: Mapping[str, Any] | None = None, entries: Sequence[EntryLike] | None = None,
+             query: Any = None, entries: Sequence[EntryLike] | None = None,
              entries_key: str | None = None, verify_only: bool = False,
              extra_json: Mapping[str, Any] | None = None) -> EntryEditResult:
         """``POST /entries/edit``: change entry-level user metadata (comment, references, datasets…)."""
@@ -134,7 +134,7 @@ class EntryOperations:
         return self._write(_OPS["edit"], body)
 
     # ── archives ────────────────────────────────────────────────────────────
-    def get_archive(self, entry: EntryLike, *, required: Mapping[str, Any] | str,
+    def get_archive(self, entry: EntryLike, *, required: Any,
                     max_response_bytes: int = ARCHIVE_RESPONSE_LIMIT) -> EntryArchive:
         """``POST /entries/{entry_id}/archive/query``: the ``required`` part of one archive.
 
@@ -145,15 +145,15 @@ class EntryOperations:
                           body={"required": _required(required)}, max_response_bytes=max_response_bytes)
         return _parse(EntryArchive, data.get("data") if isinstance(data, dict) else None, "entries.get_archive")
 
-    def query_archives(self, *, required: Mapping[str, Any] | str, owner: str | None = None,
-                       query: Mapping[str, Any] | None = None, pagination: Mapping[str, Any] | None = None,
+    def query_archives(self, *, required: Any, owner: str | None = None,
+                       query: Any = None, pagination: Mapping[str, Any] | None = None,
                        max_response_bytes: int = ARCHIVE_RESPONSE_LIMIT) -> EntryArchivePage:
         """``POST /entries/archive/query``: one page of the matching entries' archive parts."""
         body = _search_body(owner, query, required=_required(required), pagination=_dict(pagination))
         return self._read(_OPS["query_archives"], EntryArchivePage, body=body, max_response_bytes=max_response_bytes)
 
-    def iter_archives(self, *, required: Mapping[str, Any] | str, owner: str | None = None,
-                      query: Mapping[str, Any] | None = None, page_size: int | None = None,
+    def iter_archives(self, *, required: Any, owner: str | None = None,
+                      query: Any = None, page_size: int | None = None,
                       limit: int | None = None,
                       max_response_bytes: int = ARCHIVE_RESPONSE_LIMIT) -> BodyPagedList[EntryArchive]:
         """Lazily iterate the matching entries' archive parts, one page per request."""
@@ -170,7 +170,7 @@ class EntryOperations:
                              replace_existing, max_bytes, overall_timeout)
 
     def download_archives(self, *, destination: str | PathLike[str], owner: str | None = None,
-                          query: Mapping[str, Any] | None = None, required: Mapping[str, Any] | str | None = None,
+                          query: Any = None, required: Any = None,
                           files: Mapping[str, Any] | None = None, replace_existing: bool = False,
                           max_bytes: int | None = None, overall_timeout: float | None = None) -> Path:
         """``POST /entries/archive/download/query``: matching entries' archives as one zip (not paged)."""
@@ -185,7 +185,7 @@ class EntryOperations:
         data = self._read(_OPS["get_raw_files"], None, path={"entry_id": entry_id(entry)})
         return _parse(EntryRawFiles, data.get("data") if isinstance(data, dict) else None, "entries.get_raw_files")
 
-    def iter_raw_files(self, *, owner: str | None = None, query: Mapping[str, Any] | None = None,
+    def iter_raw_files(self, *, owner: str | None = None, query: Any = None,
                        page_size: int | None = None, limit: int | None = None) -> BodyPagedList[EntryRawFiles]:
         """Lazily iterate the raw-file lists of matching entries (``POST /entries/rawdir/query``)."""
         body = _search_body(owner, query, pagination={"page_size": page_size} if page_size is not None else None)
@@ -212,7 +212,7 @@ class EntryOperations:
                              destination, replace_existing, max_bytes, overall_timeout)
 
     def download_raw_query(self, *, destination: str | PathLike[str], owner: str | None = None,
-                           query: Mapping[str, Any] | None = None, files: Mapping[str, Any] | None = None,
+                           query: Any = None, files: Mapping[str, Any] | None = None,
                            replace_existing: bool = False, max_bytes: int | None = None,
                            overall_timeout: float | None = None) -> Path:
         """``POST /entries/raw/query``: matching entries' raw files as one zip."""

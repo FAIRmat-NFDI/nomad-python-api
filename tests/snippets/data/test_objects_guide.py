@@ -206,7 +206,7 @@ def test_entry_metadata(client, capsys):
     print(metadata.mainfile, metadata.parser_name)
     # --8<-- [end:objects_metadata]
     # --8<-- [start:objects_metadata_key]
-    print(metadata["results"]["material"]["chemical_formula_hill"])
+    print(metadata.results.material.chemical_formula_hill)    # typed: results.Material
     # --8<-- [end:objects_metadata_key]
     # --8<-- [start:objects_metadata_rest]
     values = metadata.to_rest()                # a plain dict, as NOMAD returned it
@@ -216,10 +216,10 @@ def test_entry_metadata(client, capsys):
 
 
 def test_entry_metadata_operation(client, capsys):
-    # --8<-- [start:objects_metadata_operation]
+    # --8<-- [start:objects_metadata_operation_rest_json]
     result = client.entries.get("E_relax")
     print(result.data["mainfile"], result.data["parser_name"])
-    # --8<-- [end:objects_metadata_operation]
+    # --8<-- [end:objects_metadata_operation_rest_json]
     assert lines(capsys) == ["relax/vasprun.xml parsers/vasp"]
 
 
@@ -249,10 +249,10 @@ def test_edit_metadata_verify(client, nomad_data, capsys):
 
 
 def test_edit_metadata_operation(client, nomad_data, capsys):
-    # --8<-- [start:objects_edit_metadata_operation]
+    # --8<-- [start:objects_edit_metadata_operation_rest_json]
     client.entries.edit(metadata={"comment": "Converged"}, entries=["E_relax"])
     print(client.entries.get("E_relax").data["comment"])
-    # --8<-- [end:objects_edit_metadata_operation]
+    # --8<-- [end:objects_edit_metadata_operation_rest_json]
     assert lines(capsys) == ["Converged"]
 
 

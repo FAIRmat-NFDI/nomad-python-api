@@ -6,7 +6,7 @@ The page shows the setup once (``datasets_setup``); the other examples run with 
 
 import pytest
 
-from nomad_python_api.data import Project
+from nomad_python_api.data import F, Project
 
 pytestmark = pytest.mark.snippet
 
@@ -21,7 +21,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
-    from nomad_python_api.data import Project
+    from nomad_python_api.data import F, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -56,7 +56,7 @@ def test_create_objects(client, capsys):
 
 def test_create_query(client, capsys):
     # --8<-- [start:datasets_create_query]
-    dataset = client.datasets.create(dataset_name="Si PBE benchmark", query={"upload_id": "UP1"})
+    dataset = client.datasets.create(dataset_name="Si PBE benchmark", query=F.upload_id == "UP1")
     print(dataset.dataset_id, dataset.entries)
     # --8<-- [end:datasets_create_query]
     assert lines(capsys) == ["DS1 ('E_relax',)"]
@@ -107,28 +107,28 @@ def test_get_record(client, benchmark, capsys):
 # ── membership ─────────────────────────────────────────────────────────────────
 def test_add_entries(client, capsys):
     client.datasets.create(dataset_name="Si PBE benchmark")
-    # --8<-- [start:datasets_add_entries]
+    # --8<-- [start:datasets_add_entries_rest_json]
     client.entries.edit(metadata={"datasets": {"add": ["DS1"]}}, entries=["E_relax"])
     print(client.datasets.get(dataset="DS1").entries)
-    # --8<-- [end:datasets_add_entries]
+    # --8<-- [end:datasets_add_entries_rest_json]
     assert lines(capsys) == ["('E_relax',)"]
 
 
 def test_add_entries_query(client, capsys):
     client.datasets.create(dataset_name="Si PBE benchmark")
-    # --8<-- [start:datasets_add_entries_query]
-    client.entries.edit(metadata={"datasets": {"add": ["DS1"]}}, owner="user", query={"upload_id": "UP1"})
+    # --8<-- [start:datasets_add_entries_query_rest_json]
+    client.entries.edit(metadata={"datasets": {"add": ["DS1"]}}, owner="user", query=F.upload_id == "UP1")
     print(client.datasets.get(dataset="DS1").entries)
-    # --8<-- [end:datasets_add_entries_query]
+    # --8<-- [end:datasets_add_entries_query_rest_json]
     assert lines(capsys) == ["('E_relax',)"]
 
 
 def test_remove_entries(client, benchmark, nomad_data, capsys):
     nomad_data.entries["E_relax"]["datasets"] = ["DS1"]
-    # --8<-- [start:datasets_remove_entries]
+    # --8<-- [start:datasets_remove_entries_rest_json]
     client.entries.edit(metadata={"datasets": {"remove": ["DS1"]}}, entries=["E_relax"])
     print(client.datasets.get(dataset="DS1").entries)
-    # --8<-- [end:datasets_remove_entries]
+    # --8<-- [end:datasets_remove_entries_rest_json]
     assert lines(capsys) == ["()"]
 
 

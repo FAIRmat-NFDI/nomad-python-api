@@ -31,6 +31,31 @@ class SchemaPackage(BaseModel):
     snapshot_section_ids: tuple[str, ...] = ()
     data: dict[str, Any] = {}
 
+    @property
+    def name(self) -> str | None:
+        """The package name, such as ``Lab samples``."""
+        return self.data.get("name")
+
+    @property
+    def section_definitions(self) -> list[Any]:
+        """The package's sections as SDK definitions: ``quantities`` with types, units, descriptions."""
+        from ..data._schemas import _items, _type_of
+        from ..models._definitions import QuantityDefinition, SectionDefinition, SubSectionDefinition
+
+        sections = []
+        for name, spec in _items(self.data.get("section_definitions")):
+            quantities = {}
+            for qname, q in _items(spec.get("quantities")):
+                kind, values, target = _type_of(q)
+                quantities[qname] = QuantityDefinition(qname, kind, unit=q.get("unit") or None,
+                                                       shape=tuple(q.get("shape") or ()), values=values,
+                                                       description=q.get("description") or "", target=target)
+            subs = {sname: SubSectionDefinition(sname, str(sub.get("sub_section") or ""), bool(sub.get("repeats")))
+                    for sname, sub in _items(spec.get("sub_sections"))}
+            sections.append(SectionDefinition(f"{self.name or 'package'}.{name}", quantities, subs,
+                                              spec.get("description") or "", label=name))
+        return sections
+
 
 class MetainfoOperations:
     """Typed calls that mirror NOMAD's ``/metainfo`` REST operations."""

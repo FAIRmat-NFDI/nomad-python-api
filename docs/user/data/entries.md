@@ -73,25 +73,25 @@ Methods that work on one entry take it as `entry=`; `edit()` takes a list as
 
 ## Choose whose data to search { #owner }
 
-`owner` decides which entries a search can see. NOMAD's default is `public`:
-published data without embargo. Your unpublished projects appear only with an owner
-such as `visible`, `user`, or `staging`.
+`owner` decides which entries a search can see. `Entries(client=client)` uses
+`visible`: published data and your own. NOMAD's own default, used by the operations
+when `owner` is omitted, is `public`: published data without embargo.
 
-=== "`public` (default)"
-
-    ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_owner_public"
-    ```
-
-    Prints `public: 0`, because `UP1` is not published yet.
-
-=== "`visible`"
+=== "`visible` (SDK default)"
 
     ```python
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_owner_visible"
     ```
 
     Prints `visible: 1`.
+
+=== "`public`"
+
+    ```python
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_owner_public"
+    ```
+
+    Prints `public: 0`, because `UP1` is not published yet.
 
 === "`user`"
 
@@ -101,12 +101,20 @@ such as `visible`, `user`, or `staging`.
 
     Prints `mine: 1`.
 
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_owner_operation"
+    ```
+
+    Prints `public: 0`: without `owner`, the operation uses NOMAD's default.
+
 NOMAD defines the values as follows:
 
 | `owner` | Entries included |
 | --- | --- |
-| `public` (default) | Published entries without embargo |
-| `visible` | Published entries without embargo, or unpublished entries that belong to you or are shared with you |
+| `public` (NOMAD's default) | Published entries without embargo |
+| `visible` (the SDK's default) | Published entries without embargo, or unpublished entries that belong to you or are shared with you |
 | `all` | Published entries (with or without embargo), or entries that belong to you or are shared with you |
 | `shared` | Entries that belong to you or are shared with you |
 | `user` | Entries that belong to you |
@@ -115,9 +123,8 @@ NOMAD defines the values as follows:
 
 ## Search entries { #search-entries }
 
-`query` uses NOMAD's search syntax with metadata names such as `upload_id` or
-`results.material.elements`. `required` chooses the fields to return, which keeps
-responses small.
+Describe what you look for with [`F` fields](search.md), checked against NOMAD's
+definitions. See [Search entries and build tables](search.md) for every condition.
 
 === "By project"
 
@@ -125,7 +132,8 @@ responses small.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_search"
     ```
 
-    Prints `E_relax relax/vasprun.xml Si2`.
+    Prints `E_relax relax/vasprun.xml Si2`. Each result is an `Entry`; its metadata is
+    typed, so `metadata.results.material` is a section.
 
 === "By material and code"
 
@@ -133,17 +141,7 @@ responses small.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_search_elements"
     ```
 
-    Prints `E_relax Si2` and `E_dos Si2`: silicon from both projects. `{"all": [...]}` requires every listed element;
-    `{"any": [...]}` accepts any of them. `limit` stops after that many entries.
-
-=== "One page"
-
-    ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_search_page"
-    ```
-
-    Prints `total: 1 ['E_relax']`. `query()` returns a single page with its
-    `pagination` information; `pagination` also sets the order.
+    Prints a table with `E_relax` and `E_dos`, both `Si2`: silicon from both projects.
 
 === "Continue with objects"
 
@@ -151,10 +149,25 @@ responses small.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_search_objects"
     ```
 
-    Prints `<Entry E_relax relax/vasprun.xml> <RawDir UP1:relax/>`. Turn search
-    results into `Entry` objects to reach their files and metadata.
+    Prints `<Entry E_relax relax/vasprun.xml> <RawDir UP1:relax/>`.
 
-`iter_query()` returns every matching entry, fetching pages as needed.
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_search_operation"
+    ```
+
+    Prints `total: 1 [<Entry E_relax>]`. The operation takes the same `F` condition and a
+    list of fields to return, and gives NOMAD's page of JSON hits; `Entry(hit, client=…)`
+    continues with an object.
+
+=== "REST JSON"
+
+    ```python
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_search_rest_json"
+    ```
+
+    NOMAD's query syntax and raw hits, as in NOMAD's API documentation.
 
 ## Read one entry's metadata { #get }
 
@@ -164,52 +177,43 @@ responses small.
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_get_object"
     ```
 
-=== "Operation"
+    Prints `relax/vasprun.xml parsers/vasp GeometryOptimization` and `Si2 2026-11-18`:
+    nested metadata are sections and times are `datetime`.
+
+=== "REST JSON"
 
     ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_get"
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_get_rest_json"
     ```
 
-=== "Selected fields"
-
-    ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_get_fields"
-    ```
-
-    `include` returns only the named fields; `exclude` leaves fields out.
-
-All print `relax/vasprun.xml parsers/vasp GeometryOptimization`.
+    The raw reply. `include` returns only the named fields; `exclude` leaves fields out.
 
 ## Count with aggregations { #aggregations }
 
-Aggregations summarise all matching entries, for example how often each element
-occurs.
-
-=== "Statistics only"
+=== "Count by value"
 
     ```python
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_aggregate"
     ```
 
-    Prints `Si 3`: three of your visible entries contain silicon. `pagination={"page_size": 0}`
-    returns no entries.
+    Prints `{'Si': 3}` and the entries per `entry_type` in `UPL`. One request each,
+    without transferring entries.
 
-=== "With the first entries"
+=== "REST JSON"
 
     ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_aggregate_with_entries"
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_aggregate_rest_json"
     ```
 
-    Prints `['E_relax', 'E_dos', 'E_workflow', 'E_analysis', 'E_anneal'] Si`: the first five
-    entries, and the statistics over all of them.
+    NOMAD's aggregation request and reply.
 
 ## Edit entry metadata { #edit-entry-metadata }
 
 Entries carry user metadata such as `comment`, `references`, and `datasets`.
 Project-level fields, such as the name or coauthors, are edited on the
-[project](upload.md#edit-metadata-and-members).
+[project](admin.md#members).
 
-=== "Object"
+=== "One entry"
 
     ```python
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_edit_object"
@@ -218,28 +222,14 @@ Project-level fields, such as the name or coauthors, are edited on the
     Changes `comment`, `references`, or `external_id`; see
     [Edit entry metadata](objects.md#edit-metadata).
 
-=== "By ID"
-
-    ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_edit"
-    ```
-
-=== "By query"
+=== "Every entry of a search"
 
     ```python
     --8<-- "tests/snippets/data/test_entries_metadata.py:entries_edit_query"
     ```
 
-    Edits every entry the query matches, here all entries of `UP1`.
-
-=== "Entry objects, add to a list"
-
-    ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_edit_objects"
-    ```
-
-    Prints `['https://doi.org/10.1103/PhysRevB.54.11169']`. `entries=` takes any
-    [entry form](#entry-forms); `{"add": [...]}` and `{"remove": [...]}` change lists.
+    Prints `PBE, ENCUT 520 eV`. `set_metadata()` edits all matching entries in one
+    request.
 
 === "Check only"
 
@@ -249,7 +239,14 @@ Project-level fields, such as the name or coauthors, are edited on the
 
     Prints `None`: NOMAD checked the change but stored nothing.
 
-The first three print `PBE, ENCUT 520 eV`.
+=== "REST JSON"
+
+    ```python
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_edit_rest_json"
+    ```
+
+    Prints `['https://doi.org/10.1103/PhysRevB.54.11169']`. NOMAD's edit format adds to
+    or removes from lists with `{"add": [...]}` and `{"remove": [...]}`.
 
 ## List an entry's raw files { #raw-files }
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from nomad_python_api.data import Entries, Entry, Project
+from nomad_python_api.data import Entries, Entry, F, Project
 
 from nomad_python_api import schema as schema_module
 
@@ -47,7 +47,7 @@ def setup(nomad_data, capsys):
 
     from nomad_python_api import NomadClient
     from nomad_python_api import units as u
-    from nomad_python_api.data import Entries, Entry, Project
+    from nomad_python_api.data import Entries, Entry, F, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -65,7 +65,7 @@ def test_read_typed(setup, capsys):
     data = sample.data                         # typed from the project's schema
     print(data)
     print(data.sample_id, data.mass, data.anneal_T)
-    print(f"{data.mass.g:.4f} g, annealed at {data.anneal_T.to('degC').magnitude:.0f} °C")
+    print(f"{data.mass.g:.4f} g, annealed at {data.anneal_T.to(u.degC).magnitude:.0f} °C")
     # --8<-- [end:custom_read]
     assert lines(capsys) == ["<LabSample /data: sample_id, mass, anneal_T, simulation>",
                              "Si-W-01 <Quantity 12.5 mg> <Quantity 1173.15 K>", "0.0125 g, annealed at 900 °C"]
@@ -283,10 +283,8 @@ def test_edit_rules(setup, capsys):
 def test_find_samples(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_find]
-    for metadata in client.entries.iter_query(owner="visible", query={"entry_type": "LabSample"},
-                                              required={"include": ["entry_id"]}):
-        data = Entry(metadata["entry_id"], client=client).data
-        print(data.sample_id, f"{data.mass.mg:.1f} mg")
+    for entry in Entries(client=client).filter(F.entry_type == "LabSample"):
+        print(entry.data.sample_id, f"{entry.data.mass.mg:.1f} mg")
     # --8<-- [end:custom_find]
     assert lines(capsys) == ["Si-W-01 12.5 mg"]
 
@@ -295,7 +293,7 @@ def test_schema_package(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_package]
     package = client.metainfo.get_package(definition_id="9f1e2d3c4b5a69788776655443322110ffeeddcc")
-    for quantity in package.data["section_definitions"][0]["quantities"]:
-        print(f"{quantity['name']:10} {quantity.get('unit') or '-'}")
+    for quantity in package.section_definitions[0].quantities.values():
+        print(f"{quantity.name:10} {quantity.unit or '-'}")
     # --8<-- [end:custom_package]
     assert lines(capsys) == ["sample_id  -", "mass       milligram", "anneal_T   kelvin", "simulation -"]

@@ -5,6 +5,7 @@ import zipfile
 import pytest
 
 from nomad_python_api.data import Data, Dataset, Datasets, Entries, Entry, F, Project
+from nomad_python_api.models import simulationworkflowschema
 
 pytestmark = pytest.mark.snippet
 
@@ -80,10 +81,10 @@ def test_remove_member(setup, capsys):
 
 def test_member_operation(setup, capsys):
     client, project = setup
-    # --8<-- [start:admin_members_operation]
+    # --8<-- [start:admin_members_operation_rest_json]
     upload = client.uploads.edit(upload="UP1", metadata={"coauthors": {"add": ["bob-id"]}})
     print(upload.coauthors)
-    # --8<-- [end:admin_members_operation]
+    # --8<-- [end:admin_members_operation_rest_json]
     assert lines(capsys) == ["('bob-id',)"]
 
 
@@ -156,9 +157,11 @@ def test_dataset_entries(setup, capsys):
     client, project = setup
     Dataset.create(client=client, name="Si PBE benchmark")
     # --8<-- [start:admin_dataset_entries]
+    from nomad_python_api.models import simulationworkflowschema
+
     dataset = Dataset("DS1", client=client)
     dataset.add_entries(Entry("E_relax", client=client))                    # Entry objects or IDs
-    dataset.add_entries(query=Entries(client=client).of_type("simulationworkflowschema.SinglePoint"))
+    dataset.add_entries(query=Entries(client=client).of_type(simulationworkflowschema.SinglePoint))
     print([entry.id for entry in dataset.entries])                       # a query: filter, to_table, …
     print(dataset.entries.to_table(F.entry_type))
     dataset.remove_entries("E_dos")
