@@ -4,9 +4,10 @@ from ._models import (
     EntryArchive, EntryArchivePage, EntryEditResult, EntryMetadataResult, EntryQueryPage, EntryRawFile,
     EntryRawFiles, EntryRawFilesPage,
 )
-from ._operations import EntryOperations
+from ._operations import EntryOperations, SearchQuantityInfo, StructureFormat, WrapMode
 
 __all__ = [
     "EntryArchive", "EntryArchivePage", "EntryEditResult", "EntryMetadataResult", "EntryOperations",
-    "EntryQueryPage", "EntryRawFile", "EntryRawFiles", "EntryRawFilesPage",
+    "EntryQueryPage", "EntryRawFile", "EntryRawFiles", "EntryRawFilesPage", "SearchQuantityInfo",
+    "StructureFormat", "WrapMode",
 ]

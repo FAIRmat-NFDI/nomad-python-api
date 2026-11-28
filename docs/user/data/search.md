@@ -235,6 +235,29 @@ the server.
     Prints the `entry_type` column, the first row as a dictionary, and the CSV header.
     `table.to_pandas()` returns a `pandas.DataFrame` when pandas is installed.
 
+## Suggest values { #suggest }
+
+Before you search, NOMAD can complete what you type (`suggestions:read`), as the web
+interface's search fields do:
+
+=== "From a field"
+
+    ```python
+    --8<-- "tests/snippets/data/test_search.py:search_suggest"
+    ```
+
+    Prints `['Si']` and `['Si2']`: elements that start with `S`, and Hill formulas that
+    start with `si` (case does not matter).
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_search.py:search_suggest_operation"
+    ```
+
+    Prints `{'results.material.elements': [], 'results.eln.lab_ids': ['HU-hd-20261120-W-02',
+    'HU-hd-20261126-W-03', 'HU-hd-20261121-ANN-02']}`: several fields in one request.
+
 ## Count { #count }
 
 ```python

@@ -20,7 +20,8 @@ if TYPE_CHECKING:
     from ..info import DeploymentInfo, PluginPackageInfo
     from ._objects import Data
 
-__all__ = ["App", "Catalog", "Deployment", "EntryPoint", "Normalizer", "Parser", "Plugin", "SchemaPlugin"]
+__all__ = ["App", "Catalog", "Deployment", "EntryPoint", "Normalizer", "Parser", "Plugin", "SchemaPlugin",
+           "SearchQuantity"]
 
 T = TypeVar("T", bound="_Item")
 
@@ -225,6 +226,28 @@ class Normalizer(EntryPoint):
     kind = "normalizer"
 
 
+class SearchQuantity(_Item):
+    """A quantity an app can search: built in, or added by a plugin's schema (``dynamic``)."""
+
+    kind = "search quantity"
+
+    def __init__(self, deployment: Deployment, info: Any) -> None:
+        super().__init__(deployment, info.quantity, info.description or "")
+        self.dtype, self.unit, self.shape = info.dtype, info.unit, info.shape
+        self.dynamic, self.aggregatable, self.repeats = info.dynamic, info.aggregatable, info.repeats
+        self.schema = info.quantity.split("#", 1)[1] if "#" in info.quantity else None
+
+    def _facts(self) -> tuple[tuple[str, str], ...]:
+        facts = [("type", str(self.dtype or "")), ("unit", str(self.unit or "")),
+                 ("dynamic", "yes: defined by a schema, search it with F.of()" if self.dynamic else "no"),
+                 ("aggregatable", "yes" if self.aggregatable else "no")]
+        return tuple(fact for fact in facts if fact[1])
+
+    def _row(self) -> Row:
+        kind = str(self.dtype or "") + (f" [{self.unit}]" if self.unit else "")
+        return Row(self.name, kind, "dynamic" if self.dynamic else "", self.description)
+
+
 class Plugin(_Item):
     """An installed plugin package (name, version, links, and its entry points)."""
 
@@ -423,6 +446,17 @@ class Deployment:
     def codes(self) -> dict[str, str | None]:
         """The codes and input formats the parsers support, with their homepages."""
         return {code.code_name: code.code_homepage for code in self.info.codes}
+
+    def search_quantities(self, *, app: str = "entries", dynamic: bool | None = None, text: str | None = None,
+                          page_size: int = 100) -> Catalog[SearchQuantity]:
+        """The quantities an app searches (``apps:read``): ``dynamic=True`` only those plugins add.
+
+        Plugin quantities are named ``data.<path>#<class>``; search them with
+        ``F.of(cls).<path>``. ``text`` keeps quantities whose name contains it.
+        """
+        infos = self._data._client.entries.search_quantities(app_path=app, input=text, page_size=page_size)
+        items = [SearchQuantity(self, info) for info in infos if dynamic is None or info.dynamic == dynamic]
+        return Catalog("Search quantities", items)
 
     def _catalog(self, key: str, title: str, kind: type[T]) -> Catalog[T]:
         if key not in self._cache:

@@ -318,6 +318,12 @@ next to NOMAD's REST shapes:
 | `required=` (archive reads) | An [`A` path or selection](#archive-paths) | `{"results": {"material": "*"}}` or `"*"` |
 | `order_by=` | A field: `F.entry_create_time` | `"entry_create_time"` |
 
+### Structure files { #structure-files }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `system.download(*, format="cif", wrap_mode="original", destination=None)` | On systems in `run.system` and `results.material.topology` only: the structure file as bytes, or written to `destination` (returns the path). `format` is a `StructureFormat` (`CIF`, `XYZ`, `PDB`), `wrap_mode` a `WrapMode` (`ORIGINAL`, `WRAP`, `UNWRAP`) | `systems:read` |
+
 ### Fields { #fields }
 
 | Member | Description |
@@ -330,6 +336,10 @@ next to NOMAD's REST shapes:
 | `between(low, high)`, `isin(values)`, `contains(value)`, `contains_all(values)`, `contains_any(values)`, `excludes(values)` | Range and list conditions |
 
 `Condition.query` is the NOMAD query; combine conditions with `&`, `|`, and `~`.
+
+`F.of(cls)` starts the fields of a plugin section's data (`data.<path>#<class>`); see
+[Search plugin data](plugins.md#search). `field.suggest(text, *, client, size=5)` returns
+values that complete `text` (`suggestions:read`).
 
 ### EntryQuery { #entry-query }
 
@@ -602,6 +612,15 @@ NOMAD sends them.
 iterate and stop after `limit` items. `pages()` returns the raw pages, including
 `pagination.total`. A repeated continuation token raises `InvalidResponseError`.
 
+Structures, suggestions, and search quantities:
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get_system(entry, *, path, format=StructureFormat.CIF, wrap_mode=WrapMode.ORIGINAL, max_bytes=64 MiB)` | `path`: `run/<i>/system/<j>` or `results/material/topology/<i>`, as text or an `A` path | `bytes` | `systems:read` |
+| `download_system(entry, *, path, destination, format=…, wrap_mode=…, replace_existing=False)` | As `get_system`, written to a file | `Path` | `systems:read` |
+| `get_suggestions(*, quantities, input, size=5)` | Field names or `F` fields, the text to complete | `{name: [values]}` | `suggestions:read` |
+| `search_quantities(*, app_path="entries", input=None, dtype=None, aggregatable=None, page_size=100)` | The app, filters | List of `SearchQuantityInfo` | `apps:read` |
+
 ## Datasets { #dataset-operations .api-reference-section }
 
 ### DatasetOperations
@@ -648,6 +667,7 @@ To add entries to an existing dataset, edit the entries:
 | `schema_packages` | A catalog of `SchemaPlugin`: `name`, `id`, `module`, `description`, `plugin`; `sections(*, size=100)` (the package's classes that entries use, typed; one search), `section(name)` (one class by name or full name), `to_python(path=None, *, sections=None)` (a `schemas.py` for them), `describe()` (with entry counts) |
 | `apps`, `normalizers` | Catalogs of `App` (`path`, `label`, `category`) and `Normalizer` |
 | `codes` | `{code name: homepage}` |
+| `search_quantities(*, app="entries", dynamic=None, text=None, page_size=100)` | A catalog of `SearchQuantity` (`name`, `description`, `dtype`, `unit`, `dynamic`, `aggregatable`, `schema`) that an app searches; `dynamic=True` keeps those plugins' schemas define (`apps:read`) |
 | `describe()` | A [`Description`](#description) of the deployment |
 
 A catalog iterates its items; `catalog["name"]` also accepts an item's full name, ID, or

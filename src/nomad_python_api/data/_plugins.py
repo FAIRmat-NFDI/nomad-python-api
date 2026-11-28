@@ -144,6 +144,9 @@ class PluginSchemas:
             return None
         cls = self._build(name, spec)
         self._classes[name] = cls
+        for sub in cls._m_definition.sub_sections.values():       # parts already read: build them too
+            if sub.section in self._specs and sub.section not in self._classes:
+                self.lookup(sub.section)
         return cls
 
     def _absorb(self, document: dict[str, Any]) -> None:

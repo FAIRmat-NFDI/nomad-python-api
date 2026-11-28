@@ -88,6 +88,70 @@ the relaxed structure.
 
     Prints `lattice component: 2.734 Å → 2.715 Å (-0.7%)`.
 
+## Download the structure { #structure-file }
+
+NOMAD builds structure files from a system in `run.system` or
+`results.material.topology` (`systems:read`); lengths are in ångström.
+
+=== "CIF"
+
+    ```python
+    --8<-- "tests/snippets/data/test_simulation.py:sim_structure_file"
+    ```
+
+    Prints `['data_Si2', '_cell_length_a       3.83959', '_cell_length_b       3.83959',
+    '_cell_length_c       3.83959']`: the first lines of the relaxed structure's CIF.
+
+=== "XYZ, wrapped, to a file"
+
+    ```python
+    --8<-- "tests/snippets/data/test_simulation.py:sim_structure_file_xyz"
+    ```
+
+    Prints:
+
+    ```text
+    si_relaxed.xyz
+    2
+    Lattice="0.000000 2.715000 2.715000 2.715000 0.000000 2.715000 2.715000 2.715000 0.000000" Properties=species:S:1:pos:R:3 pbc="T T T"
+    Si 0.00000000 0.00000000 0.00000000
+    Si 1.35750000 1.35750000 1.35750000
+    ```
+
+=== "Every step"
+
+    ```python
+    --8<-- "tests/snippets/data/test_simulation.py:sim_structure_file_all"
+    ```
+
+    Prints the PDB `CRYST1` line of both steps: `3.866` Å, then `3.840` Å after the
+    relaxation.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_simulation.py:sim_structure_file_operation"
+    ```
+
+    Prints `2 atoms`: `client.entries.get_system()` takes the entry and the system's path
+    (text or an `A` path); `download_system(..., destination=)` writes a file.
+
+| `StructureFormat` | Unit cell | Periodic boundaries | Note |
+| --- | --- | --- | --- |
+| `CIF` | Cell lengths and angles | — | Fractional coordinates |
+| `XYZ` | Full lattice vectors | Yes | Extended XYZ: cell and `pbc` in the comment line |
+| `PDB` | Cell lengths and angles | — | Systems without a cell get a dummy `CRYST1` record |
+
+`WrapMode.ORIGINAL` keeps positions as stored, `WRAP` moves atoms into the cell, and
+`UNWRAP` keeps a structure whole across cell boundaries. Only systems have
+`download()`; on other sections the name does not exist:
+
+```python
+--8<-- "tests/snippets/data/test_simulation.py:sim_structure_file_only_systems"
+```
+
+Prints `Calculation section /run/0/calculation/1 has no 'download'.`
+
 ## Energies and forces per step { #steps }
 
 ```python

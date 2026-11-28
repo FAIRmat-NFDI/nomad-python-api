@@ -1,5 +1,7 @@
 """CI-tested examples for "Simulation data"."""
 
+from pathlib import Path
+
 import pytest
 
 from nomad_python_api import units as u
@@ -146,3 +148,78 @@ def test_many_entries(setup, capsys):
     # --8<-- [end:sim_many]
     assert lines(capsys) == ["E_relax  GeometryOptimization   -10.8003 eV",
                              "E_dos    SinglePoint            -10.8012 eV"]
+
+
+# ── structure files ────────────────────────────────────────────────────────────
+def test_structure_file(setup, capsys):
+    client, relax, dos = setup
+    # --8<-- [start:sim_structure_file]
+    from nomad_python_api.data import StructureFormat
+
+    relaxed = relax.run[0].system[-1]
+    cif = relaxed.download(format=StructureFormat.CIF)          # bytes
+    print(cif.decode().splitlines()[:4])
+    # --8<-- [end:sim_structure_file]
+    assert lines(capsys) == [
+        "['data_Si2', '_cell_length_a       3.83959', '_cell_length_b       3.83959', '_cell_length_c       3.83959']",
+    ]
+
+
+def test_structure_file_xyz(setup, capsys):
+    client, relax, dos = setup
+    # --8<-- [start:sim_structure_file_xyz]
+    from nomad_python_api.data import StructureFormat, WrapMode
+
+    saved = relax.run[0].system[-1].download(format=StructureFormat.XYZ, wrap_mode=WrapMode.WRAP,
+                                             destination="si_relaxed.xyz")
+    print(saved.name)
+    print(saved.read_text(encoding="utf-8"), end="")
+    # --8<-- [end:sim_structure_file_xyz]
+    assert lines(capsys) == [
+        'si_relaxed.xyz',
+        '2',
+        'Lattice="0.000000 2.715000 2.715000 2.715000 0.000000 2.715000 2.715000 2.715000 0.000000" Properties=species:S:1:pos:R:3 pbc="T T T"',
+        'Si 0.00000000 0.00000000 0.00000000',
+        'Si 1.35750000 1.35750000 1.35750000',
+    ]
+
+
+def test_structure_file_all(setup, capsys):
+    client, relax, dos = setup
+    # --8<-- [start:sim_structure_file_all]
+    from nomad_python_api.data import StructureFormat
+
+    for step, system in enumerate(relax.run[0].system):
+        system.download(format=StructureFormat.PDB, destination=f"si_step_{step}.pdb")
+        print(f"si_step_{step}.pdb", Path(f"si_step_{step}.pdb").read_text(encoding="utf-8").splitlines()[0])
+    # --8<-- [end:sim_structure_file_all]
+    assert lines(capsys) == [
+        'si_step_0.pdb CRYST1    3.866    3.866    3.866  60.00  60.00  60.00 P 1',
+        'si_step_1.pdb CRYST1    3.840    3.840    3.840  60.00  60.00  60.00 P 1',
+    ]
+
+
+def test_structure_file_operation(setup, capsys):
+    client, relax, dos = setup
+    # --8<-- [start:sim_structure_file_operation]
+    from nomad_python_api.data import A, StructureFormat
+
+    data = client.entries.get_system("E_relax", path=A.run[0].system[-1], format=StructureFormat.XYZ)
+    print(data.decode().splitlines()[0], "atoms")
+    # --8<-- [end:sim_structure_file_operation]
+    assert lines(capsys) == [
+        '2 atoms',
+    ]
+
+
+def test_structure_file_only_systems(setup, capsys):
+    client, relax, dos = setup
+    # --8<-- [start:sim_structure_file_only_systems]
+    try:
+        relax.run[0].calculation[-1].download()
+    except AttributeError as error:
+        print(error)
+    # --8<-- [end:sim_structure_file_only_systems]
+    assert lines(capsys) == [
+        "Calculation section /run/0/calculation/1 has no 'download'.",
+    ]

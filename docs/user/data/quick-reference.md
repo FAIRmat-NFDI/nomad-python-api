@@ -50,6 +50,9 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 | Load sections together | `entry.prefetch("run", "results")`, `project.entries.prefetch("results")` | `entries.get_archive()`, `entries.iter_archives()` | [Loading](archive-objects.md#loading) |
 | Check a kind | `isinstance(entry.data, models.basesections.Activity)` | — | [Typed data](typed-data.md#isinstance) |
 | Read the schema | `section.m_definition.all_quantities["…"].unit` | — | [Schema](typed-data.md#schema) |
+| Structure file | `entry.run[0].system[-1].download(format=StructureFormat.XYZ, destination="si.xyz")` | `entries.download_system()` | [Download](simulation.md#structure-file) |
+| Suggest values | `F.results.material.elements.suggest("S", client=client)` | `entries.get_suggestions()` | [Suggest](search.md#suggest) |
+| Search a plugin quantity | `Entries(client=client).filter(F.of(XPSMeasurement).excitation_energy > 1.4 * u.keV)` | `entries.query()` | [Plugins](plugins.md#search) |
 | Describe anything | `eln.ELNSample.describe()`, `entry.data.describe()`, `entry.metadata.describe()`, `F.results.material.describe()` | — | [describe()](discover.md#describe) |
 | What the deployment has | `Deployment(client=client).parsers.for_file("relax/vasprun.xml")`, `.plugins`, `.schema_packages` | `info.get()` | [Discover](discover.md) |
 | Workflow tasks | `entry.workflow2.tasks[0].task.resolve()` | `entries.get_archive()` | [Workflows](workflows.md#tasks) |

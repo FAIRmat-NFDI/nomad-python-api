@@ -418,3 +418,17 @@ def test_describe_paths(client, capsys):
         '    outputs  Link[]  Instances of Link are used to represent either a single input or single output…',
         '    tasks    Task[]  Instances of Task are used to represent an activity that happened during workf…',
     ]
+
+
+def test_search_quantities(client, capsys):
+    client, A, Dataset, Deployment, Entry, F, Project, eln = client
+    # --8<-- [start:discover_search_quantities]
+    print(Deployment(client=client).search_quantities().describe())
+    # --8<-- [end:discover_search_quantities]
+    assert lines(capsys) == [
+        'Search quantities (catalog)',
+        '  Search quantities (3)',
+        '    entry_type                 string  The main schema definition.',
+        '    results.material.elements  enum    Names of the different elements present in the structure.',
+        '    results.eln.lab_ids        string  The laboratory specific id for any item.',
+    ]

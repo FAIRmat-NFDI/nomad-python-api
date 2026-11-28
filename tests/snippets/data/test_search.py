@@ -261,3 +261,27 @@ def test_rest(client, capsys):
                              "{'owner': 'visible', 'query': {'results.material.elements': {'all': ['Si']}}, "
                              "'pagination': {'page_size': 50, 'order_by': 'entry_create_time', 'order': 'asc'}, "
                              "'required': {'include': ['entry_id', 'upload_id', 'mainfile', 'entry_type']}}"]
+
+
+# ── suggestions ────────────────────────────────────────────────────────────────
+def test_suggest(client, capsys):
+    client, F, u = client
+    # --8<-- [start:search_suggest]
+    print(F.results.material.elements.suggest("S", client=client))
+    print(F.results.material.chemical_formula_hill.suggest("si", client=client, size=3))
+    # --8<-- [end:search_suggest]
+    assert lines(capsys) == [
+        "['Si']",
+        "['Si2']",
+    ]
+
+
+def test_suggest_operation(client, capsys):
+    client, F, u = client
+    # --8<-- [start:search_suggest_operation]
+    print(client.entries.get_suggestions(quantities=[F.results.material.elements, F.results.eln.lab_ids],
+                                         input="HU", size=5))
+    # --8<-- [end:search_suggest_operation]
+    assert lines(capsys) == [
+        "{'results.material.elements': [], 'results.eln.lab_ids': ['HU-hd-20261120-W-02', 'HU-hd-20261126-W-03', 'HU-hd-20261121-ANN-02']}",
+    ]

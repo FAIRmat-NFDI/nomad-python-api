@@ -1,5 +1,21 @@
 {
  "paths": {
+  "/apps/search-quantities": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "app_path",
+      "pagination",
+      "query"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
   "/datasets": {
    "GET": {
     "body": {},
@@ -436,6 +452,16 @@
     ]
    }
   },
+  "/info": {
+   "GET": {
+    "body": {},
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
   "/metainfo/{definition_id}": {
    "GET": {
     "body": {},
@@ -443,6 +469,54 @@
      "definition_id"
     ],
     "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/schemas/{schema_id}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "schema_id"
+    ],
+    "query": [
+     "format",
+     "unit_value",
+     "section_subtypes",
+     "property_subtypes"
+    ],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/suggestions": {
+   "POST": {
+    "body": {
+     "application/json": [
+      "input",
+      "quantities"
+     ]
+    },
+    "path": [],
+    "query": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "/systems/{entry_id}": {
+   "GET": {
+    "body": {},
+    "path": [
+     "entry_id"
+    ],
+    "query": [
+     "path",
+     "format",
+     "wrap_mode"
+    ],
     "success": [
      "200"
     ]

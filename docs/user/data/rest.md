@@ -108,6 +108,14 @@ a required argument for archive reads.
 Entries join a dataset through their `datasets` metadata:
 `POST /entries/edit` with `{"metadata": {"datasets": {"add": [dataset_id]}}}`.
 
+## Structures, suggestions, search quantities { #discovery-rest }
+
+| SDK method | REST route and scope | Inputs | Success |
+| --- | --- | --- | --- |
+| `entries.get_system()`, `download_system()` | `GET /systems/{entry_id}`, `systems:read` | Query: `path`, `format` (`cif`, `xyz`, `pdb`), `wrap_mode` (`original`, `wrap`, `unwrap`) | `200` with the file |
+| `entries.get_suggestions()` | `POST /suggestions`, `suggestions:read` | Body: `quantities` (`name`, `size`), `input` | `200` with `{name: [{value, weight}]}` |
+| `entries.search_quantities()` | `POST /apps/search-quantities`, `apps:read` | Body: `app_path`, `query` (`input`, `dtype`, `aggregatable`), `pagination` | `200` with a list of `SearchQuantity` |
+
 ## Deployment information { #info-rest }
 
 | SDK method | REST route and scope | Inputs | Success |

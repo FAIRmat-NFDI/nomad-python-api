@@ -160,6 +160,9 @@ def _section_defs(archive, schemas=None):
 
 def _field_values(entry, key):
     """Indexed values of a search key; datasets are stored as IDs on the entry."""
+    if "#" in key:                                  # a plugin quantity: data.<path>#<class>
+        return [next(v for k, v in sq.items() if k.endswith("_value"))
+                for sq in entry.get("search_quantities") or [] if sq["id"] == key]
     return list(entry.get("datasets") or []) if key == "datasets.dataset_id" else _get(entry, key)
 
 
@@ -212,6 +215,85 @@ def _processed_definitions(definitions):
     return {**definitions, "section_definitions": sections}
 
 
+_DTYPES = {"float": "float", "int": "int", "str": "string", "bool": "boolean", "enum": "enum",
+           "datetime": "timestamp"}
+
+
+def _plugin_spec(name, schemas):
+    """The JSON Schema of a plugin class (one without a generated class) the deployment serves, or None."""
+    from nomad_python_api import models
+
+    if models.get(name) is not None:
+        return None
+    return schemas.get(name) or next((d["$defs"][name] for d in schemas.values() if name in d.get("$defs", {})), None)
+
+
+def _dynamic_quantities(root, schemas):
+    """The plugin quantities NOMAD indexes for data of class ``root``: (name, path, dtype, unit, description)."""
+    found = []
+
+    def walk(name, prefix, seen):
+        spec = _plugin_spec(name, schemas)
+        if spec is None or name in seen:
+            return
+        bases = [b["$ref"].rsplit("/", 1)[-1].split("@")[0] for b in spec.get("allOf", [])]
+        for base in bases:
+            walk(base, prefix, seen | {name})
+        for member, prop in (spec.get("properties") or {}).items():
+            ref = prop.get("$ref") or (prop.get("items") or {}).get("$ref")
+            if ref:
+                walk(ref.rsplit("/", 1)[-1].split("@")[0], f"{prefix}.{member}", seen | {name})
+                continue
+            nomad_type = str(prop.get("nomad_type", "")).lower()
+            kind = next((v for k, v in (("datetime", "datetime"), ("enum", "enum"), ("bool", "bool"), ("int", "int"),
+                                        ("float", "float"), ("str", "str")) if k in nomad_type), "str")
+            found.append((f"{prefix}.{member}#{root}", f"{prefix}.{member}", _DTYPES[kind], prop.get("unit"),
+                          prop.get("description")))
+
+    walk(root, "data", frozenset())
+    return found
+
+
+def _structure_file(atoms, fmt, wrap_mode):
+    """A small CIF, extended XYZ, or PDB file of a system, lengths in ångström, as GET /systems builds."""
+    import math
+
+    cell = [[x * 1e10 for x in row] for row in atoms["lattice_vectors"]]
+    positions = [[x * 1e10 for x in row] for row in atoms["positions"]]
+    labels = atoms["labels"]
+    det = (cell[0][0] * (cell[1][1] * cell[2][2] - cell[1][2] * cell[2][1])
+           - cell[0][1] * (cell[1][0] * cell[2][2] - cell[1][2] * cell[2][0])
+           + cell[0][2] * (cell[1][0] * cell[2][1] - cell[1][1] * cell[2][0]))
+    inverse = [[(cell[(j + 1) % 3][(i + 1) % 3] * cell[(j + 2) % 3][(i + 2) % 3]
+                 - cell[(j + 1) % 3][(i + 2) % 3] * cell[(j + 2) % 3][(i + 1) % 3]) / det for j in range(3)]
+               for i in range(3)]
+    fractional = [[sum(p[k] * inverse[k][i] for k in range(3)) for i in range(3)] for p in positions]
+    if wrap_mode == "wrap":
+        fractional = [[f % 1.0 for f in row] for row in fractional]
+        positions = [[sum(f[k] * cell[k][i] for k in range(3)) for i in range(3)] for f in fractional]
+    lengths = [math.sqrt(sum(x * x for x in v)) for v in cell]
+    angle = lambda a, b: math.degrees(math.acos(sum(x * y for x, y in zip(cell[a], cell[b])) / lengths[a] / lengths[b]))
+    angles = [angle(1, 2), angle(0, 2), angle(0, 1)]
+    if fmt == "xyz":
+        lattice = " ".join(f"{x:.6f}" for row in cell for x in row)
+        lines = [str(len(labels)), f'Lattice="{lattice}" Properties=species:S:1:pos:R:3 pbc="T T T"']
+        lines += [f"{label} {x:.8f} {y:.8f} {z:.8f}" for label, (x, y, z) in zip(labels, positions)]
+    elif fmt == "pdb":
+        lines = ["CRYST1" + "".join(f"{v:9.3f}" for v in lengths) + "".join(f"{v:7.2f}" for v in angles) + " P 1"]
+        lines += [f"ATOM  {i:5d} {label:>4} MOL     1    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {label:>2}"
+                  for i, (label, (x, y, z)) in enumerate(zip(labels, positions), start=1)]
+    else:
+        formula = "".join(f"{label}{labels.count(label)}" for label in dict.fromkeys(labels))
+        lines = [f"data_{formula}"]
+        lines += [f"_cell_length_{n}       {v:.5f}" for n, v in zip("abc", lengths)]
+        lines += [f"_cell_angle_{n}    {v:.5f}" for n, v in zip(("alpha", "beta", "gamma"), angles)]
+        lines += ["", "_symmetry_space_group_name_H-M    'P 1'", "", "loop_", "  _atom_site_label",
+                  "  _atom_site_type_symbol", "  _atom_site_fract_x", "  _atom_site_fract_y", "  _atom_site_fract_z"]
+        lines += [f"  {label}{i} {label} {f[0]:.5f} {f[1]:.5f} {f[2]:.5f}"
+                  for i, (label, f) in enumerate(zip(labels, fractional), start=1)]
+    return ("\n".join(lines) + "\n").encode()
+
+
 def _sort_key(value):
     return (value is None, value)
 
@@ -240,6 +322,7 @@ class FakeNomad:
                 "section_defs": _section_defs(archive, self.schemas)}
             self.uploads[meta["upload_id"]]["entries"] += 1
         self._index_references()
+        self._index_search_quantities()
         self.polls: dict[str, int] = {}
         self.requests: list[tuple[str, str]] = []
         self.datasets: dict[str, dict] = {}
@@ -325,6 +408,21 @@ class FakeNomad:
                 "upload_create_time": self.created.get(upload_id, "2026-11-27T09:00:00+00:00"),
                 "entry_create_time": "2026-11-27T12:00:00+00:00", "section_defs": _section_defs(archive, self.schemas)}
 
+    def _index_search_quantities(self):
+        """NOMAD indexes the quantities of plugin data as ``search_quantities`` (``data.<path>#<class>``)."""
+        for entry_id, entry in self.entries.items():
+            data = self.archives[entry_id].get("data") or {}
+            root = data.get("m_def")
+            if not isinstance(root, str) or _plugin_spec(root, self.schemas) is None:
+                continue
+            found = []
+            for name, path, dtype, _, _ in _dynamic_quantities(root, self.schemas):
+                key = {"float": "float_value", "int": "int_value", "boolean": "bool_value",
+                       "timestamp": "datetime_value"}.get(dtype, "str_value")
+                for value in _get({"data": data}, path):
+                    found.append({"id": name, "path_archive": path, key: value})
+            entry["search_quantities"] = found
+
     def _index_references(self):
         """NOMAD indexes the references each archive makes as ``entry_references``."""
         for entry_id, entry in self.entries.items():
@@ -347,6 +445,7 @@ class FakeNomad:
         """Processing: each new vasprun.xml becomes an entry with the example relaxation's archive."""
         self._parse_archive_files(upload_id)
         self._index_references()
+        self._index_search_quantities()
         folder = self.server / upload_id
         for path in sorted(folder.rglob("vasprun.xml")):
             mainfile = path.relative_to(folder).as_posix()
@@ -384,6 +483,46 @@ class FakeNomad:
             return self._datasets(request, path, body)
         if path == "/info":
             return httpx.Response(200, json=self.info)
+        if path.startswith("/systems/"):
+            entry_id = path.removeprefix("/systems/")
+            archive = self.archives.get(entry_id)
+            params = request.url.params
+            node = archive
+            try:
+                for part in params["path"].strip("/").split("/"):
+                    node = node[int(part)] if isinstance(node, list) else node[part]
+                atoms = node["atoms"]
+            except (KeyError, IndexError, TypeError, ValueError):
+                return httpx.Response(404, json={"detail": "The given path does not point to a system."})
+            return httpx.Response(200, content=_structure_file(atoms, params.get("format", "cif"),
+                                                               params.get("wrap_mode", "original")))
+        if path == "/suggestions":
+            text = (body.get("input") or "").lower()
+            reply = {}
+            for spec in body.get("quantities") or []:
+                values = {str(v) for e in self.entries.values() for v in _field_values(e, spec["name"])}
+                matching = sorted((v for v in values if v.lower().startswith(text)), key=lambda v: (len(v), v))
+                reply[spec["name"]] = [{"value": v, "weight": 1.0} for v in matching[:spec.get("size", 5)]]
+            return httpx.Response(200, json=reply)
+        if path == "/apps/search-quantities":
+            static = [
+                {"quantity": "entry_type", "description": "The main schema definition.", "dtype": "string",
+                 "aggregatable": True},
+                {"quantity": "results.material.elements",
+                 "description": "Names of the different elements present in the structure.", "dtype": "enum",
+                 "aggregatable": True, "repeats": True},
+                {"quantity": "results.eln.lab_ids", "description": "The laboratory specific id for any item.",
+                 "dtype": "string", "aggregatable": True, "repeats": True},
+            ]
+            roots = {(self.archives[e].get("data") or {}).get("m_def") for e in self.entries}
+            dynamic = [{"quantity": name, "description": text, "dtype": dtype, "unit": unit, "dynamic": True}
+                       for root in sorted(r for r in roots if isinstance(r, str) and _plugin_spec(r, self.schemas))
+                       for name, _, dtype, unit, text in _dynamic_quantities(root, self.schemas)]
+            wanted = body.get("query") or {}
+            hits = [q for q in static + dynamic
+                    if (not wanted.get("input") or wanted["input"] in q["quantity"])
+                    and (wanted.get("aggregatable") is None or q.get("aggregatable", False) == wanted["aggregatable"])]
+            return httpx.Response(200, json=hits[:(body.get("pagination") or {}).get("page_size", 10)])
         if path.startswith("/schemas/"):
             name = path.removeprefix("/schemas/").split("@", 1)[0]
             if name in self.schemas:

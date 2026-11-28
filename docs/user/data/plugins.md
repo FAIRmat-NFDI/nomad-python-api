@@ -132,7 +132,7 @@ an XPS measurement, and an angle-resolved one:
         instruments  InstrumentReference[]       A section used for referencing an Instrument.
         results      MeasurementResult[]         A section for the results of an `Measurement` process.
         samples      CompositeSystemReference[]  A section used for referencing a CompositeSystem.
-        regions      Region[]
+        regions      Region[]                    A core-level region of an XPS measurement.
     ```
 
     The members of `basesections.Measurement` come with it; the plugin adds the last
@@ -207,14 +207,58 @@ an XPS measurement, and an angle-resolved one:
 
     Prints `['AngleResolvedXPS', 'XPSMeasurement', 'Measurement', 'Activity']` and `True <Quantity 60.0 deg> 0.3467`.
 
-## Search by plugin class { #search }
+## Search plugin data { #search }
 
-```python
---8<-- "tests/snippets/data/test_plugins.py:plugins_search"
-```
+=== "By class"
 
-Prints `['E_arxps', 'E_xps']` twice: `of_type()` finds a class and its subclasses, and
-built-in bases such as `Measurement` find the plugin's entries too.
+    ```python
+    --8<-- "tests/snippets/data/test_plugins.py:plugins_search"
+    ```
+
+    Prints `['E_arxps', 'E_xps']` twice: `of_type()` finds a class and its subclasses,
+    and built-in bases such as `Measurement` find the plugin's entries too.
+
+=== "By a plugin quantity"
+
+    ```python
+    --8<-- "tests/snippets/data/test_plugins.py:plugins_search_fields"
+    ```
+
+    Prints `data.excitation_energy#hu_lab.schema_packages.xps.XPSMeasurement`, then
+    `['E_xps']`, `['E_xps']`, and `['E_arxps']`. NOMAD indexes a plugin's quantities as
+    `data.<path>#<class>`; `F.of(cls)` starts such fields, checks their names, and converts
+    values to the definition's units (1.4 keV is compared as 1400 eV). A field of
+    `XPSMeasurement` finds entries whose `data` is that class, not its subclasses; use
+    `F.of(AngleResolvedXPS)` for those.
+
+=== "What can be searched"
+
+    ```python
+    --8<-- "tests/snippets/data/test_plugins.py:plugins_search_quantities"
+    ```
+
+    Prints:
+
+    ```text
+    Search quantities (catalog)
+      Search quantities (8)
+        data.regions.peaks.label#hu_lab.schema_packages.xps.AngleResolvedXPS     string                 dynamic  The chemical state the component is ass…
+        data.regions.peaks.position#hu_lab.schema_packages.xps.AngleResolvedXPS  float [electron_volt]  dynamic  Binding energy of the peak maximum.
+        data.regions.peaks.fwhm#hu_lab.schema_packages.xps.AngleResolvedXPS      float [electron_volt]  dynamic  Full width at half maximum.
+        data.regions.peaks.area#hu_lab.schema_packages.xps.AngleResolvedXPS      float                  dynamic  Integrated area after background subtra…
+        data.regions.peaks.label#hu_lab.schema_packages.xps.XPSMeasurement       string                 dynamic  The chemical state the component is ass…
+        data.regions.peaks.position#hu_lab.schema_packages.xps.XPSMeasurement    float [electron_volt]  dynamic  Binding energy of the peak maximum.
+        data.regions.peaks.fwhm#hu_lab.schema_packages.xps.XPSMeasurement        float [electron_volt]  dynamic  Full width at half maximum.
+        data.regions.peaks.area#hu_lab.schema_packages.xps.XPSMeasurement        float                  dynamic  Integrated area after background subtra…
+    ```
+
+=== "One field"
+
+    ```python
+    --8<-- "tests/snippets/data/test_plugins.py:plugins_search_field_describe"
+    ```
+
+    Prints the field's description, type `float`, and unit `electron_volt`.
 
 ## Your classes for a plugin { #your-classes }
 

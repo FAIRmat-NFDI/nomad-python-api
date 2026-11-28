@@ -44,10 +44,28 @@ class Field:
     compare a field to build a :class:`Condition`.
     """
 
-    __slots__ = ("_path", "_node", "_display")
+    __slots__ = ("_path", "_node", "_display", "_schema")
 
-    def __init__(self, path: tuple[str, ...] = (), node: Any = None, display: str | None = None) -> None:
-        self._path, self._node, self._display = path, node, display
+    def __init__(self, path: tuple[str, ...] = (), node: Any = None, display: str | None = None,
+                 schema: str | None = None) -> None:
+        self._path, self._node, self._display, self._schema = path, node, display, schema
+
+    def of(self, section: type) -> Field:
+        """Fields of a plugin section's data, searchable as NOMAD's ``data.<path>#<class>``.
+
+        ``F.of(XPSMeasurement).excitation_energy > 1400 * u.eV`` finds entries whose
+        ``data`` is that class (not its subclasses), with values compared in the
+        definition's units. ``deployment.search_quantities(dynamic=True)`` lists them and says
+        which are aggregatable.
+        """
+        if self._path:
+            raise TypeError("Start plugin fields from F: F.of(XPSMeasurement).regions.peaks.position.")
+        definition = getattr(section, "_m_definition", None) if isinstance(section, type) else None
+        name = definition.qualified_name if definition is not None else None
+        if name is None or name.startswith(("custom:", "../")):
+            raise TypeError("F.of() takes a section class with a full class name, such as one from an "
+                            "Oasis plugin (deployment.schema_packages[...].section(...)).")
+        return Field(("data",), definition, schema=name)
 
     # navigation
     def __getattr__(self, name: str) -> Field:
@@ -60,13 +78,13 @@ class Field:
             raise AttributeError(f"{self.path} is a quantity; it has no field {name!r}.")
         children = self._children()
         if children is None:                         # definitions not available: accept any name
-            return Field(self._path + (name,), None)
+            return Field(self._path + (name,), None, schema=self._schema)
         if name not in children:
             close = difflib.get_close_matches(name, list(children), n=3)
             hint = f" Did you mean {', '.join(close)}?" if close else ""
             where = self.path or "Entry metadata"
             raise AttributeError(f"{where} has no searchable field {name!r}.{hint}")
-        return Field(self._path + (name,), children[name])
+        return Field(self._path + (name,), children[name], schema=self._schema)
 
     def _children(self) -> dict[str, Any] | None:
         if not self._path:
@@ -78,8 +96,11 @@ class Field:
             children["results"] = results
             return children
         if isinstance(self._node, SectionDefinition):
+            from ..models._definitions import definition_of
+
             children = dict(self._node.all_quantities)
-            children.update({k: _definition(v.section) for k, v in self._node.all_sub_sections.items()})
+            children.update({k: _definition(v.section) or definition_of(v.section)
+                             for k, v in self._node.all_sub_sections.items()})
             return children
         return None
 
@@ -114,8 +135,20 @@ class Field:
 
     @property
     def path(self) -> str:
-        """The dotted name NOMAD's search uses, such as ``results.material.elements``."""
-        return ".".join(self._path)
+        """The dotted name NOMAD's search uses, such as ``results.material.elements``
+        (for plugin fields ``data.<path>#<class>``)."""
+        dotted = ".".join(self._path)
+        return f"{dotted}#{self._schema}" if self._schema else dotted
+
+    def suggest(self, text: str, *, client: NomadClient, size: int = 5) -> list[Any]:
+        """Values of this field that complete ``text``, best first (``POST /suggestions``, ``suggestions:read``).
+
+        For fields with suggestions, such as ``results.material.elements`` or
+        ``results.material.chemical_formula_hill``.
+        """
+        if not isinstance(self._node, QuantityDefinition) or self._schema:
+            raise TypeError(f"{self.path or 'F'} has no suggestions; suggest values of a metadata quantity.")
+        return client.entries.get_suggestions(quantities=[self.path], input=text, size=size).get(self.path, [])
 
     @property
     def definition(self) -> QuantityDefinition | SectionDefinition | None:
@@ -125,7 +158,7 @@ class Field:
         """The same field, reported in ``unit`` by ``get_values`` and ``to_table``."""
         if isinstance(self._node, QuantityDefinition) and self._node.unit:
             units.unit(unit)  # fails early for unknown units
-        return Field(self._path, self._node, unit)
+        return Field(self._path, self._node, unit, schema=self._schema)
 
     # conditions
     def _quantity(self) -> QuantityDefinition | None:

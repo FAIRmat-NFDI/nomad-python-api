@@ -147,6 +147,34 @@ class _Describe:
         return describe
 
 
+_SYSTEMS = ("runschema.system.System", "nomad.datamodel.results.System")
+
+
+class _Download:
+    """``download()`` exists on systems only (``run.system``, ``results.material.topology``)."""
+
+    def __get__(self, section: Section | None, owner: type) -> Any:
+        if section is None:
+            return self
+        definition = section._definition()
+        if definition is None or definition.qualified_name not in _SYSTEMS or section._entry is None:
+            raise AttributeError("download")      # other sections: as if the name did not exist
+
+        def download(*, format: Any = "cif", wrap_mode: Any = "original", destination: Any = None) -> Any:
+            """A structure file of this system (``systems:read``): CIF, XYZ, or PDB, lengths in ångström.
+
+            ``format`` is a ``StructureFormat``, ``wrap_mode`` a ``WrapMode``. Returns the bytes,
+            or writes them to ``destination`` and returns its path.
+            """
+            operations = section._entry._data._client.entries
+            if destination is None:
+                return operations.get_system(section._entry.id, path=section.m_path(), format=format,
+                                             wrap_mode=wrap_mode)
+            return operations.download_system(section._entry.id, path=section.m_path(), destination=destination,
+                                              format=format, wrap_mode=wrap_mode, replace_existing=True)
+        return download
+
+
 class Section:
     """One section of an archive. Read quantities and subsections as attributes.
 
@@ -273,6 +301,7 @@ class Section:
 
     describe = _Describe()
     m_describe = _Describe()
+    download = _Download()
 
     @property
     def m_parent(self) -> Section | None:

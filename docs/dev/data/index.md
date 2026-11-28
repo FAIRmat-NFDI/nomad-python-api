@@ -383,6 +383,17 @@ flowchart LR
 | `/info` replies are accepted up to 16 MiB (Central's is about 270 KB, above the 256 KiB default) | `info/__init__.py` |
 | The generated classes do not know reference targets yet: the 2.0.1 snapshot records references as `{"type": "reference"}`; re-exporting it with targets needs the codegen environment | `tools/codegen` |
 
+### Structures, suggestions, and plugin quantities
+
+| Rule | Where |
+| --- | --- |
+| `download()` exists only on `runschema.system.System` and `results.System` sections: a descriptor raises `AttributeError` elsewhere, so the name behaves as absent (no generated definition uses `download`) | `data/_archive.py` (`_Download`) |
+| System paths accept `run/0/system/-1`, `/run/0/system/-1`, and `A.run[0].system[-1]`; anything else raises before a request | `entries/_operations.py` (`system_path`) |
+| `F.of(cls)` fields carry the class name and render as `data.<path>#<class>`; values convert to the plugin definition's units. Checked on Central: `data.jv.light_intensity#perovskite_solar_cell_database.schema.PerovskiteSolarCell` with `gte` returns entries; terms aggregations of that float quantity are refused | `data/_query.py` (`Field.of`) |
+| Building a plugin class also builds the subsections already in its `$defs`, so `F.of()` fields below it know their definitions | `PluginSchemas.lookup` |
+| The fake server indexes plugin data as `search_quantities` (`id`, `path_archive`, `*_value`), builds CIF/XYZ/PDB from fixture systems, and answers suggestions by prefix | `tests/snippets/data/conftest.py` |
+| `/info`, `/schemas`, `/systems`, `/suggestions`, `/apps/search-quantities` are in the recorded OpenAPI contract | `tests/unit/contract/` |
+
 ### Schema objects
 
 | Rule | Where |

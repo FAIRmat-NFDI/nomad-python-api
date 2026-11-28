@@ -7,8 +7,11 @@ from os import PathLike
 from pathlib import Path
 from typing import Any
 
+import re
+from enum import Enum
+
 import httpx
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .._core._files import write_file
 from .._core._ids import EntryLike, resource_id
@@ -30,6 +33,8 @@ from ._models import (
 )
 
 _OWNERS = {"public", "visible", "shared", "user", "staging", "all", "admin"}
+_SYSTEM_PATH = re.compile(r"(?:run/-?\d+/system|results/material/topology)/-?\d+")
+_STRUCTURE_LIMIT = 64 * 1024 * 1024
 _R, _W = frozenset({Scope.ENTRIES_READ}), frozenset({Scope.ENTRIES_WRITE})
 _ONE = "/entries/{entry_id}"
 ARCHIVE_RESPONSE_LIMIT = 32 * 1024 * 1024
@@ -57,6 +62,62 @@ _OPS = {op.info.name.split(".", 1)[1]: op for op in (
     _op("download_raw_query", "Search entries and download their raw files as zip.", _R, "POST",
         "/entries/raw/query"),
 )}
+
+
+_SPECIAL = {op.info.name.split(".", 1)[1]: op for op in (
+    Operation(OperationInfo("entries.get_system", "Build a structure file from a system in an entry.",
+                            frozenset({Scope.SYSTEMS_READ})), "GET", "/systems/{entry_id}"),
+    Operation(OperationInfo("entries.get_suggestions", "Suggest values of search quantities for an input.",
+                            frozenset({Scope.SUGGESTIONS_READ})), "POST", "/suggestions"),
+    Operation(OperationInfo("entries.search_quantities", "List the searchable quantities of an app.",
+                            frozenset({Scope.APPS_READ})), "POST", "/apps/search-quantities"),
+)}
+_OPS.update(_SPECIAL)
+
+
+class StructureFormat(str, Enum):
+    """File formats of ``GET /systems`` (NOMAD's ``FormatEnum``)."""
+
+    CIF = "cif"
+    XYZ = "xyz"     # extended XYZ: lattice vectors and periodic boundaries in the comment line
+    PDB = "pdb"
+
+
+class WrapMode(str, Enum):
+    """How ``GET /systems`` places atoms (NOMAD's ``WrapModeEnum``)."""
+
+    ORIGINAL = "original"
+    WRAP = "wrap"        # positions inside the cell
+    UNWRAP = "unwrap"    # the structure not split by cell boundaries
+
+
+class SearchQuantityInfo(BaseModel):
+    """A searchable quantity of an app (NOMAD's ``SearchQuantity``)."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore", hide_input_in_errors=True)
+
+    quantity: str
+    description: str | None = None
+    dtype: str | None = None
+    unit: str | None = None
+    shape: Any = None
+    aliases: tuple[str, ...] | None = None
+    aggregatable: bool = False
+    dynamic: bool = False
+    repeats: bool = False
+    nested: bool = False
+
+
+def system_path(path: Any) -> str:
+    """``run/0/system/-1`` from a section path, an ``A`` path, or text with ``/`` or ``.``."""
+    text = getattr(path, "path", path)
+    if not isinstance(text, str):
+        raise TypeError("Pass the system's path, such as 'run/0/system/-1' or A.run[0].system[-1].")
+    text = re.sub(r"\[(-?\d+)\]", r"/\1", text).replace(".", "/").strip("/")
+    if not _SYSTEM_PATH.fullmatch(text):
+        raise ValueError(f"{text!r} is not a system: NOMAD builds structure files from run/<i>/system/<j> and "
+                         "results/material/topology/<i>.")
+    return text
 
 
 def entry_id(target: object) -> str:
@@ -221,6 +282,72 @@ class EntryOperations:
                              overall_timeout)
 
     # ── shared request handling ─────────────────────────────────────────────
+    # ── structures, suggestions, search quantities ──────────────────────────
+    def _system_query(self, path: Any, format: StructureFormat | str, wrap_mode: WrapMode | str) -> httpx.QueryParams:
+        return httpx.QueryParams({"path": system_path(path), "format": StructureFormat(format).value,
+                                  "wrap_mode": WrapMode(wrap_mode).value})
+
+    def get_system(self, entry: EntryLike, *, path: Any, format: StructureFormat | str = StructureFormat.CIF,
+                   wrap_mode: WrapMode | str = WrapMode.ORIGINAL, max_bytes: int = _STRUCTURE_LIMIT,
+                   overall_timeout: float | None = None) -> bytes:
+        """``GET /systems/{entry_id}``: a structure file built from a system of the entry, in memory.
+
+        ``path`` points to ``run/<i>/system/<j>`` or ``results/material/topology/<i>``
+        (negative indices allowed); lengths in the file are in ångström.
+        """
+        chunks: list[bytes] = []
+        self._stream_system(entry, self._system_query(path, format, wrap_mode), chunks.append, max_bytes,
+                            overall_timeout)
+        return b"".join(chunks)
+
+    def download_system(self, entry: EntryLike, *, path: Any, destination: str | PathLike[str],
+                        format: StructureFormat | str = StructureFormat.CIF,
+                        wrap_mode: WrapMode | str = WrapMode.ORIGINAL, replace_existing: bool = False,
+                        max_bytes: int | None = None, overall_timeout: float | None = None) -> Path:
+        """``GET /systems/{entry_id}`` written to ``destination``; returns the file's path."""
+        query = self._system_query(path, format, wrap_mode)
+        saved, _ = write_file(destination, lambda write: self._stream_system(entry, query, write, max_bytes,
+                                                                             overall_timeout),
+                              replace_existing=replace_existing)
+        return saved
+
+    def _stream_system(self, entry: EntryLike, query: httpx.QueryParams, sink: Callable[[bytes], object],
+                       max_bytes: int | None, overall_timeout: float | None) -> int:
+        try:
+            return self._pipeline.stream(_OPS["get_system"], sink=sink, path_parameters={"entry_id": entry_id(entry)},
+                                         query=query, max_bytes=max_bytes, overall_timeout=overall_timeout)
+        except HttpResponseError as error:
+            if error.status_code != 404:
+                raise
+            failure = EntryNotFoundError(error.operation, 404)
+        raise failure
+
+    def get_suggestions(self, *, quantities: Sequence[Any], input: str, size: int = 5) -> dict[str, list[str]]:
+        """``POST /suggestions``: values of search quantities that complete ``input``, best first."""
+        names = [getattr(q, "path", q) for q in quantities]
+        if not names or not all(isinstance(n, str) and n for n in names):
+            raise ValueError("Name the quantities, such as quantities=[F.results.material.elements].")
+        body = {"quantities": [{"name": name, "size": size} for name in names], "input": input}
+        data = self._pipeline.send(_OPS["get_suggestions"], json_body=body)
+        if not isinstance(data, dict):
+            raise InvalidResponseError("entries.get_suggestions returned an invalid response.")
+        return {name: [s.get("value") for s in items if isinstance(s, dict) and s.get("value") is not None]
+                for name, items in data.items() if isinstance(items, list)}
+
+    def search_quantities(self, *, app_path: str = "entries", input: str | None = None,
+                          dtype: str | Sequence[str] | None = None, aggregatable: bool | None = None,
+                          page_size: int = 100) -> list[SearchQuantityInfo]:
+        """``POST /apps/search-quantities``: the quantities an app can search, including those plugins add."""
+        query = {k: v for k, v in (("input", input), ("dtype", dtype), ("aggregatable", aggregatable)) if v is not None}
+        body = {"app_path": app_path, "query": query, "pagination": {"page_size": page_size}}
+        data = self._pipeline.send(_OPS["search_quantities"], json_body=body, max_response_bytes=_STRUCTURE_LIMIT)
+        if not isinstance(data, list):
+            raise InvalidResponseError("entries.search_quantities returned an invalid response.")
+        try:
+            return [SearchQuantityInfo.model_validate(item) for item in data]
+        except ValidationError:
+            raise InvalidResponseError("entries.search_quantities returned an invalid response.") from None
+
     def _read(self, operation: Operation, model: type[BaseModel] | None, *, path: Mapping[str, str] | None = None,
               query: httpx.QueryParams | None = None, body: dict[str, Any] | None = None,
               max_response_bytes: int | None = None) -> Any:

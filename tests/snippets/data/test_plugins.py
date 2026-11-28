@@ -131,7 +131,7 @@ def test_class(client, capsys):
         '    instruments  InstrumentReference[]       A section used for referencing an Instrument.',
         '    results      MeasurementResult[]         A section for the results of an `Measurement` process.',
         '    samples      CompositeSystemReference[]  A section used for referencing a CompositeSystem.',
-        '    regions      Region[]',
+        '    regions      Region[]                    A core-level region of an XPS measurement.',
     ]
 
 
@@ -326,4 +326,64 @@ def test_extend(client, hu_lab_schemas, capsys):
     assert lines(capsys) == [
         'DepthProfileXPS True True',
         'XPS depth profile <Quantity 60.0 s> <Quantity 1486.6 eV>',
+    ]
+
+
+# ── search plugin quantities ───────────────────────────────────────────────────
+def test_search_quantities(client, capsys):
+    client, u, Deployment, Entries, Entry, Project, basesections = client
+    # --8<-- [start:plugins_search_quantities]
+    print(Deployment(client=client).search_quantities(dynamic=True, text="peaks").describe())
+    # --8<-- [end:plugins_search_quantities]
+    assert lines(capsys) == [
+        'Search quantities (catalog)',
+        '  Search quantities (8)',
+        '    data.regions.peaks.label#hu_lab.schema_packages.xps.AngleResolvedXPS     string                 dynamic  The chemical state the component is ass…',
+        '    data.regions.peaks.position#hu_lab.schema_packages.xps.AngleResolvedXPS  float [electron_volt]  dynamic  Binding energy of the peak maximum.',
+        '    data.regions.peaks.fwhm#hu_lab.schema_packages.xps.AngleResolvedXPS      float [electron_volt]  dynamic  Full width at half maximum.',
+        '    data.regions.peaks.area#hu_lab.schema_packages.xps.AngleResolvedXPS      float                  dynamic  Integrated area after background subtra…',
+        '    data.regions.peaks.label#hu_lab.schema_packages.xps.XPSMeasurement       string                 dynamic  The chemical state the component is ass…',
+        '    data.regions.peaks.position#hu_lab.schema_packages.xps.XPSMeasurement    float [electron_volt]  dynamic  Binding energy of the peak maximum.',
+        '    data.regions.peaks.fwhm#hu_lab.schema_packages.xps.XPSMeasurement        float [electron_volt]  dynamic  Full width at half maximum.',
+        '    data.regions.peaks.area#hu_lab.schema_packages.xps.XPSMeasurement        float                  dynamic  Integrated area after background subtra…',
+    ]
+
+
+def test_search_fields(client, capsys):
+    client, u, Deployment, Entries, Entry, Project, basesections, = client
+    # --8<-- [start:plugins_search_fields]
+    from nomad_python_api.data import F
+
+    package = Deployment(client=client).schema_packages["hu_lab"]
+    XPSMeasurement = package.section("XPSMeasurement")
+    AngleResolvedXPS = package.section("AngleResolvedXPS")
+
+    energy = F.of(XPSMeasurement).excitation_energy
+    print(energy.path)
+    print([e.id for e in Entries(client=client).filter(energy > 1.4 * u.keV)])
+    oxide = F.of(XPSMeasurement).regions.peaks.position.between(103 * u.eV, 104 * u.eV)
+    print([e.id for e in Entries(client=client).filter(oxide)])
+    print([e.id for e in Entries(client=client).filter(F.of(AngleResolvedXPS).take_off_angle >= 45 * u.degree)])
+    # --8<-- [end:plugins_search_fields]
+    assert lines(capsys) == [
+        'data.excitation_energy#hu_lab.schema_packages.xps.XPSMeasurement',
+        "['E_xps']",
+        "['E_xps']",
+        "['E_arxps']",
+    ]
+
+
+def test_search_field_describe(client, capsys):
+    client, u, Deployment, Entries, Entry, Project, basesections = client
+    # --8<-- [start:plugins_search_field_describe]
+    from nomad_python_api.data import F
+
+    XPSMeasurement = Deployment(client=client).schema_packages["hu_lab"].section("XPSMeasurement")
+    print(F.of(XPSMeasurement).regions.peaks.position.describe())
+    # --8<-- [end:plugins_search_field_describe]
+    assert lines(capsys) == [
+        'data.regions.peaks.position#hu_lab.schema_packages.xps.XPSMeasurement (search field)',
+        '  Binding energy of the peak maximum.',
+        '  type  float',
+        '  unit  electron_volt',
     ]

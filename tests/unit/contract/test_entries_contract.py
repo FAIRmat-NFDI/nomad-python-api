@@ -25,6 +25,12 @@ def test_entry_operations_match_the_openapi_contract(nomad_http, contract, tmp_p
             return httpx.Response(200, json={"entry_id": "E1", "data": ARCHIVE})
         if path.endswith("/archive/query"):
             return httpx.Response(200, json={"pagination": {"total": 1}, "data": [ARCHIVE]})
+        if "/systems/" in path:
+            return httpx.Response(200, content=b"data_Si2\n")
+        if path.endswith("/suggestions"):
+            return httpx.Response(200, json={"results.material.elements": [{"value": "Si", "weight": 1.0}]})
+        if path.endswith("/apps/search-quantities"):
+            return httpx.Response(200, json=[{"quantity": "entry_type"}])
         if path.endswith("/edit"):
             return httpx.Response(200, json={"verify_only": True})
         if path.endswith("/query"):
@@ -51,6 +57,11 @@ def test_entry_operations_match_the_openapi_contract(nomad_http, contract, tmp_p
                        re_pattern=".*", include_files=["OUTCAR"])
         e.download_raw_file("E1", "OUTCAR", destination=tmp_path / "OUTCAR", offset=0, length=3, decompress=False)
         e.download_raw_query(destination=tmp_path / "q.zip", owner="visible", query={}, files={"compress": True})
+        assert e.get_system("E1", path="run/0/system/-1", format="xyz", wrap_mode="wrap") == b"data_Si2\n"
+        e.download_system("E1", path="results/material/topology/0", destination=tmp_path / "s.cif")
+        assert e.get_suggestions(quantities=["results.material.elements"], input="S") == {
+            "results.material.elements": ["Si"]}
+        assert e.search_quantities(input="entry", aggregatable=True)[0].quantity == "entry_type"
 
     routes = {(r.method, contract.check(r)) for r in nomad_http.requests}
     assert {(op.method, op.path) for op in entry_ops._OPS.values()} <= routes

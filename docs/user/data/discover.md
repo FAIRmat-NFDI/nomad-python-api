@@ -171,6 +171,27 @@ pattern decide which files it reads.
 
     Prints `['Entries'] ['DosNormalizer', 'MetainfoNormalizer', 'SystemNormalizer', 'ResultsNormalizer'] {'VASP': 'https://www.vasp.at/'}`.
 
+## Search quantities { #search-quantities }
+
+```python
+--8<-- "tests/snippets/data/test_discover.py:discover_search_quantities"
+```
+
+Prints:
+
+```text
+Search quantities (catalog)
+  Search quantities (3)
+    entry_type                 string  The main schema definition.
+    results.material.elements  enum    Names of the different elements present in the structure.
+    results.eln.lab_ids        string  The laboratory specific id for any item.
+```
+
+The quantities an app of the web interface searches (`apps:read`); `app=` picks another
+app, `text=` filters by name. On an Oasis with plugins, the list includes the quantities
+the plugins' schemas define, marked `dynamic`; see
+[Search plugin quantities](plugins.md#search).
+
 ## describe() everywhere { #describe }
 
 | Call | Describes | Requests |
