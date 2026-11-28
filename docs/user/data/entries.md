@@ -180,6 +180,16 @@ definitions. See [Search entries and build tables](search.md) for every conditio
     Prints `relax/vasprun.xml parsers/vasp GeometryOptimization` and `Si2 2026-11-18`:
     nested metadata are sections and times are `datetime`.
 
+=== "describe()"
+
+    ```python
+    --8<-- "tests/snippets/data/test_discover.py:describe_metadata"
+    ```
+
+    Prints every metadata field the entry has, with its type, value, and NOMAD's
+    description; `entry.describe()` summarizes the entry. See
+    [Describe data](discover.md#data).
+
 === "REST JSON"
 
     ```python

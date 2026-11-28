@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from ._objects import _Bound
 
 if TYPE_CHECKING:
+    from .._describe import Description
     from ..datasets._models import Dataset as DatasetRecord
     from ..identity._user import User
     from .._client import NomadClient
@@ -191,6 +192,21 @@ class Dataset(_Bound):
     def refresh(self) -> Dataset:
         self._record = self._data._client.datasets.get(self.id)
         return self
+
+    def describe(self) -> Description:
+        """Name, DOI, owner, size, and the projects the entries come from (up to three requests)."""
+        from .._describe import Description, Row, preview
+
+        record = self.record
+        facts = [("name", record.dataset_name or ""), ("DOI", record.doi or "none"),
+                 ("type", record.dataset_type or ""), ("owner", record.user_id or "")]
+        if record.dataset_create_time:
+            facts.append(("created", preview(record.dataset_create_time)))
+        entries = self.entries
+        facts.append(("entries", str(entries.count())))
+        rows = tuple(Row(project.id) for project in entries.projects())
+        return Description(self.id, "dataset", facts=tuple(fact for fact in facts if fact[1]),
+                           groups=(("Projects", rows),) if rows else ())
 
     def __repr__(self) -> str:
         if self._record is None:

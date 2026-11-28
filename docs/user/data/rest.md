@@ -108,6 +108,12 @@ a required argument for archive reads.
 Entries join a dataset through their `datasets` metadata:
 `POST /entries/edit` with `{"metadata": {"datasets": {"add": [dataset_id]}}}`.
 
+## Deployment information { #info-rest }
+
+| SDK method | REST route and scope | Inputs | Success |
+| --- | --- | --- | --- |
+| `info.get()` | `GET /info`, `info:read` | — | `200` with `version`, `deployment`, `oasis`, `parsers`, `metainfo_packages`, `codes`, `normalizers`, `plugin_entry_points`, `plugin_packages`, `statistics` |
+
 ## Schemas { #metainfo-rest }
 
 | SDK method | REST route and scope | Inputs | Success |

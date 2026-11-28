@@ -21,6 +21,7 @@ from .._core._references import Reference
 from ..models._definitions import SectionDefinition, convert_value, section_class
 
 if TYPE_CHECKING:
+    from .._describe import Description
     from ._objects import Entry
     from ._query import EntryQuery
 
@@ -117,6 +118,26 @@ class ArchiveReference(str):
         return (str, (str(self),))
 
 
+class _Describe:
+    """``describe()`` on a section class describes its definition; on a section, also its values."""
+
+    def __get__(self, section: Section | None, owner: type) -> Any:
+        if section is None:
+            def describe(*, inherited: bool = True, depth: int = 0) -> Description:
+                definition = getattr(owner, "_m_definition", None)
+                if definition is None:
+                    raise TypeError(f"{owner.__name__} has no NOMAD definition to describe.")
+                return definition.describe(inherited=inherited, depth=depth)
+            describe.__doc__ = (f"The definition of {owner.__name__}: description, bases, quantities with types "
+                                "and units, and subsections. depth=1 also describes the subsections' sections.")
+        else:
+            def describe(*, inherited: bool = True, depth: int = 0) -> Description:
+                return describe_data(section, inherited=inherited, depth=depth)
+            describe.__doc__ = ("This section's values (with units) and subsections, and which members of its "
+                                "definition are empty. depth=1 also describes the subsections.")
+        return describe
+
+
 class Section:
     """One section of an archive. Read quantities and subsections as attributes.
 
@@ -128,7 +149,9 @@ class Section:
 
     SDK helpers start with ``m_`` (as in NOMAD's metainfo), so they never hide a
     schema name: ``m_path()``, ``m_parent``, ``m_resolve()``, ``m_reference``,
-    ``m_keys()``, ``m_to_dict()``, ``m_definition``.
+    ``m_keys()``, ``m_to_dict()``, ``m_definition``. ``describe()`` (also
+    ``m_describe()``) works on the class and on a section; a schema member named
+    ``describe`` stays readable as ``section["describe"]``.
     """
 
     __slots__ = ("_entry", "_path", "_values")
@@ -198,7 +221,8 @@ class Section:
         definition = self._definition()
         defined = set(definition.all_quantities) | set(definition.all_sub_sections) if definition else set()
         return sorted(set(self._values) | defined | {"m_keys", "m_to_dict", "m_path", "m_parent", "m_resolve",
-                                                     "m_reference", "m_entry", "m_definition"})
+                                                     "m_reference", "m_entry", "m_definition", "describe",
+                                                     "m_describe"})
 
     def _definition(self) -> SectionDefinition | None:
         return getattr(type(self), "_m_definition", None)
@@ -237,6 +261,9 @@ class Section:
     def m_definition(self) -> SectionDefinition | None:
         """The NOMAD definition: quantities with types, units, and descriptions; ``None`` if unknown."""
         return self._definition()
+
+    describe = _Describe()
+    m_describe = _Describe()
 
     @property
     def m_parent(self) -> Section | None:
@@ -317,6 +344,25 @@ class SectionList:
 
     def m_to_dict(self) -> list[dict[str, Any]]:
         return _copy(self._items)
+
+    def describe(self, *, inherited: bool = True, depth: int = 0) -> Description:
+        """The sections in this list, each with its type and first names; ``depth=1`` describes the first one."""
+        from .._describe import Description, Row
+        from ..models._definitions import definition_of
+
+        target = definition_of(self._hint)
+        rows = []
+        for index, item in enumerate(self[:20]):
+            names = [k for k in item._values if k != "m_def"]
+            rows.append(Row(f"[{index}]", type(item).__name__,
+                            ", ".join(names[:5]) + (", …" if len(names) > 5 else "")))
+        facts = [("sections", str(len(self._items)))]
+        if target is not None:
+            facts.append(("type", target.name))
+        children = (describe_data(self[0], inherited=inherited, depth=depth - 1),) if depth and self._items else ()
+        name = self._path[-1] if self._path else "list"
+        return Description(str(name), "list", name=self.m_path(), text=target.description if target else "",
+                           facts=tuple(facts), groups=(("Items", tuple(rows)),) if rows else (), children=children)
 
     def __repr__(self) -> str:
         return f"<SectionList {self.m_path()}: {len(self._items)} sections>"
@@ -401,6 +447,51 @@ class ArchiveRoot(Section):
 
 def _describe(node: Any) -> str:
     return node.m_path() if isinstance(node, (Section, SectionList)) else f"the value {node!r}"
+
+
+def describe_data(section: Section, *, inherited: bool = True, depth: int = 0) -> Description:
+    """What a section holds: values with units, subsections, and the members that are empty."""
+    from .._describe import Description, Row, preview, quantity_kind
+    from ..models._definitions import base_names, sub_kind
+
+    if type(depth) is not int or depth < 0:
+        raise ValueError("depth must be 0 or a positive whole number.")
+    definition = section._definition()
+    quantities = (definition.all_quantities if inherited else definition.quantities) if definition else {}
+    subs = (definition.all_sub_sections if inherited else definition.sub_sections) if definition else {}
+    root = isinstance(section, ArchiveRoot)
+    present = [name for name in (section._values if root else section.m_keys()) if name != "m_def"]
+    values, sections, children = [], [], []
+    for name in present:
+        value = section[name]
+        if isinstance(value, (Section, SectionList)):
+            sub = subs.get(name)
+            count = f"{len(value)} section{'' if len(value) == 1 else 's'}" if isinstance(value, SectionList) else "1 section"
+            sections.append(Row(name, sub_kind(sub) if sub else type(value).__name__, count))
+            if depth:
+                child = value[0] if isinstance(value, SectionList) and len(value) else value
+                if isinstance(child, Section):
+                    children.append(describe_data(child, inherited=inherited, depth=depth - 1))
+        else:
+            quantity = quantities.get(name)
+            values.append(Row(name, quantity_kind(quantity) if quantity else type(value).__name__, preview(value),
+                              quantity.description if quantity else ""))
+    facts = []
+    if definition is not None:
+        bases = base_names(definition)
+        if bases:
+            facts.append(("extends", ", ".join(bases)))
+        empty = [name for name in (*quantities, *subs) if name not in present]
+        if root:
+            facts.append(("loaded", ", ".join(present) or "nothing yet"))
+        elif empty:
+            facts.append(("empty", ", ".join(empty[:10]) + (f", … ({len(empty)} in all)" if len(empty) > 10 else "")))
+    entry = section._entry
+    where = f"{section.m_path()} of {entry.id}" if entry is not None else "(new)"
+    groups = tuple(group for group in (("Values", tuple(values)), ("Subsections", tuple(sections))) if group[1])
+    title = definition.name if definition is not None else "Section"
+    return Description(title, "data", name=where, text=definition.description if definition else "",
+                       facts=tuple(facts), groups=groups, children=tuple(children))
 
 
 def _merge_into(target: dict[str, Any], source: dict[str, Any]) -> None:

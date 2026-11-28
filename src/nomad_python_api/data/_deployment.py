@@ -1,0 +1,395 @@
+"""What a deployment offers: ``Deployment(client=client)``, the same object as ``client.data.deployment``.
+
+Everything comes from one ``GET /info`` request (read once, ``refresh()`` reads again):
+the NOMAD version, whether it is an Oasis, its parsers (with the file patterns they
+match), its plugin packages and their entry points (schema packages, apps,
+normalizers, …), and the codes it supports. Every object has ``describe()``.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
+
+from .._describe import Description, Row, first_sentence
+
+if TYPE_CHECKING:
+    from .._client import NomadClient
+    from ..info import DeploymentInfo, PluginPackageInfo
+    from ._objects import Data
+
+__all__ = ["App", "Catalog", "Deployment", "EntryPoint", "Normalizer", "Parser", "Plugin", "SchemaPlugin"]
+
+T = TypeVar("T", bound="_Item")
+
+
+class _Item:
+    """Something a deployment has, with a name and a description."""
+
+    kind = "item"
+
+    def __init__(self, deployment: Deployment, name: str, description: str = "") -> None:
+        self._deployment, self.name, self.description = deployment, name, description or ""
+
+    def _keys(self) -> tuple[str, ...]:
+        return (self.name,)
+
+    def describe(self) -> Description:
+        return Description(self.name, self.kind, text=self.description, facts=self._facts())
+
+    def _facts(self) -> tuple[tuple[str, str], ...]:
+        return ()
+
+    def _row(self) -> Row:
+        return Row(self.name, text=self.description)
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} {self.name}>"
+
+
+class EntryPoint(_Item):
+    """A plugin entry point: what one plugin package adds to the deployment."""
+
+    kind = "entry point"
+
+    def __init__(self, deployment: Deployment, raw: dict[str, Any]) -> None:
+        super().__init__(deployment, str(raw.get("name") or raw.get("id")), str(raw.get("description") or ""))
+        self.id: str = str(raw.get("id", ""))
+        self.type: str = str(raw.get("entry_point_type", ""))
+        self.raw: dict[str, Any] = dict(raw)
+
+    @property
+    def plugin(self) -> Plugin | None:
+        """The plugin package that provides this entry point."""
+        package = self.raw.get("plugin_package")
+        return self._deployment.plugins.get(package) if package else None
+
+    def _keys(self) -> tuple[str, ...]:
+        return (self.name, self.id)
+
+    def _facts(self) -> tuple[tuple[str, str], ...]:
+        facts = [("id", self.id), ("type", self.type)]
+        if self.raw.get("plugin_package"):
+            facts.append(("plugin", str(self.raw["plugin_package"])))
+        return tuple(facts)
+
+
+class Parser(EntryPoint):
+    """A parser: which files it reads (``mainfile_name_re``, mime type, contents) and what it is.
+
+    ``matches(path, contents=None)`` applies NOMAD's checks: the file path must match
+    ``mainfile_name_re`` in full; with ``contents`` (the start of the file), the
+    contents pattern must match too. NOMAD also checks the mime type and siblings.
+    """
+
+    kind = "parser"
+
+    def __init__(self, deployment: Deployment, raw: dict[str, Any]) -> None:
+        super().__init__(deployment, raw)
+        full = str(raw.get("name") or raw.get("id"))
+        self.name = full.removeprefix("parsers/")
+        self.full_name = full
+        self.aliases: tuple[str, ...] = tuple(raw.get("aliases") or ())
+        self.mainfile_name_re: str | None = raw.get("mainfile_name_re")
+        self.mainfile_mime_re: str | None = raw.get("mainfile_mime_re")
+        self.mainfile_contents_re: str | None = raw.get("mainfile_contents_re")
+        self.built_in = not raw.get("plugin_package")
+
+    def _keys(self) -> tuple[str, ...]:
+        return (self.name, self.full_name, self.id, *self.aliases)
+
+    def matches(self, path: str, *, contents: str | bytes | None = None) -> bool:
+        """Whether NOMAD would consider ``path`` (relative to the project) a mainfile of this parser."""
+        if not self.mainfile_name_re or re.fullmatch(self.mainfile_name_re, path) is None:
+            return False
+        if contents is not None and self.mainfile_contents_re:
+            text = contents.decode("utf-8", "replace") if isinstance(contents, bytes) else contents
+            return re.search(self.mainfile_contents_re, text) is not None
+        return True
+
+    def _facts(self) -> tuple[tuple[str, str], ...]:
+        facts = [("full name", self.full_name)]
+        if self.id and self.id != self.full_name:
+            facts.append(("id", self.id))
+        facts.append(("plugin", str(self.raw.get("plugin_package") or "built in")))
+        for label, value in (("file name", self.mainfile_name_re), ("mime type", self.mainfile_mime_re),
+                             ("contents", self.mainfile_contents_re)):
+            if value:
+                facts.append((label, first_sentence(value, 70)))
+        if self.raw.get("supported_compressions"):
+            facts.append(("compressed", ", ".join(self.raw["supported_compressions"])))
+        return tuple(facts)
+
+    def _row(self) -> Row:
+        return Row(self.name, str(self.raw.get("plugin_package") or "built in"), text=self.description)
+
+
+class SchemaPlugin(EntryPoint):
+    """A schema package entry point: section definitions a plugin installs on the deployment.
+
+    ``module`` is the Python module its classes live in, such as ``runschema``.
+    """
+
+    kind = "schema package"
+
+    @property
+    def module(self) -> str:
+        return self.id.split(":", 1)[0]
+
+    def _keys(self) -> tuple[str, ...]:
+        return (self.name, self.id, self.module, str(self.raw.get("plugin_package") or ""))
+
+    def _row(self) -> Row:
+        return Row(self.name, self.module, text=self.description)
+
+
+class App(EntryPoint):
+    """A search app of the GUI: a label, a path, and the resource it searches."""
+
+    kind = "app"
+
+    def __init__(self, deployment: Deployment, raw: dict[str, Any]) -> None:
+        super().__init__(deployment, raw)
+        app = raw.get("app") if isinstance(raw.get("app"), dict) else {}
+        self.label: str = str(app.get("label") or self.name)
+        self.path: str = str(app.get("path") or "")
+        self.category: str = str(app.get("category") or "")
+        self.description = str(app.get("description") or self.description)
+        self.name = self.path or self.id
+
+    def _keys(self) -> tuple[str, ...]:
+        return (self.path, self.label, self.id)
+
+    def _row(self) -> Row:
+        return Row(self.path, self.label, self.category, self.description)
+
+
+class Normalizer(EntryPoint):
+    kind = "normalizer"
+
+
+class Plugin(_Item):
+    """An installed plugin package (name, version, links, and its entry points)."""
+
+    kind = "plugin"
+
+    def __init__(self, deployment: Deployment, info: PluginPackageInfo) -> None:
+        super().__init__(deployment, info.name, info.description or "")
+        self.version, self.homepage = info.version, info.homepage
+        self.documentation, self.repository = info.documentation, info.repository
+        self._entry_point_ids = info.entry_points
+
+    @property
+    def entry_points(self) -> list[EntryPoint]:
+        return [point for point in self._deployment._entry_points() if point.id in self._entry_point_ids]
+
+    def _facts(self) -> tuple[tuple[str, str], ...]:
+        facts = [(label, value) for label, value in (("version", self.version), ("homepage", self.homepage),
+                                                      ("documentation", self.documentation),
+                                                      ("repository", self.repository)) if value]
+        return tuple(facts)
+
+    def describe(self) -> Description:
+        rows = tuple(Row(point.name, point.type, text=point.description) for point in self.entry_points)
+        return Description(self.name, self.kind, text=self.description, facts=self._facts(),
+                           groups=(("Entry points", rows),) if rows else ())
+
+    def _row(self) -> Row:
+        return Row(self.name, self.version or "", text=self.description)
+
+
+class Catalog(Generic[T]):
+    """Things a deployment has, by name: iterate them, ``catalog["vasp"]``, ``find("xps")``, ``describe()``."""
+
+    def __init__(self, title: str, items: list[T]) -> None:
+        self._title, self._items = title, items
+        self._by_key: dict[str, T] = {}
+        for item in items:
+            for key in item._keys():
+                if key:
+                    self._by_key.setdefault(key, item)
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __contains__(self, name: object) -> bool:
+        return name in self._by_key
+
+    def __getitem__(self, name: str) -> T:
+        try:
+            return self._by_key[name]
+        except KeyError:
+            close = difflib.get_close_matches(name, [item.name for item in self._items], n=3)
+            hint = f" Did you mean {', '.join(close)}?" if close else ""
+            raise KeyError(f"The deployment has no {self._title.lower().rstrip('s')} {name!r}.{hint}") from None
+
+    def get(self, name: str, default: Any = None) -> T | Any:
+        return self._by_key.get(name, default)
+
+    @property
+    def names(self) -> list[str]:
+        return [item.name for item in self._items]
+
+    def find(self, text: str) -> list[T]:
+        """The items whose name or description contains ``text`` (case-insensitive)."""
+        needle = text.lower()
+        return [item for item in self._items if needle in item.name.lower() or needle in item.description.lower()]
+
+    def describe(self) -> Description:
+        return Description(self._title, "catalog", groups=((self._title, tuple(item._row() for item in self._items)),))
+
+    def __repr__(self) -> str:
+        shown = ", ".join(self.names[:5]) + (", …" if len(self._items) > 5 else "")
+        return f"<{self._title}: {len(self._items)} ({shown})>"
+
+
+class Parsers(Catalog[Parser]):
+    def for_file(self, path: str, *, contents: str | bytes | None = None) -> list[Parser]:
+        """The parsers that would read ``path`` (relative to the project), in NOMAD's matching order.
+
+        Pass ``contents`` (the start of the file) to apply the parsers' contents patterns
+        too; without it only the file name is checked, so more parsers may match.
+        """
+        found = [parser for parser in self._items if parser.matches(path, contents=contents)]
+        return sorted(found, key=lambda p: (int(p.raw.get("level") or 0), int(p.raw.get("matching_order") or 0),
+                                            p.name))
+
+
+class Deployment:
+    """The deployment the client is connected to: version, parsers, plugins, schema packages, apps.
+
+    ``Deployment(client=client)`` is ``client.data.deployment``. It reads ``GET /info``
+    once (``info:read``); ``refresh()`` reads again.
+    """
+
+    def __new__(cls, *, client: NomadClient) -> Deployment:
+        from ._objects import _data_for
+
+        return _data_for(client, None, "Deployment").deployment
+
+    def __init__(self, *, client: NomadClient | None = None) -> None:
+        """Construction happens in ``__new__``; there is one deployment object per client."""
+
+    @classmethod
+    def _make(cls, data: Data) -> Deployment:
+        deployment = object.__new__(cls)
+        deployment._data, deployment._info, deployment._cache = data, None, {}
+        return deployment
+
+    @property
+    def info(self) -> DeploymentInfo:
+        """NOMAD's ``/info`` reply as a typed record. Reads once."""
+        if self._info is None:
+            self._info = self._data._client.info.get()
+        return self._info
+
+    def refresh(self) -> Deployment:
+        self._info, self._cache = self._data._client.info.get(), {}
+        return self
+
+    @property
+    def endpoint(self) -> str:
+        return self._data.endpoint
+
+    @property
+    def version(self) -> str | None:
+        return self.info.version
+
+    @property
+    def name(self) -> str | None:
+        """The deployment's name, such as ``nomad-prod``."""
+        return self.info.deployment
+
+    @property
+    def oasis(self) -> bool:
+        return self.info.oasis
+
+    @property
+    def statistics(self) -> dict[str, Any]:
+        """Counts NOMAD collects, such as ``n_entries`` and ``n_uploads`` (may be empty)."""
+        return dict(self.info.statistics or {})
+
+    # ── catalogs ─────────────────────────────────────────────────────────────
+    def _entry_points(self) -> list[EntryPoint]:
+        if "points" not in self._cache:
+            kinds = {"parser": Parser, "schema_package": SchemaPlugin, "app": App, "normalizer": Normalizer}
+            self._cache["points"] = [kinds.get(raw.get("entry_point_type"), EntryPoint)(self, raw)
+                                     for raw in self.info.plugin_entry_points]
+        return self._cache["points"]
+
+    def _of(self, kind: type[T]) -> list[T]:
+        return [point for point in self._entry_points() if type(point) is kind]
+
+    @property
+    def parsers(self) -> Parsers:
+        """Every parser: plugin parsers with their file patterns, and NOMAD's built-in ones by name."""
+        if "parsers" not in self._cache:
+            items = self._of(Parser)
+            known = {key for parser in items for key in parser._keys()}
+            for name in self.info.parsers:
+                if ":" in name or name in known or f"parsers/{name}" in known:
+                    continue
+                items.append(Parser(self, {"name": name}))
+                known.add(name)
+            self._cache["parsers"] = Parsers("Parsers", items)
+        return self._cache["parsers"]
+
+    @property
+    def plugins(self) -> Catalog[Plugin]:
+        if "plugins" not in self._cache:
+            self._cache["plugins"] = Catalog("Plugins", [Plugin(self, info) for info in self.info.plugin_packages])
+        return self._cache["plugins"]
+
+    @property
+    def schema_packages(self) -> Catalog[SchemaPlugin]:
+        """The schema packages plugins install (their section definitions are typed on read)."""
+        return self._catalog("schema_packages", "Schema packages", SchemaPlugin)
+
+    @property
+    def apps(self) -> Catalog[App]:
+        return self._catalog("apps", "Apps", App)
+
+    @property
+    def normalizers(self) -> Catalog[Normalizer]:
+        """Plugin normalizers, and NOMAD's built-in ones by name."""
+        if "normalizers" not in self._cache:
+            items = self._of(Normalizer)
+            known = {point.name for point in items}
+            items += [Normalizer(self, {"name": name}) for name in self.info.normalizers if name not in known]
+            self._cache["normalizers"] = Catalog("Normalizers", items)
+        return self._cache["normalizers"]
+
+    @property
+    def codes(self) -> dict[str, str | None]:
+        """The codes and input formats the parsers support, with their homepages."""
+        return {code.code_name: code.code_homepage for code in self.info.codes}
+
+    def _catalog(self, key: str, title: str, kind: type[T]) -> Catalog[T]:
+        if key not in self._cache:
+            self._cache[key] = Catalog(title, self._of(kind))
+        return self._cache[key]
+
+    def describe(self) -> Description:
+        info = self.info
+        facts = [("endpoint", self.endpoint), ("NOMAD", info.version or "unknown"),
+                 ("Oasis", "yes" if info.oasis else "no")]
+        if info.deployment:
+            facts.append(("name", info.deployment))
+        counts = [(len(self.parsers), "parsers"), (len(self.plugins), "plugins"),
+                  (len(self.schema_packages), "schema packages"), (len(self.apps), "apps"),
+                  (len(self.codes), "codes")]
+        facts.append(("has", ", ".join(f"{n} {label if n != 1 else label[:-1]}" for n, label in counts)))
+        rows = tuple(plugin._row() for plugin in self.plugins)
+        return Description(info.deployment or self.endpoint, "deployment", facts=tuple(facts),
+                           groups=(("Plugins", rows),) if rows else ())
+
+    def __repr__(self) -> str:
+        if self._info is None:
+            return f"<Deployment {self.endpoint}>"
+        kind = "Oasis" if self._info.oasis else "NOMAD"
+        return f"<Deployment {self._info.deployment or self.endpoint} · {kind} {self._info.version}>"

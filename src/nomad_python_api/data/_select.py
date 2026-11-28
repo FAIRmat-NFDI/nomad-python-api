@@ -115,7 +115,30 @@ class ArchivePath:
 
     def __dir__(self) -> list[str]:
         names = {n for d in self._members() for n in (*d.all_quantities, *d.all_sub_sections)}
-        return sorted(names | {"path", "required"})
+        return sorted(names | {"path", "required", "describe"})
+
+    def describe(self, *, depth: int = 0) -> Any:
+        """What this path selects: the section's quantities and subsections, or the quantity's type and unit.
+
+        Polymorphic sections (``workflow2``, ``data``) can be one of several definitions;
+        the description lists the others under ``may also be``.
+        """
+        from .._describe import Description
+        from ..models._definitions import describe_quantity, describe_section
+
+        title = self.path or "EntryArchive"
+        if isinstance(self._node, QuantityDefinition):
+            return describe_quantity(self._node, title=title, kind="archive path")
+        candidates = self._members()
+        if not candidates:
+            return Description(title, "archive path", text="NOMAD's definitions do not describe this path.")
+        first = candidates[0]
+        others = sorted({d.name for c in candidates for d in (_subclasses(c.qualified_name) or (c,))} - {first.name})
+        facts = ()
+        if others:
+            shown = ", ".join(others[:8]) + (f", … ({len(others)} in all)" if len(others) > 8 else "")
+            facts = (("may also be", shown),)
+        return describe_section(first, depth=depth, title=title, kind="archive path", facts=facts)
 
     @property
     def path(self) -> str:

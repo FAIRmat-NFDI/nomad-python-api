@@ -174,7 +174,9 @@ needs 3.11, so the lock resolves a version per interpreter and keeps the 3.10 fl
 
 `Scope` lists the scope names NOMAD 2.0.1 declares on its routes, including the data
 scopes `uploads:process/publish/assign_doi/export/import`, `entries:read/write`,
-`datasets:*`, `metainfo:read`, and `graph:read`. A unit test pins the members to the server
+`datasets:*`, `metainfo:read`, `graph:read`, and the read scopes of the discovery routes
+(`info:read`, `schemas:read`, `apps:read`, `suggestions:read`, `systems:read`), each read from
+NOMAD 2.0.1's route declarations. A unit test pins the members to the server
 catalog. `Scope.resource` and `Scope.action` split a value the way NOMAD's own enum does.
 
 ## Operations (L2)
@@ -368,6 +370,18 @@ flowchart LR
 | Branch loads mark the top-level section partial. A name missing from a partial section loads the full top-level section once and merges it in place (`_merge_into`), so sections already handed out see the new data and "absent" stays correct | `ArchiveRoot.m_load/_store`, `Section._complete_partial` |
 | `EntryMetadata` attributes are typed by the `EntryMetadata` definition (`results` as `Results`); `metadata["x"]` stays raw | `_typed_metadata` |
 | `tests/unit/test_examples_are_typed.py` fails on string-based REST shapes in guide examples (`query={`, `required={`, `of_type("…")`, string subscripts, unit strings); blocks named `*_rest_json` show NOMAD's raw shapes on purpose | — |
+
+### describe() and the deployment catalog
+
+| Rule | Where |
+| --- | --- |
+| Every `describe()` returns a `Description` (title, kind, facts, row tables, children); `str()` is the aligned text, `_repr_markdown_` serves notebooks | `_describe.py` |
+| Definitions describe themselves; data adds present values and empty members. Sections get `describe`/`m_describe` from a descriptor that works on the class (definition) and the instance (values) | `models/_definitions.py` (`describe_section`), `data/_archive.py` (`_Describe`, `describe_data`) |
+| Definitions built at runtime (custom schemas) are registered weakly by qualified name, so subsection targets can be named and described | `register_runtime`, `definition_of` |
+| A unit test checks that no generated definition defines a member called `describe` or `m_describe` | `tests/unit/test_describe.py` |
+| `Deployment` reads `GET /info` once per client. Parsers merge plugin entry points with the built-in names in `parsers` (Central's 167 names give 80 parsers); `for_file` applies NOMAD's `fullmatch` on the path and, with `contents`, the contents pattern | `data/_deployment.py` |
+| `/info` replies are accepted up to 16 MiB (Central's is about 270 KB, above the 256 KiB default) | `info/__init__.py` |
+| The generated classes do not know reference targets yet: the 2.0.1 snapshot records references as `{"type": "reference"}`; re-exporting it with targets needs the codegen environment | `tools/codegen` |
 
 ### Relationships
 

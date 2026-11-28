@@ -23,6 +23,7 @@ from ..models._definitions import QuantityDefinition, SectionDefinition, convert
 
 if TYPE_CHECKING:
     from .._client import NomadClient
+    from .._describe import Description
     from ._objects import Data, Entry
 
 _METADATA = "nomad.datamodel.datamodel.EntryMetadata"
@@ -85,7 +86,31 @@ class Field:
     def __dir__(self) -> list[str]:
         children = self._children() or {}
         return sorted(set(children) | {"path", "to", "isin", "contains", "contains_all", "contains_any",
-                                       "excludes", "between"})
+                                       "excludes", "between", "describe"})
+
+    def describe(self, *, depth: int = 0) -> Description:
+        """What this field holds: for a quantity its type, unit, and allowed values; for a section
+        the searchable fields below it. ``F.describe()`` lists the top-level metadata fields."""
+        from .._describe import Description, Row, quantity_kind
+        from ..models._definitions import describe_quantity, describe_section
+
+        node = self._node
+        if isinstance(node, QuantityDefinition):
+            return describe_quantity(node, title=self.path, kind="search field")
+        if isinstance(node, SectionDefinition):
+            return describe_section(node, depth=depth, title=self.path, kind="search fields")
+        children = self._children() if not self._path else None
+        if children is None:
+            return Description(self.path, "search field", text="NOMAD's definitions do not describe this field.")
+        rows = []
+        for name, child in children.items():
+            if isinstance(child, QuantityDefinition):
+                rows.append(Row(name, quantity_kind(child), text=child.description))
+            elif isinstance(child, SectionDefinition):
+                rows.append(Row(name, child.name, text=child.description))
+        metadata = _definition(_METADATA)
+        return Description("Entry metadata", "search fields", text=metadata.description if metadata else "",
+                           groups=(("Fields", tuple(rows)),))
 
     @property
     def path(self) -> str:

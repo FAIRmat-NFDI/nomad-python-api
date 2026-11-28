@@ -36,6 +36,8 @@ from NOMAD 2.0.1; see [Typed data](typed-data.md).
 - [Explore data you know nothing about](explore.md): start from a sample's lab ID and
   find its type, values, project, simulation, measurements, and similar samples, by
   following objects.
+- [Discover what a deployment offers](discover.md): its parsers, plugins, and schema
+  packages, and `describe()` on every class, piece of data, and search field.
 - [How data objects work](objects.md): the object chain, lazy loading, one object per ID,
   references, and every way to name a project or entry.
 

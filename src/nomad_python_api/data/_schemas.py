@@ -25,7 +25,8 @@ import pint
 
 from .. import units
 from ..exceptions import SchemaMismatchError
-from ..models._definitions import QuantityDefinition, SectionDefinition, SubSectionDefinition, section_class
+from ..models._definitions import (QuantityDefinition, SectionDefinition, SubSectionDefinition, register_runtime,
+                                   section_class)
 
 if TYPE_CHECKING:
     from ._archive import Section
@@ -138,6 +139,7 @@ class _Package:
         except TypeError:  # inconsistent order of bases: keep the user's class and its own bases
             cls = type(name, (bases[0],), {"__slots__": (), "_m_definition": definition, "__module__": __name__})
         definition.cls = cls
+        register_runtime(definition)
         return cls
 
 

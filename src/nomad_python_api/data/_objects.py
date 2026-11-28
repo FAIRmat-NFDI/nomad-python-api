@@ -15,12 +15,15 @@ from ._references import Reference
 
 if TYPE_CHECKING:
     from os import PathLike as _PathLike
+
+    from .._describe import Description
     from pathlib import Path
 
     from .._client import NomadClient
     from ..ownership._models import OwnershipTransfer
     from ..ownership._operations import BoundOwnershipTransferOperations
     from ._admin import Dataset, Datasets, Members
+    from ._deployment import Deployment
     from ._workflow import WorkflowGraph
     from ._schemas import ProjectSchemas
     from ._archive import ArchiveRoot, Section, SectionList
@@ -78,6 +81,7 @@ class Data:
         data._client = client
         data._objects: WeakValueDictionary[tuple[str, str], _Bound] = WeakValueDictionary()
         data._schemas = SchemaRegistry(data)
+        data._deployment = None
         return data
 
     @property
@@ -110,6 +114,15 @@ class Data:
         from ._query import EntryQuery
 
         return EntryQuery(self)
+
+    @property
+    def deployment(self) -> Deployment:
+        """What the deployment offers: version, parsers, plugins, schema packages (``GET /info``, read once)."""
+        from ._deployment import Deployment
+
+        if self._deployment is None:
+            self._deployment = Deployment._make(self)
+        return self._deployment
 
     @property
     def datasets(self) -> Datasets:
@@ -367,6 +380,27 @@ class Project(_Bound):
         """The datasets that contain entries of this project (one aggregation request)."""
         return self.entries.query.datasets()
 
+    def describe(self) -> Description:
+        """Name, publication state, members, and how many entries of each type (two requests at most)."""
+        from .._describe import Description, Row, preview
+        from ._query import F
+
+        record = self.metadata
+        facts = [("name", record.upload_name or ""), ("state", "published" if record.published else "unpublished"),
+                 ("entries", str(record.entries or 0)), ("processing", record.process_status or "")]
+        if record.embargo_length:
+            facts.append(("embargo", f"{record.embargo_length} months"))
+        if record.main_author:
+            facts.append(("main author", record.main_author))
+        if record.coauthors:
+            facts.append(("coauthors", ", ".join(record.coauthors)))
+        if record.upload_create_time:
+            facts.append(("created", preview(record.upload_create_time)))
+        counts = self.entries.query.count_by(F.entry_type) if record.entries else {}
+        rows = tuple(Row(str(name), value=str(count)) for name, count in counts.items())
+        return Description(self.id, "project", text=record.description or "", facts=tuple(facts),
+                           groups=(("Entry types", rows),) if rows else ())
+
     def reprocess(self, *, wait: bool = True, timeout: float = 600) -> Project:
         """Ask NOMAD to process the project again (``uploads:process``)."""
         poller = self._data._client.uploads.begin_process(self.id)
@@ -596,6 +630,35 @@ class Entry(_Bound):
                 targets[target] = entry
         return list(targets.values())
 
+    def describe(self) -> Description:
+        """Where the entry is, its type and parser, the definitions its archive uses, and what it references.
+
+        Reads only the entry's metadata (one request, once); ``entry.data.describe()``
+        describes the data itself.
+        """
+        from .._describe import Description, Row, preview
+        from ..models._definitions import definition_of
+
+        metadata = self.metadata
+        values = metadata._values
+        facts = [("project", values.get("upload_id") or ""), ("mainfile", values.get("mainfile") or ""),
+                 ("type", values.get("entry_type") or ""), ("parser", values.get("parser_name") or "")]
+        if values.get("entry_create_time"):
+            facts.append(("created", preview(metadata.entry_create_time)))
+        if "published" in values:
+            facts.append(("state", "published" if values["published"] else "unpublished"))
+        used = [d.get("definition_qualified_name") for d in values.get("section_defs") or []
+                if d.get("used_directly", True) and d.get("definition_qualified_name")]
+        definitions = []
+        for name in sorted(set(used)):
+            known = definition_of(name)
+            definitions.append(Row(known.name if known else name.rsplit(".", 1)[-1], name))
+        references = [Row(r.get("target_entry_id", ""), r.get("source_path", ""), r.get("target_path", ""))
+                      for r in values.get("entry_references") or [] if r.get("target_entry_id") != self.id]
+        groups = tuple(group for group in (("Definitions", tuple(definitions)), ("References", tuple(references)))
+                       if group[1])
+        return Description(self.id, "entry", facts=tuple(fact for fact in facts if fact[1]), groups=groups)
+
     def workflow_graph(self, *, max_depth: int = 10) -> WorkflowGraph:
         """The tasks below ``workflow2``, followed across entries and projects, one request per level."""
         from ._workflow import build
@@ -716,11 +779,40 @@ class EntryMetadata:
         self._changes[name] = value
 
     def __dir__(self) -> list[str]:
-        return sorted(set(self._values) | _EDITABLE | {"save_changes", "to_rest", "unsaved_changes"})
+        return sorted(set(self._values) | _EDITABLE | {"describe", "save_changes", "to_rest", "unsaved_changes"})
 
     @property
     def unsaved_changes(self) -> dict[str, Any]:
         return dict(self._changes)
+
+    def describe(self, *, depth: int = 0) -> Description:
+        """The metadata fields this entry has, typed by NOMAD's ``EntryMetadata``, with values.
+
+        ``depth=1`` also describes the nested sections, such as ``results``.
+        """
+        from .._describe import Description, Row, preview, quantity_kind
+        from ..models._definitions import section_class, sub_kind
+        from ._archive import Section, SectionList, describe_data
+
+        cls = section_class("nomad.datamodel.datamodel.EntryMetadata")
+        definition = cls._m_definition if cls is not None else None
+        rows, children = [], []
+        for name in self._values:
+            value = getattr(self, name)
+            quantity = definition.all_quantities.get(name) if definition else None
+            sub = definition.all_sub_sections.get(name) if definition else None
+            if isinstance(value, (Section, SectionList)):
+                kind = sub_kind(sub) if sub else type(value).__name__
+                names = value.m_keys() if isinstance(value, Section) else [f"{len(value)} section{'' if len(value) == 1 else 's'}"]
+                rows.append(Row(name, kind, ", ".join(n for n in names if n != "m_def")))
+                if depth and isinstance(value, Section):
+                    children.append(describe_data(value, depth=depth - 1))
+            else:
+                rows.append(Row(name, quantity_kind(quantity) if quantity else type(value).__name__, preview(value),
+                                quantity.description if quantity else ""))
+        return Description("EntryMetadata", "metadata", name=self._entry.id,
+                           text=definition.description if definition else "",
+                           groups=(("Fields", tuple(rows)),), children=tuple(children))
 
     def save_changes(self, *, verify_only: bool = False) -> EntryMetadata:
         """Send the changed fields to NOMAD, then read the metadata again."""

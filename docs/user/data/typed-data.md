@@ -126,6 +126,16 @@ flowchart BT
     Prints NOMAD's description of `ReadableIdentifiers` and of its `institute`
     quantity: `Alias/short name of the home institute of the owner, i.e. *HZB*.`
 
+=== "describe()"
+
+    ```python
+    --8<-- "tests/snippets/data/test_discover.py:describe_class"
+    ```
+
+    Prints the class's description, the sections it extends, and its quantities and
+    subsections with types, units, and descriptions; see
+    [Describe a class](discover.md#class).
+
 `section.m_definition` is the definition of that section: `all_quantities` and
 `all_sub_sections` include inherited members, `quantities` and `sub_sections` only the
 section's own. The same information is on each class: `eln.ELNSample._m_definition`.

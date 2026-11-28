@@ -129,6 +129,15 @@ units the schema defines (here `mass` in mg) and come back as quantities.
     Prints each quantity with its unit. NOMAD also serves processed schemas by the ID of
     a section definition; see [Look up a schema package](archive.md#schema-package).
 
+=== "describe()"
+
+    ```python
+    --8<-- "tests/snippets/data/test_discover.py:describe_custom_class"
+    ```
+
+    Prints the section's bases and quantities with types, units, and the schema's
+    descriptions; see [Describe a class](discover.md#class).
+
 ## Describe the schema in your schemas.py { #schemas-py }
 
 Keep the sections your scripts use in a file of your project, here `schemas.py`, and

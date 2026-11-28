@@ -37,6 +37,10 @@ DOS calculation and workflow (`UPW`), and the lab entries (`UPL`).
 
 ## Name a field { #fields }
 
+`F.describe()` lists the top-level fields, `F.results.material.describe()` the fields
+below a section, and `F.results.material.elements.describe()` one field's type and
+allowed values; see [Describe search fields](discover.md#fields).
+
 All forms below find the VASP entries:
 
 === "Attributes"

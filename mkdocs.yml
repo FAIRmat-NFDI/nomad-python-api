@@ -36,6 +36,7 @@ nav:
           - Overview: user/data/index.md
           - Getting started: user/data/getting-started.md
           - Explore data you know nothing about: user/data/explore.md
+          - Discover what a deployment offers: user/data/discover.md
           - How data objects work: user/data/objects.md
           - Projects:
               - Upload and process data: user/data/upload.md

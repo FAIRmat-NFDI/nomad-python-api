@@ -102,6 +102,7 @@ raises `TypeError`.
 | `resolve(reference)` | A `nomad:` or `/uploads/…/archive/…` reference, or a `Reference`. | `Project` or `Entry` | — |
 | `__call__(target)` | A reference, or a `Project`/`Entry` from another client on the same deployment. | `Project` or `Entry` | — |
 | `endpoint` | — | The client's API base URL | — |
+| `deployment` | — | The [`Deployment`](#deployment) (one per client) | — |
 
 <strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)` (use a constructor for IDs), and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
 
@@ -137,6 +138,7 @@ Iterating a `Project` iterates its entries.
 | `folder` | The [`RawDir`](#raw-dir) that holds the mainfile | `entries:read` if not yet known |
 | `reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>"` | `entries:read` if not yet known |
 | `refresh()` | Reads the metadata again; returns the entry | `entries:read` |
+| `describe()` | A [`Description`](#description): project, mainfile, type, parser, the definitions used, references | `entries:read` |
 
 ### EntryMetadata { #entry-metadata }
 
@@ -148,6 +150,7 @@ Iterating a `Project` iterates its entries.
 | `unsaved_changes` | The assigned fields not yet saved |
 | `save_changes(*, verify_only=False)` | Sends the changes with `entries.edit` (`entries:write`) and returns the metadata read again; with `verify_only=True`, NOMAD only checks them |
 | `to_rest()` | The fields as a plain dictionary |
+| `describe(*, depth=0)` | A [`Description`](#description) of the fields present, typed, with values |
 
 ### RawDir { #raw-dir }
 
@@ -611,6 +614,59 @@ To add entries to an existing dataset, edit the entries:
 | `dataset_create_time`, `dataset_modified_time` | `datetime \| None` | Timestamps |
 | `dataset_type` | `"owned"`, `"foreign"`, or `None` | NOMAD's dataset type |
 | `query`, `entries` | `dict \| None`, `tuple[str, ...] \| None` | How the dataset selects entries |
+
+## Deployment and describe() { #discover .api-reference-section }
+
+### Deployment { #deployment }
+
+`Deployment(client=client)` is `client.data.deployment`. It reads `GET /info` once
+(`info:read`); `refresh()` reads again.
+
+| Member | Returns |
+| --- | --- |
+| `version`, `name`, `oasis`, `endpoint`, `statistics` | NOMAD version, deployment name, whether it is an Oasis, API URL, counts |
+| `info` | The typed `/info` reply ([`DeploymentInfo`](#info-operations)) |
+| `parsers` | A catalog of `Parser`: `name`, `full_name`, `id`, `description`, `plugin`, `built_in`, `aliases`, `mainfile_name_re`, `mainfile_mime_re`, `mainfile_contents_re`, `matches(path, *, contents=None)`; `parsers.for_file(path, *, contents=None)` |
+| `plugins` | A catalog of `Plugin`: `name`, `version`, `description`, `homepage`, `documentation`, `repository`, `entry_points` |
+| `schema_packages` | A catalog of `SchemaPlugin`: `name`, `id`, `module`, `description`, `plugin` |
+| `apps`, `normalizers` | Catalogs of `App` (`path`, `label`, `category`) and `Normalizer` |
+| `codes` | `{code name: homepage}` |
+| `describe()` | A [`Description`](#description) of the deployment |
+
+A catalog iterates its items; `catalog["name"]` also accepts an item's full name, ID, or
+alias, and raises `KeyError` with suggestions; `get()`, `names`, `find(text)`, `len()`,
+`in`, and `describe()` work as expected.
+
+### describe() { #description }
+
+| Call | Describes |
+| --- | --- |
+| `SectionClass.describe(*, inherited=True, depth=0)` | A class's definition: bases (`extends`), quantities, subsections |
+| `section.describe(*, inherited=True, depth=0)`, `section.m_describe(...)` | A section's values with units, its subsections, and its empty members |
+| `section_list.describe(*, inherited=True, depth=0)` | The items of a repeating subsection |
+| `definition.describe()` | A `SectionDefinition` or `QuantityDefinition` |
+| `entry.describe()`, `entry.metadata.describe(*, depth=0)`, `project.describe()`, `dataset.describe()` | The object |
+| `F.describe(*, depth=0)`, `F.<field>.describe(...)`, `A.<path>.describe(*, depth=0)` | Search fields and archive paths |
+
+Each returns a `Description` (`nomad_python_api.data`): `title`, `kind`, `name`, `text`,
+`facts` (label, value pairs), `groups` (named tuples of `Row` with `name`, `kind`,
+`value`, `text`), `group(name)`, `names`, `children`, and `to_dict()`. `str()` gives the
+aligned text; notebooks show Markdown tables. `depth` must be 0 or a positive integer.
+
+## Deployment information { #info-operations .api-reference-section }
+
+### InfoOperations
+
+Access deployment information through `client.info`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get()` | — | `DeploymentInfo` | `info:read` |
+
+`DeploymentInfo` has `version`, `deployment`, `oasis`, `parsers`, `metainfo_packages`,
+`codes` (`CodeInfo`), `normalizers`, `plugin_entry_points` (dictionaries, as NOMAD
+returns them), `plugin_packages` (`PluginPackageInfo`), `statistics`, `collect_time`,
+and `git`. Replies up to 16 MiB are accepted.
 
 ## Schemas { #metainfo-operations .api-reference-section }
 

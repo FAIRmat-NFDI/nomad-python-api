@@ -40,6 +40,7 @@ USERS = {uid: {"user_id": uid, "username": name.split()[0].lower(), "name": name
 CREATED = {"UP1": "2026-11-18T09:00:00+00:00", "UPW": "2026-11-19T09:00:00+00:00",
            "UPL": "2026-11-20T09:00:00+00:00"}
 PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="utf-8"))
+INFO = json.loads((FIXTURES / "deployment" / "info.json").read_text(encoding="utf-8"))
 
 
 def _select(data, required):
@@ -101,7 +102,7 @@ def _section_defs(archive):
     """NOMAD indexes every definition an archive uses, with its base definitions."""
     from nomad_python_api import models
 
-    names = set()
+    names, direct = set(), set()
     for key in ("data", "workflow2"):
         m_def = (archive.get(key) or {}).get("m_def")
         cls = models.get(m_def) if isinstance(m_def, str) else None
@@ -109,9 +110,11 @@ def _section_defs(archive):
             cls = models.get("nomad.datamodel.data.EntryData")       # custom schemas extend EntryData
         if cls is not None:
             names |= {k._m_definition.qualified_name for k in cls.__mro__ if "_m_definition" in vars(k)}
+            direct.add(cls._m_definition.qualified_name)
     if archive.get("run"):
         names.add("runschema.run.Run")
-    return [{"definition_qualified_name": name, "used_directly": True} for name in sorted(names)]
+        direct.add("runschema.run.Run")
+    return [{"definition_qualified_name": name, "used_directly": name in direct} for name in sorted(names)]
 
 
 def _field_values(entry, key):
@@ -288,6 +291,8 @@ class FakeNomad:
             return self._entries(request, path, body)
         if path.startswith("/datasets"):
             return self._datasets(request, path, body)
+        if path == "/info":
+            return httpx.Response(200, json=INFO)
         if path.startswith("/metainfo/"):
             return httpx.Response(200, json=PACKAGE)
         if path.startswith("/users"):

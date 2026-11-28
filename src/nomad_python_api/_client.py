@@ -15,6 +15,7 @@ from .ownership import OwnershipTransferOperations
 from .data import Data
 from .datasets import DatasetOperations
 from .entries import EntryOperations
+from .info import InfoOperations
 from .metainfo import MetainfoOperations
 from .raw import RawOperations
 from .uploads import UploadOperations
@@ -61,6 +62,7 @@ class NomadClient:
         self._entries = EntryOperations(self._pipeline)
         self._datasets = DatasetOperations(self._pipeline)
         self._metainfo = MetainfoOperations(self._pipeline)
+        self._info = InfoOperations(self._pipeline)
         self._data = Data._make(self)
 
     @property
@@ -102,6 +104,11 @@ class NomadClient:
     def metainfo(self) -> MetainfoOperations:
         """REST-aligned schema-definition lookups: ``/metainfo``."""
         return self._metainfo
+
+    @property
+    def info(self) -> InfoOperations:
+        """REST-aligned deployment information: ``/info``."""
+        return self._info
 
     @property
     def enforced_scopes(self) -> frozenset[Scope] | None:
