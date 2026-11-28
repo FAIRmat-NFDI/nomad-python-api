@@ -2,6 +2,8 @@
 
 import pytest
 
+from nomad_python_api.data import Entry
+
 pytestmark = pytest.mark.snippet
 
 
@@ -15,11 +17,12 @@ def setup(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Entry
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    relax = client.data.entry("E_relax")       # VASP geometry optimisation (project UP1)
-    dos = client.data.entry("E_dos")           # VASP density of states (project UPW)
+    relax = Entry("E_relax", client=client)       # VASP geometry optimisation (project UP1)
+    dos = Entry("E_dos", client=client)           # VASP density of states (project UPW)
     # --8<-- [end:sim_setup]
     with client:
         yield client, relax, dos
@@ -140,7 +143,7 @@ def test_many_entries(setup, capsys):
         required={"include": ["entry_id"]},
     )
     for metadata in found:
-        entry = client.data.entry(metadata["entry_id"])
+        entry = Entry(metadata["entry_id"], client=client)
         energy = entry.run[0].calculation[-1].energy.total.value
         print(f"{entry.id:8} {entry.results.method.workflow_name:22} {energy.eV:.4f} eV")
     # --8<-- [end:sim_many]

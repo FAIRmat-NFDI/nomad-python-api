@@ -3,7 +3,7 @@
 `workflow2` describes how a result was produced: its **inputs**, **outputs**, and, for
 workflows made of several steps, its **tasks**. Inputs, outputs, and tasks are
 references, so a workflow connects sections across entries and projects. With
-`client.data` you follow those links with `resolve()`.
+the data objects you follow those links with `resolve()`.
 
 The SDK reads workflows. Writing workflow files belongs to the separate
 `nomad-workflow` library.

@@ -9,6 +9,8 @@ import zipfile
 
 import pytest
 
+from nomad_python_api.data import Entry, Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -22,10 +24,11 @@ def setup(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    project = client.data.project("UP1")
+    project = Project("UP1", client=client)
     # --8<-- [end:files_setup]
     with client:
         yield client, project
@@ -156,7 +159,7 @@ def test_file_to_entry(setup, capsys):
 def test_entry_to_files(setup, capsys):
     client, project = setup
     # --8<-- [start:files_from_entry]
-    entry = client.data.entry("E_relax")
+    entry = Entry("E_relax", client=client)
     folder = entry.folder                      # the folder that holds the mainfile
     print(folder)
     print(folder["INCAR"].read_text().splitlines()[0])

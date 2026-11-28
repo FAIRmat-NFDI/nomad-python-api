@@ -9,6 +9,8 @@ import zipfile
 
 import pytest
 
+from nomad_python_api.data import Entry, Project
+
 from nomad_python_api import units as u  # the setup snippet imports it the same way
 
 pytestmark = pytest.mark.snippet
@@ -25,6 +27,7 @@ def client(nomad_data, capsys):
 
     from nomad_python_api import NomadClient
     from nomad_python_api import units as u
+    from nomad_python_api.data import Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -66,7 +69,7 @@ def test_part_all(client, capsys):
 
 def test_part_object(client, capsys):
     # --8<-- [start:archive_part_object]
-    entry = client.data.project("UP1")["relax/vasprun.xml"].entry          # an Entry object
+    entry = Project("UP1", client=client)["relax/vasprun.xml"].entry          # an Entry object
     archive = client.entries.get_archive(entry=entry, required={"results": {"material": "*"}}).archive
     print(archive["results"]["material"]["chemical_formula_hill"])
     # --8<-- [end:archive_part_object]
@@ -177,7 +180,7 @@ def test_download_one_reference(client, capsys):
     # --8<-- [start:archive_download_reference]
     import json
 
-    reference = client.data.entry("E_relax").reference        # e.g. stored by an earlier job
+    reference = Entry("E_relax", client=client).reference        # e.g. stored by an earlier job
     saved = client.entries.download_archive(entry=reference, destination="out/E_relax.archive.json")
     print(sorted(json.loads(saved.read_text())))
     # --8<-- [end:archive_download_reference]
@@ -228,7 +231,7 @@ def test_schema_package_record(client, capsys):
     # --8<-- [start:archive_schema_package_record]
     package = client.metainfo.get_package(definition_id="9f1e2d3c4b5a69788776655443322110ffeeddcc")
     print("defined in entry", package.entry_id, "of upload", package.upload_id)
-    project = client.data.project(package.upload_id)          # continue with the project object
+    project = Project(package.upload_id, client=client)          # continue with the project object
     print(project)
     # --8<-- [end:archive_schema_package_record]
     out = lines(capsys)

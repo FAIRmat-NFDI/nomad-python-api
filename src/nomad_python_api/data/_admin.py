@@ -13,7 +13,8 @@ from ._objects import _Bound
 if TYPE_CHECKING:
     from ..datasets._models import Dataset as DatasetRecord
     from ..identity._user import User
-    from ._objects import Entry, NomadData, Project
+    from .._client import NomadClient
+    from ._objects import Data, Entry, Project
     from ._query import EntryQuery
 
 ROLES = ("coauthor", "reviewer")
@@ -100,8 +101,23 @@ class Dataset(_Bound):
 
     __slots__ = ("id", "_record")
 
-    def __init__(self, data: NomadData, dataset_id: str, record: DatasetRecord | None = None) -> None:
-        self._data, self.id, self._record = data, dataset_id, record
+    def __new__(cls, dataset: object, /, *, client: NomadClient | None = None) -> Dataset:
+        """The dataset with this ID: ``Dataset("DS1", client=client)`` is ``client.data.datasets["DS1"]``."""
+        from ._objects import _data_for
+
+        return _data_for(client, dataset, "Dataset").datasets[dataset]
+
+    @classmethod
+    def _make(cls, data: Data, dataset_id: str, record: DatasetRecord | None = None) -> Dataset:
+        dataset = object.__new__(cls)
+        dataset._data, dataset.id, dataset._record = data, dataset_id, record
+        return dataset
+
+    @classmethod
+    def create(cls, *, client: NomadClient, name: str, entries: Iterable[object] = (),
+               query: object = None) -> Dataset:
+        """A new dataset; the same as ``client.data.datasets.create(...)``."""
+        return client.data.datasets.create(name, entries=entries, query=query)
 
     @property
     def record(self) -> DatasetRecord:
@@ -181,8 +197,13 @@ class Dataset(_Bound):
 class Datasets:
     """``client.data.datasets``: create datasets, and list or find yours."""
 
-    def __init__(self, data: NomadData) -> None:
-        self._data = data
+    def __init__(self, _data: Data | None = None, /, *, client: NomadClient | None = None) -> None:
+        """``Datasets(client=client)`` is ``client.data.datasets``."""
+        if _data is None:
+            from ._objects import _data_for
+
+            _data = _data_for(client, None, "Datasets")
+        self._data = _data
 
     def create(self, name: str, *, entries: Iterable[object] = (), query: object = None) -> Dataset:
         """A new dataset with these entries, or with the entries of a query (``datasets:write``)."""
@@ -214,7 +235,7 @@ class Datasets:
     def _dataset(self, dataset_id: str, record: DatasetRecord | None = None) -> Dataset:
         dataset = self._data._objects.get(("dataset", dataset_id))
         if dataset is None:
-            dataset = Dataset(self._data, dataset_id)
+            dataset = Dataset._make(self._data, dataset_id)
             self._data._objects[("dataset", dataset_id)] = dataset
         if record is not None:
             dataset._record = record
@@ -240,7 +261,7 @@ def download_bundle(project: Project, *, destination: str | PathLike[str], inclu
         include_schemas=include_schemas, replace_existing=replace_existing)
 
 
-def import_bundle(data: NomadData, *, file: str | PathLike[str], embargo_months: int = 0, wait: bool = True,
+def import_bundle(data: Data, *, file: str | PathLike[str], embargo_months: int = 0, wait: bool = True,
                   timeout: float = 600) -> Project:
     snapshot = data._client.uploads.import_bundle(file=file, embargo_length=embargo_months)
     project = data._project(snapshot.upload_id, snapshot)

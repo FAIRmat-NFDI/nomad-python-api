@@ -1,13 +1,13 @@
 # Search entries and build tables
 
-`client.data.entries` searches every entry you can see and gives back `Entry` objects,
+`Entries(client=client)` searches every entry you can see and gives back `Entry` objects,
 values, tables, and counts. You describe what you want with **fields** that follow
 NOMAD's data model:
 
 ```python
-from nomad_python_api.data import F
+from nomad_python_api.data import Entries, F
 
-silicon_gaps = client.data.entries.filter(
+silicon_gaps = Entries(client=client).filter(
     F.results.material.elements.contains("Si"),
     F.results.properties.electronic.band_gap.value > 0.5 * u.eV,
 )
@@ -269,7 +269,7 @@ transferring entries.
     ```
 
     Prints `['E_wafer']` and the counts per `entry_type` in `UPL`. `project.entries`
-    has the same methods as `client.data.entries`.
+    has the same methods as `Entries(client=client)`.
 
 === "Whose data"
 
@@ -277,8 +277,8 @@ transferring entries.
     --8<-- "tests/snippets/data/test_search.py:search_owner"
     ```
 
-    Prints `1` and `0`. `client.data.entries` searches `owner="visible"`: published
-    data and your own. `client.data.search(owner=...)` takes the other
+    Prints `1` and `0`. `Entries(client=client)` searches `owner="visible"`: published
+    data and your own. `Entries(client=client, owner=...)` takes the other
     [owner values](entries.md#owner).
 
 ## The REST request { #rest }

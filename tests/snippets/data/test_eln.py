@@ -2,6 +2,8 @@
 
 import pytest
 
+from nomad_python_api.data import Entry, Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -15,10 +17,11 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    lab = client.data.project("UPL")             # "Si wafer samples"
+    lab = Project("UPL", client=client)             # "Si wafer samples"
     # --8<-- [end:eln_setup]
     with client:
         yield client, lab
@@ -136,6 +139,6 @@ def test_find_by_lab_id(client, capsys):
     found = client.entries.iter_query(owner="visible", query={"results.eln.lab_ids": "HU-hd-20261121-ANN-02"},
                                       required={"include": ["entry_id"]})
     for metadata in found:
-        print(metadata["entry_id"], client.data.entry(metadata["entry_id"]).data.name)
+        print(metadata["entry_id"], Entry(metadata["entry_id"], client=client).data.name)
     # --8<-- [end:eln_find]
     assert lines(capsys) == ["E_anneal Anneal W-02 at 900 °C"]

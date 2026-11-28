@@ -2,6 +2,8 @@
 
 import pytest
 
+from nomad_python_api.data import Entry
+
 pytestmark = pytest.mark.snippet
 
 
@@ -15,6 +17,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Entry
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -26,7 +29,7 @@ def client(nomad_data, capsys):
 
 def test_classes(client, capsys):
     # --8<-- [start:typed_classes]
-    entry = client.data.entry("E_relax")
+    entry = Entry("E_relax", client=client)
     for section in (entry.run[0], entry.run[0].system[-1].atoms, entry.workflow2, entry.results.material):
         print(f"{type(section).__name__:22} {section.m_definition.qualified_name}")
     # --8<-- [end:typed_classes]
@@ -42,12 +45,12 @@ def test_isinstance(client, capsys):
     # --8<-- [start:typed_isinstance]
     from nomad_python_api.models import basesections, eln, simulationworkflowschema, workflow
 
-    analysis = client.data.entry("E_analysis").data
+    analysis = Entry("E_analysis", client=client).data
     print(isinstance(analysis, eln.ELNAnalysis))           # exactly this definition
     print(isinstance(analysis, basesections.Analysis))     # its base section
     print(isinstance(analysis, basesections.Activity))     # every activity: analyses, processes, …
     print(isinstance(analysis, basesections.Entity))       # samples and instruments are entities
-    relax = client.data.entry("E_relax").workflow2
+    relax = Entry("E_relax", client=client).workflow2
     print(isinstance(relax, simulationworkflowschema.GeometryOptimization), isinstance(relax, workflow.Workflow))
     # --8<-- [end:typed_isinstance]
     assert lines(capsys) == ["True", "True", "True", "False", "True True"]
@@ -64,7 +67,7 @@ def test_inheritance(client, capsys):
 
 def test_definition(client, capsys):
     # --8<-- [start:typed_definition]
-    atoms = client.data.entry("E_relax").run[0].system[-1].atoms
+    atoms = Entry("E_relax", client=client).run[0].system[-1].atoms
     for name in ("labels", "positions", "lattice_vectors", "periodic"):
         q = atoms.m_definition.all_quantities[name]
         print(f"{name:16} {q.type:6} {q.unit or '-':8} shape={q.shape}")
@@ -79,7 +82,7 @@ def test_definition(client, capsys):
 
 def test_describe(client, capsys):
     # --8<-- [start:typed_describe]
-    identifiers = client.data.entry("E_wafer").data.sample_identifiers
+    identifiers = Entry("E_wafer", client=client).data.sample_identifiers
     print(identifiers.m_definition.description)
     print("institute:", identifiers.m_definition.all_quantities["institute"].description)
     # --8<-- [end:typed_describe]
@@ -90,7 +93,7 @@ def test_describe(client, capsys):
 
 def test_unset_values(client, capsys):
     # --8<-- [start:typed_unset]
-    calculation = client.data.entry("E_relax").run[0].calculation[-1]
+    calculation = Entry("E_relax", client=client).run[0].calculation[-1]
     print(calculation.stress)                 # a subsection the schema defines, not in this archive
     print(calculation.energy.fermi)           # a quantity the schema defines, not set
     print(len(calculation.eigenvalues))       # a repeating subsection: an empty list
@@ -100,7 +103,7 @@ def test_unset_values(client, capsys):
 
 def test_types(client, capsys):
     # --8<-- [start:typed_values]
-    process = client.data.entry("E_anneal").data
+    process = Entry("E_anneal", client=client).data
     print(type(process.datetime).__name__, process.datetime.isoformat())       # datetime
     print(process.end_time - process.datetime)                                 # timedelta
     print([f"{step.duration.to('min').magnitude:.0f} min" for step in process.steps])   # seconds → minutes
@@ -120,7 +123,7 @@ def test_get_class(client, capsys):
 
 def test_unknown_definitions(client, capsys):
     # --8<-- [start:typed_custom]
-    data = client.data.entry("E_sample").data        # a custom schema from a YAML file in the project
+    data = Entry("E_sample", client=client).data        # a custom schema from a YAML file in the project
     print(type(data).__name__, data.m_def)           # a class built from the project's schema
     print(data.mass, [cls.__name__ for cls in type(data).__mro__[1:3]])
     # --8<-- [end:typed_custom]

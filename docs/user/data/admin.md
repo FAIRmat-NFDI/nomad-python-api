@@ -3,7 +3,7 @@
 This page covers what a project's owner and members do around the data: who may
 edit or read a project, who owns it, when it becomes public, how entries are collected
 into citable datasets, and how a project moves to another deployment. Everything works
-through the objects of `client.data`; the **Operation** tabs and links show the
+through the data objects (`Project`, `Dataset`, …); the **Operation** tabs and links show the
 REST-aligned calls underneath.
 
 | Action | Required scope |

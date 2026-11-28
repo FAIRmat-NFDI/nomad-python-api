@@ -8,6 +8,8 @@ import itertools
 
 import pytest
 
+from nomad_python_api.data import Project
+
 from nomad_python_api.uploads import _operations as upload_ops
 
 pytestmark = pytest.mark.snippet
@@ -23,6 +25,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -45,7 +48,7 @@ def test_upload_forms(client, capsys):
     upload = client.uploads.get(upload=first)         # any Upload record
     # --8<-- [end:upload_form_record]
     # --8<-- [start:upload_form_project]
-    project = client.data.project("UP1")
+    project = Project("UP1", client=client)
     upload = client.uploads.get(upload=project)       # a Project object
     # --8<-- [end:upload_form_project]
     # --8<-- [start:upload_form_dict]
@@ -58,7 +61,8 @@ def test_upload_forms(client, capsys):
 # ── create and wait ────────────────────────────────────────────────────────────
 def test_create_object(client, capsys):
     # --8<-- [start:upload_create_object]
-    project = client.data.create_project(
+    project = Project.create(
+        client=client,
         name="Si PBE relaxation",
         files=["relax/vasprun.xml", "relax/INCAR", "relax/POSCAR", "relax/KPOINTS"],
     )                                                  # waits until processed
@@ -92,7 +96,7 @@ def test_create_embargo(client, capsys):
 
 def test_wait_object(client, capsys):
     # --8<-- [start:upload_wait_object]
-    project = client.data.create_project(name="Si PBE relaxation", files=["relax/vasprun.xml"], wait=False)
+    project = Project.create(client=client, name="Si PBE relaxation", files=["relax/vasprun.xml"], wait=False)
     project.wait_until_processed(timeout=600)
     print(project.metadata.process_status, project.metadata.succeeded)
     # --8<-- [end:upload_wait_object]
@@ -126,7 +130,7 @@ def test_wait_timeout(client, capsys, monkeypatch):
 # ── list and look up ───────────────────────────────────────────────────────────
 def test_list_object(client, capsys):
     # --8<-- [start:upload_list_object]
-    for project in client.data.projects(published=False):
+    for project in Project.list(client=client, published=False):
         print(project.id, project.name, project.metadata.entries, "entries")
     # --8<-- [end:upload_list_object]
     assert lines(capsys) == ["UP1 Si PBE relaxation 1 entries"]
@@ -150,7 +154,7 @@ def test_list_pages(client, capsys):
 
 def test_get_object(client, capsys):
     # --8<-- [start:upload_get_object]
-    metadata = client.data.project("UP1").metadata
+    metadata = Project("UP1", client=client).metadata
     print(metadata.upload_name, "| published:", metadata.published, "| license:", metadata.license)
     # --8<-- [end:upload_get_object]
     assert lines(capsys) == ["Si PBE relaxation | published: False | license: CC BY 4.0"]
@@ -166,7 +170,7 @@ def test_get(client, capsys):
 
 def test_entries_object(client, capsys):
     # --8<-- [start:upload_entries_object]
-    for entry in client.data.project("UP1").entries:
+    for entry in Project("UP1", client=client).entries:
         print(entry.id, entry.mainfile)
     # --8<-- [end:upload_entries_object]
     assert lines(capsys) == ["E_relax relax/vasprun.xml"]
@@ -226,7 +230,7 @@ def test_edit_verify(client, nomad_data, capsys):
 # ── processing ─────────────────────────────────────────────────────────────────
 def test_reprocess_object(client, capsys):
     # --8<-- [start:upload_reprocess_object]
-    project = client.data.project("UP1").reprocess(timeout=600)
+    project = Project("UP1", client=client).reprocess(timeout=600)
     print("finished:", project.metadata.process_status)
     # --8<-- [end:upload_reprocess_object]
     assert lines(capsys) == ["finished: SUCCESS"]
@@ -253,7 +257,7 @@ def test_stop(client, capsys):
 def test_stop_project(client, capsys):
     client.uploads.begin_process(upload="UP1")
     # --8<-- [start:upload_stop_project]
-    project = client.data.project("UP1")
+    project = Project("UP1", client=client)
     upload = client.uploads.stop_processing(upload=project)
     print(upload.process_status)
     # --8<-- [end:upload_stop_project]
@@ -316,7 +320,7 @@ def test_lift_embargo(client, capsys):
 def test_lift_embargo_project(client, capsys):
     client.uploads.begin_publish(upload="UP1", embargo_length=6)
     # --8<-- [start:upload_lift_embargo_project]
-    project = client.data.project("UP1")
+    project = Project("UP1", client=client)
     client.uploads.lift_embargo(upload=project)
     print("embargo:", project.refresh().metadata.with_embargo)
     # --8<-- [end:upload_lift_embargo_project]
@@ -345,7 +349,7 @@ def test_delete_record(client, capsys):
 
 def test_delete_project(client, capsys):
     # --8<-- [start:upload_delete_project]
-    scratch = client.data.create_project(name="scratch", files=["notes.md"])
+    scratch = Project.create(client=client, name="scratch", files=["notes.md"])
     deleted = client.uploads.delete(upload=scratch)
     print(deleted.upload_id, deleted.process_status)
     # --8<-- [end:upload_delete_project]
@@ -400,7 +404,7 @@ def test_bundle_import(nomad_data, client, capsys):
 # ── project changes through objects ────────────────────────────────────────────
 def test_rename_object(client, capsys):
     # --8<-- [start:upload_rename_object]
-    project = client.data.project("UP1").rename("Si PBE relaxation (520 eV)")
+    project = Project("UP1", client=client).rename("Si PBE relaxation (520 eV)")
     print(project.name)
     # --8<-- [end:upload_rename_object]
     assert lines(capsys) == ["Si PBE relaxation (520 eV)"]
@@ -408,7 +412,7 @@ def test_rename_object(client, capsys):
 
 def test_publish_object(client, capsys):
     # --8<-- [start:upload_publish_object]
-    project = client.data.project("UP1").publish(embargo_months=6, confirm=True)
+    project = Project("UP1", client=client).publish(embargo_months=6, confirm=True)
     print(project)
     # --8<-- [end:upload_publish_object]
     assert lines(capsys) == ["<Project 'Si PBE relaxation' UP1 · 1 entries · SUCCESS · published>"]
@@ -417,7 +421,7 @@ def test_publish_object(client, capsys):
 def test_publish_confirm(client, capsys):
     # --8<-- [start:upload_publish_confirm]
     try:
-        client.data.project("UP1").publish()
+        Project("UP1", client=client).publish()
     except ValueError as error:
         print(error)
     # --8<-- [end:upload_publish_confirm]
@@ -427,7 +431,7 @@ def test_publish_confirm(client, capsys):
 def test_lift_embargo_object(client, capsys):
     client.uploads.begin_publish(upload="UP1", embargo_length=6)
     # --8<-- [start:upload_lift_embargo_object]
-    project = client.data.project("UP1").lift_embargo(confirm=True)
+    project = Project("UP1", client=client).lift_embargo(confirm=True)
     print("embargo:", project.metadata.with_embargo)
     # --8<-- [end:upload_lift_embargo_object]
     assert lines(capsys) == ["embargo: False"]
@@ -435,7 +439,7 @@ def test_lift_embargo_object(client, capsys):
 
 def test_delete_object(client, capsys):
     # --8<-- [start:upload_delete_object]
-    scratch = client.data.create_project(name="scratch", files=["notes.md"])
+    scratch = Project.create(client=client, name="scratch", files=["notes.md"])
     scratch.delete_project(confirm=True)
     print(scratch.id, scratch.metadata.process_status)
     # --8<-- [end:upload_delete_object]

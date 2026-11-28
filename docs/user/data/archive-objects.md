@@ -1,7 +1,7 @@
 # Navigate archive data
 
 An entry's archive is a tree of **sections** (such as `run`, `system`, `calculation`)
-and **quantities** (such as `energy`, `positions`, `labels`). With `client.data` you
+and **quantities** (such as `energy`, `positions`, `labels`). With the data objects you
 walk that tree with attributes, exactly as the names appear in NOMAD's schemas and in
 the archive browser of the web interface:
 
@@ -37,7 +37,7 @@ your deployment.
 --8<-- "tests/snippets/data/test_archive_objects.py:nav_setup"
 ```
 
-`client.data.entry("E_relax")` sends no request. Any [entry form](entries.md#entry-forms)
+`Entry("E_relax", client=client)` sends no request. Any [entry form](entries.md#entry-forms)
 works, for example `project["relax/vasprun.xml"].entry`.
 
 ## Read a value { #read }

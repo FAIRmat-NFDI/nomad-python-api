@@ -2,6 +2,8 @@
 
 import pytest
 
+from nomad_python_api.data import Entries, F, Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -16,7 +18,7 @@ def client(nomad_data, capsys):
 
     from nomad_python_api import NomadClient
     from nomad_python_api import units as u
-    from nomad_python_api.data import F
+    from nomad_python_api.data import Entries, F, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -34,17 +36,17 @@ def ids(entries):
 def test_field_forms(client, capsys):
     client, F, u = client
     # --8<-- [start:search_field_attributes]
-    found = client.data.entries.filter(F.results.method.simulation.program_name == "VASP")
+    found = Entries(client=client).filter(F.results.method.simulation.program_name == "VASP")
     # --8<-- [end:search_field_attributes]
     first = ids(found)
     # --8<-- [start:search_field_string]
     from nomad_python_api.data import field
 
-    found = client.data.entries.filter(field("results.method.simulation.program_name") == "VASP")
+    found = Entries(client=client).filter(field("results.method.simulation.program_name") == "VASP")
     # --8<-- [end:search_field_string]
     assert ids(found) == first
     # --8<-- [start:search_field_keyword]
-    found = client.data.entries.filter(entry_type="SinglePoint")       # top-level fields by keyword
+    found = Entries(client=client).filter(entry_type="SinglePoint")       # top-level fields by keyword
     # --8<-- [end:search_field_keyword]
     assert ids(found) == ["E_dos"]
     # --8<-- [start:search_field_operation]
@@ -83,26 +85,26 @@ def test_field_checks(client, capsys):
 def test_conditions(client, capsys):
     client, F, u = client
     # --8<-- [start:search_contains]
-    print(ids(client.data.entries.filter(F.results.material.elements.contains("Si"))))
+    print(ids(Entries(client=client).filter(F.results.material.elements.contains("Si"))))
     # --8<-- [end:search_contains]
     # --8<-- [start:search_isin]
-    print(ids(client.data.entries.filter(F.entry_type.isin(["SinglePoint", "GeometryOptimization"]))))
+    print(ids(Entries(client=client).filter(F.entry_type.isin(["SinglePoint", "GeometryOptimization"]))))
     # --8<-- [end:search_isin]
     # --8<-- [start:search_range]
-    print(ids(client.data.entries.filter(F.results.properties.electronic.band_gap.value > 0.5 * u.eV)))
-    print(ids(client.data.entries.filter(F.results.properties.electronic.band_gap.value.between(1 * u.eV, 3 * u.eV))))
+    print(ids(Entries(client=client).filter(F.results.properties.electronic.band_gap.value > 0.5 * u.eV)))
+    print(ids(Entries(client=client).filter(F.results.properties.electronic.band_gap.value.between(1 * u.eV, 3 * u.eV))))
     # --8<-- [end:search_range]
     # --8<-- [start:search_combine]
     vasp = F.results.method.simulation.program_name == "VASP"
     relaxation = F.entry_type == "GeometryOptimization"
-    print(ids(client.data.entries.filter(vasp & ~relaxation)))         # and, not
-    print(ids(client.data.entries.filter(relaxation | (F.entry_type == "ELNSample"))))   # or
+    print(ids(Entries(client=client).filter(vasp & ~relaxation)))         # and, not
+    print(ids(Entries(client=client).filter(relaxation | (F.entry_type == "ELNSample"))))   # or
     # --8<-- [end:search_combine]
     # --8<-- [start:search_dates]
     from datetime import datetime, timezone
 
     since = datetime(2026, 11, 19, tzinfo=timezone.utc)
-    print(ids(client.data.entries.filter(F.upload_create_time >= since, F.results.material.elements.contains("Si"))))
+    print(ids(Entries(client=client).filter(F.upload_create_time >= since, F.results.material.elements.contains("Si"))))
     # --8<-- [end:search_dates]
     assert lines(capsys) == ["['E_relax', 'E_dos', 'E_wafer']", "['E_relax', 'E_dos']", "['E_dos']", "[]",
                              "['E_dos']", "['E_relax', 'E_wafer']", "['E_dos', 'E_wafer']"]
@@ -113,10 +115,10 @@ def test_of_type(client, capsys):
     # --8<-- [start:search_of_type]
     from nomad_python_api.models import basesections, eln, simulationworkflowschema
 
-    print(ids(client.data.entries.of_type(basesections.Activity)))            # every activity
-    print(ids(client.data.entries.of_type(eln.ELNSample)))                    # exactly this kind
-    print(ids(client.data.entries.of_type(simulationworkflowschema.SinglePoint)))
-    print(ids(client.data.entries.of_type("nomad.datamodel.metainfo.workflow.Workflow")))   # by name
+    print(ids(Entries(client=client).of_type(basesections.Activity)))            # every activity
+    print(ids(Entries(client=client).of_type(eln.ELNSample)))                    # exactly this kind
+    print(ids(Entries(client=client).of_type(simulationworkflowschema.SinglePoint)))
+    print(ids(Entries(client=client).of_type("nomad.datamodel.metainfo.workflow.Workflow")))   # by name
     # --8<-- [end:search_of_type]
     assert lines(capsys) == ["['E_analysis', 'E_anneal']", "['E_wafer']", "['E_dos']",
                              "['E_relax', 'E_dos', 'E_workflow']"]
@@ -126,7 +128,7 @@ def test_of_type(client, capsys):
 def test_sort_limit(client, capsys):
     client, F, u = client
     # --8<-- [start:search_sort]
-    newest = client.data.entries.of_type("nomad.datamodel.data.EntryData").sort_by(
+    newest = Entries(client=client).of_type("nomad.datamodel.data.EntryData").sort_by(
         F.entry_create_time, descending=True).limit(2)
     print(newest)
     print(ids(newest))
@@ -138,7 +140,7 @@ def test_sort_limit(client, capsys):
 def test_lowest_highest(client, capsys):
     client, F, u = client
     # --8<-- [start:search_lowest]
-    vasp = client.data.entries.filter(F.results.method.simulation.program_name == "VASP")
+    vasp = Entries(client=client).filter(F.results.method.simulation.program_name == "VASP")
     print(vasp.with_lowest(F.entry_create_time))                    # one entry
     print(vasp.with_highest(F.entry_create_time, count=2))          # a list
     print(vasp.first())
@@ -150,11 +152,11 @@ def test_lowest_highest(client, capsys):
 def test_get_values(client, capsys):
     client, F, u = client
     # --8<-- [start:search_values]
-    gaps = client.data.entries.filter(F.results.properties.electronic.band_gap.value > 0)
+    gaps = Entries(client=client).filter(F.results.properties.electronic.band_gap.value > 0)
     print(gaps.get_values(F.results.properties.electronic.band_gap.value))          # with units
     in_ev = gaps.get_values(F.results.properties.electronic.band_gap.value.to("eV"))  # numbers in eV
     print([[f"{gap:.3f}" for gap in entry_gaps] for entry_gaps in in_ev])
-    print(client.data.entries.filter(F.upload_id == "UPL").get_values(F.upload_create_time)[0])   # a datetime
+    print(Entries(client=client).filter(F.upload_id == "UPL").get_values(F.upload_create_time)[0])   # a datetime
     # --8<-- [end:search_values]
     assert lines(capsys) == ["[[<Quantity 9.6e-20 J>]]", "[['0.599']]", "2026-11-20 09:00:00+00:00"]
 
@@ -162,7 +164,7 @@ def test_get_values(client, capsys):
 def test_table(client, capsys):
     client, F, u = client
     # --8<-- [start:search_table]
-    table = client.data.entries.filter(F.results.material.elements.contains("Si")).to_table(
+    table = Entries(client=client).filter(F.results.material.elements.contains("Si")).to_table(
         F.entry_type,
         F.results.material.chemical_formula_hill,
         F.results.method.simulation.program_name,
@@ -182,7 +184,7 @@ def test_table(client, capsys):
 def test_table_export(client, capsys):
     client, F, u = client
     # --8<-- [start:search_table_export]
-    table = client.data.entries.of_type("nomad.datamodel.metainfo.basesections.v1.Activity").to_table(
+    table = Entries(client=client).of_type("nomad.datamodel.metainfo.basesections.v1.Activity").to_table(
         F.entry_type, F.results.eln.lab_ids)
     print(table.column("entry_type"))
     print(table.to_dicts()[0])
@@ -198,9 +200,9 @@ def test_table_export(client, capsys):
 def test_counts(client, capsys):
     client, F, u = client
     # --8<-- [start:search_counts]
-    silicon = client.data.entries.filter(F.results.material.elements.contains("Si"))
+    silicon = Entries(client=client).filter(F.results.material.elements.contains("Si"))
     print(silicon.count())
-    print(client.data.entries.count_by(F.entry_type))
+    print(Entries(client=client).count_by(F.entry_type))
     # --8<-- [end:search_counts]
     assert lines(capsys) == ["3", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'GeometryOptimization': 1, "
                              "'LabSample': 1, 'Schema': 1, 'SinglePoint': 1, 'Workflow': 1}"]
@@ -210,7 +212,7 @@ def test_counts(client, capsys):
 def test_where(client, capsys):
     client, F, u = client
     # --8<-- [start:search_where]
-    relaxations = client.data.entries.filter(F.entry_type == "GeometryOptimization")
+    relaxations = Entries(client=client).filter(F.entry_type == "GeometryOptimization")
     converged = relaxations.where(lambda entry: entry.workflow2.results.is_converged_geometry)
     print(ids(converged))
     # --8<-- [end:search_where]
@@ -220,7 +222,7 @@ def test_where(client, capsys):
 def test_prefetch(client, nomad_data, capsys):
     client, F, u = client
     # --8<-- [start:search_prefetch]
-    vasp = client.data.entries.filter(F.results.method.simulation.program_name == "VASP")
+    vasp = Entries(client=client).filter(F.results.method.simulation.program_name == "VASP")
     for entry in vasp.prefetch("run"):                        # one archive request per page
         print(entry.id, f"{entry.run[0].calculation[-1].energy.total.value.eV:.4f} eV")
     # --8<-- [end:search_prefetch]
@@ -231,7 +233,7 @@ def test_prefetch(client, nomad_data, capsys):
 def test_project_scope(client, capsys):
     client, F, u = client
     # --8<-- [start:search_project]
-    lab = client.data.project("UPL")
+    lab = Project("UPL", client=client)
     print(ids(lab.entries.of_type("nomad.datamodel.metainfo.basesections.v1.Entity")))
     print(lab.entries.count_by(F.entry_type))
     # --8<-- [end:search_project]
@@ -241,8 +243,8 @@ def test_project_scope(client, capsys):
 def test_owner(client, capsys):
     client, F, u = client
     # --8<-- [start:search_owner]
-    print(client.data.entries.filter(F.upload_id == "UP1").count())            # visible: yours too
-    print(client.data.search(owner="public").filter(F.upload_id == "UP1").count())   # published only
+    print(Entries(client=client).filter(F.upload_id == "UP1").count())            # visible: yours too
+    print(Entries(client=client, owner="public").filter(F.upload_id == "UP1").count())   # published only
     # --8<-- [end:search_owner]
     assert lines(capsys) == ["1", "0"]
 
@@ -250,7 +252,7 @@ def test_owner(client, capsys):
 def test_rest(client, capsys):
     client, F, u = client
     # --8<-- [start:search_rest]
-    found = client.data.entries.filter(F.results.material.elements.contains("Si")).sort_by(F.entry_create_time)
+    found = Entries(client=client).filter(F.results.material.elements.contains("Si")).sort_by(F.entry_create_time)
     request = found.as_rest_request(F.entry_type)
     print(request["method"], request["path"])
     print(request["json"])

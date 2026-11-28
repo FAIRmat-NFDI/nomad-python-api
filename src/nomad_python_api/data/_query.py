@@ -22,7 +22,8 @@ from .. import units
 from ..models._definitions import QuantityDefinition, SectionDefinition, convert_value, section_class
 
 if TYPE_CHECKING:
-    from ._objects import Entry, NomadData
+    from .._client import NomadClient
+    from ._objects import Data, Entry
 
 _METADATA = "nomad.datamodel.datamodel.EntryMetadata"
 _RESULTS = "nomad.datamodel.results.Results"
@@ -256,7 +257,7 @@ def _present(field_: Field, value: Any) -> Any:
 class EntryQuery:
     """A search over entries; immutable and lazy. Iterate it to get :class:`Entry` objects."""
 
-    def __init__(self, data: NomadData, *, owner: str = "visible", conditions: tuple[dict, ...] = (),
+    def __init__(self, data: Data, *, owner: str = "visible", conditions: tuple[dict, ...] = (),
                  order: tuple[str, bool] | None = None, maximum: int | None = None,
                  predicates: tuple[Callable[[Entry], bool], ...] = (), page_size: int = 50) -> None:
         self._data, self._owner, self._conditions = data, owner, conditions
@@ -430,6 +431,19 @@ class EntryQuery:
         if self._predicates:
             parts.append(f"{len(self._predicates)} local filters")
         return f"<EntryQuery {', '.join(parts)}>"
+
+
+class Entries(EntryQuery):
+    """A search over the entries you can see: ``Entries(client=client)`` is ``client.data.entries``.
+
+    ``owner`` follows NOMAD (``"visible"``: published data and yours; ``"public"``,
+    ``"user"``, ``"shared"``, …). Every method returns a new :class:`EntryQuery`.
+    """
+
+    def __init__(self, *, client: NomadClient, owner: str = "visible") -> None:
+        from ._objects import _data_for
+
+        super().__init__(_data_for(client, None, "Entries"), owner=owner)
 
 
 class Table:

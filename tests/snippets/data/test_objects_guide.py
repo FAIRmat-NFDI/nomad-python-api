@@ -6,6 +6,8 @@ The page shows the setup once (``objects_setup``); the other examples run with t
 
 import pytest
 
+from nomad_python_api.data import Data, Entry, F, Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -19,6 +21,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Data, Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -28,10 +31,33 @@ def client(nomad_data, capsys):
     capsys.readouterr()
 
 
+# ── two ways ───────────────────────────────────────────────────────────────────
+def test_two_ways(client, capsys):
+    # --8<-- [start:objects_two_ways_constructor]
+    from nomad_python_api.data import Entries, Entry, Project
+
+    project = Project("UP1", client=client)
+    entry = Entry("E_relax", client=client)
+    silicon = Entries(client=client).filter(F.results.material.elements.contains("Si"))
+    # --8<-- [end:objects_two_ways_constructor]
+    constructed = (project, entry)
+    # --8<-- [start:objects_two_ways_chained]
+    project = client.data.project("UP1")
+    entry = client.data.entry("E_relax")
+    silicon = client.data.entries.filter(F.results.material.elements.contains("Si"))
+    # --8<-- [end:objects_two_ways_chained]
+    # --8<-- [start:objects_two_ways_same]
+    print(Project("UP1", client=client) is client.data.project("UP1"))
+    print(Entry("E_relax", client=client) is project["relax/vasprun.xml"].entry)
+    # --8<-- [end:objects_two_ways_same]
+    assert constructed == (project, entry)
+    assert lines(capsys) == ["True", "True"]
+
+
 # ── projects ───────────────────────────────────────────────────────────────────
 def test_open_project(client, nomad_data, capsys):
     # --8<-- [start:objects_open_project]
-    project = client.data.project("UP1")       # no request yet
+    project = Project("UP1", client=client)       # no request yet
     print(project)
     print(project.name)                        # first use reads the project once
     print(project)
@@ -43,27 +69,27 @@ def test_open_project(client, nomad_data, capsys):
 
 def test_project_forms(client, capsys):
     # --8<-- [start:objects_project_by_id]
-    project = client.data.project("UP1")
+    project = Project("UP1", client=client)
     # --8<-- [end:objects_project_by_id]
     by_id = project
     # --8<-- [start:objects_project_by_reference]
-    project = client.data("nomad:/uploads/UP1")
+    project = Project("nomad:/uploads/UP1", client=client)
     # --8<-- [end:objects_project_by_reference]
     assert project is by_id
     # --8<-- [start:objects_project_by_record]
     upload = client.uploads.get("UP1")         # an Upload record from an operation
-    project = client.data.project(upload)
+    project = Project(upload, client=client)
     # --8<-- [end:objects_project_by_record]
     assert project is by_id
     # --8<-- [start:objects_project_by_entry]
-    project = client.data.entry("E_relax").project
+    project = Entry("E_relax", client=client).project
     # --8<-- [end:objects_project_by_entry]
     assert project is by_id
 
 
 def test_list_projects(client, capsys):
     # --8<-- [start:objects_list_projects]
-    for project in client.data.projects(published=False):
+    for project in Project.list(client=client, published=False):
         print(project.id, project.name, project.metadata.process_status)
     # --8<-- [end:objects_list_projects]
     assert lines(capsys) == ["UP1 Si PBE relaxation SUCCESS"]
@@ -71,7 +97,7 @@ def test_list_projects(client, capsys):
 
 def test_list_projects_limit(client, capsys):
     # --8<-- [start:objects_list_projects_limit]
-    first_ten = list(client.data.projects(limit=10))
+    first_ten = list(Project.list(client=client, limit=10))
     print(len(first_ten))
     # --8<-- [end:objects_list_projects_limit]
     assert lines(capsys) == ["3"]
@@ -87,7 +113,8 @@ def test_list_projects_operation(client, capsys):
 
 def test_create_project(client, capsys):
     # --8<-- [start:objects_create_project]
-    project = client.data.create_project(
+    project = Project.create(
+        client=client,
         name="Si PBE relaxation, run 2",
         files=["relax/INCAR", "relax/KPOINTS", "relax/POSCAR", "relax/vasprun.xml"],
         embargo_months=0,
@@ -100,7 +127,7 @@ def test_create_project(client, capsys):
 
 def test_create_project_no_wait(client, capsys):
     # --8<-- [start:objects_create_project_no_wait]
-    project = client.data.create_project(name="Si PBE relaxation, run 2", files=["relax/vasprun.xml"],
+    project = Project.create(client=client, name="Si PBE relaxation, run 2", files=["relax/vasprun.xml"],
                                          wait=False)
     print(project.metadata.process_status)     # still processing
     project.wait_until_processed(timeout=600)
@@ -120,7 +147,7 @@ def test_create_project_operation(client, capsys):
 
 def test_reprocess(client, capsys):
     # --8<-- [start:objects_reprocess]
-    status = client.data.project("UP1").reprocess(timeout=600).metadata.process_status
+    status = Project("UP1", client=client).reprocess(timeout=600).metadata.process_status
     print(status)
     # --8<-- [end:objects_reprocess]
     assert lines(capsys) == ["SUCCESS"]
@@ -129,7 +156,7 @@ def test_reprocess(client, capsys):
 # ── entries ────────────────────────────────────────────────────────────────────
 def test_entries_chain(client, capsys):
     # --8<-- [start:objects_entries]
-    project = client.data.project("UP1")
+    project = Project("UP1", client=client)
     print("entries:", len(project.entries))
     for entry in project.entries:
         print(entry.id, entry.mainfile)
@@ -140,7 +167,7 @@ def test_entries_chain(client, capsys):
 
 def test_entries_iterate_project(client, capsys):
     # --8<-- [start:objects_entries_iterate_project]
-    for entry in client.data.project("UP1"):  # iterating a project gives its entries
+    for entry in Project("UP1", client=client):  # iterating a project gives its entries
         print(entry.id, entry.mainfile)
     # --8<-- [end:objects_entries_iterate_project]
     assert lines(capsys) == ["E_relax relax/vasprun.xml"]
@@ -156,26 +183,26 @@ def test_entries_operation(client, capsys):
 
 def test_entry_forms(client, capsys):
     # --8<-- [start:objects_entry_by_id]
-    entry = client.data.entry("E_relax")
+    entry = Entry("E_relax", client=client)
     # --8<-- [end:objects_entry_by_id]
     by_id = entry
     # --8<-- [start:objects_entry_in_project]
-    entry = client.data.project("UP1").entries["E_relax"]
+    entry = Project("UP1", client=client).entries["E_relax"]
     # --8<-- [end:objects_entry_in_project]
     assert entry is by_id
     # --8<-- [start:objects_entry_by_reference]
-    entry = client.data("nomad:/uploads/UP1/archive/E_relax")
+    entry = Entry("nomad:/uploads/UP1/archive/E_relax", client=client)
     # --8<-- [end:objects_entry_by_reference]
     assert entry is by_id
     # --8<-- [start:objects_entry_by_mainfile]
-    entry = client.data.project("UP1")["relax/vasprun.xml"].entry
+    entry = Project("UP1", client=client)["relax/vasprun.xml"].entry
     # --8<-- [end:objects_entry_by_mainfile]
     assert entry is by_id
 
 
 def test_entry_metadata(client, capsys):
     # --8<-- [start:objects_metadata]
-    metadata = client.data.entry("E_relax").metadata
+    metadata = Entry("E_relax", client=client).metadata
     print(metadata.mainfile, metadata.parser_name)
     # --8<-- [end:objects_metadata]
     # --8<-- [start:objects_metadata_key]
@@ -198,7 +225,7 @@ def test_entry_metadata_operation(client, capsys):
 
 def test_edit_metadata(client, nomad_data, capsys):
     # --8<-- [start:objects_edit_metadata]
-    metadata = client.data.entry("E_relax").metadata
+    metadata = Entry("E_relax", client=client).metadata
     metadata.comment = "Converged: forces below 0.01 eV/Å"
     metadata.references = ["https://doi.org/10.1103/PhysRevB.54.11169"]
     print(metadata.unsaved_changes)
@@ -213,7 +240,7 @@ def test_edit_metadata(client, nomad_data, capsys):
 
 def test_edit_metadata_verify(client, nomad_data, capsys):
     # --8<-- [start:objects_edit_metadata_verify]
-    metadata = client.data.entry("E_relax").metadata
+    metadata = Entry("E_relax", client=client).metadata
     metadata.comment = "Converged"
     metadata.save_changes(verify_only=True)    # NOMAD checks the change; nothing is stored
     print(metadata.unsaved_changes)
@@ -232,21 +259,21 @@ def test_edit_metadata_operation(client, nomad_data, capsys):
 # ── references and rebinding ──────────────────────────────────────────────────
 def test_references(client, capsys):
     # --8<-- [start:objects_references]
-    reference = client.data.project("UP1").entries["E_relax"].reference
+    reference = Project("UP1", client=client).entries["E_relax"].reference
     print(reference)                           # a plain string: store it, send it, log it
     # --8<-- [end:objects_references]
     # --8<-- [start:objects_resolve]
-    entry = client.data.resolve(reference)
+    entry = Data(client=client).resolve(reference)
     print(entry.metadata.mainfile)
     # --8<-- [end:objects_resolve]
     # --8<-- [start:objects_resolve_call]
-    entry = client.data(reference)
+    entry = Entry(reference, client=client)
     # --8<-- [end:objects_resolve_call]
     # --8<-- [start:objects_resolve_nomad_form]
-    entry = client.data("/uploads/UP1/archive/E_relax")     # NOMAD's own form
+    entry = Entry("/uploads/UP1/archive/E_relax", client=client)     # NOMAD's own form
     # --8<-- [end:objects_resolve_nomad_form]
     assert lines(capsys) == ["nomad:/uploads/UP1/archive/E_relax", "relax/vasprun.xml"]
-    assert entry is client.data.entry("E_relax")
+    assert entry is Entry("E_relax", client=client)
 
 
 def test_rebind(client, capsys):
@@ -256,9 +283,9 @@ def test_rebind(client, capsys):
     from nomad_python_api import NomadClient
     from nomad_python_api.identity import BearerTokenCredential
 
-    project = client.data.project("UP1")
+    project = Project("UP1", client=client)
     with NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_ADMIN_PAT"])) as admin:
-        same_project = admin.data(project)     # same ID, now using the admin token
+        same_project = Project(project, client=admin)   # same ID, now using the admin token
         print(same_project.id, same_project is project)
     # --8<-- [end:objects_rebind]
     assert lines(capsys) == ["UP1 False"]

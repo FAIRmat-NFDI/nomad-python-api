@@ -30,30 +30,55 @@ if TYPE_CHECKING:
 _EDITABLE = frozenset({"comment", "references", "external_id"})
 
 
+def _data_for(client: NomadClient | None, target: object, kind: str) -> Data:
+    """The ``Data`` that a constructor works with: the given client's, or the target object's."""
+    if client is not None:
+        data = getattr(client, "data", None)
+        if not isinstance(data, Data):
+            raise TypeError(f"client= must be a NomadClient, not {type(client).__name__}.")
+        return data
+    if isinstance(target, _Bound):
+        return target._data
+    raise TypeError(f"Pass the client: {kind}({target!r}, client=client).")
+
+
 class _Bound:
     """Base for objects that belong to one client; never picklable."""
 
     __slots__ = ("_data", "__weakref__")
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Construction happens in ``__new__``, which returns the client's object for the ID."""
 
     def __reduce_ex__(self, protocol: int) -> object:
         raise TypeError(f"{type(self).__name__} objects cannot be pickled. Send obj.reference and resolve it "
                         "with client.data.resolve() in the other process.")
 
 
-class NomadData:
-    """The data objects of one client: ``client.data``.
+class Data:
+    """The data objects of one client: ``Data(client=client)``, the same object as ``client.data``.
 
     Every project and entry is reachable from here, directly by ID or by a
     portable reference. Within one client, the same ID always gives the same
-    object.
+    object, whether you write ``Project("UP1", client=client)`` or
+    ``client.data.project("UP1")``.
     """
 
-    def __init__(self, client: NomadClient) -> None:
+    def __new__(cls, *, client: NomadClient) -> Data:
+        return _data_for(client, None, "Data")
+
+    def __init__(self, *, client: NomadClient | None = None) -> None:
+        """Construction happens in ``__new__``; ``client.data`` is created with the client."""
+
+    @classmethod
+    def _make(cls, client: NomadClient) -> Data:
         from ._schemas import SchemaRegistry
 
-        self._client = client
-        self._objects: WeakValueDictionary[tuple[str, str], _Bound] = WeakValueDictionary()
-        self._schemas = SchemaRegistry(self)
+        data = object.__new__(cls)
+        data._client = client
+        data._objects: WeakValueDictionary[tuple[str, str], _Bound] = WeakValueDictionary()
+        data._schemas = SchemaRegistry(data)
+        return data
 
     @property
     def endpoint(self) -> str:
@@ -154,7 +179,7 @@ class NomadData:
     def _project(self, upload_id: str, snapshot: Upload | None = None) -> Project:
         project = self._objects.get(("project", upload_id))
         if project is None:
-            project = Project(self, upload_id)
+            project = Project._make(self, upload_id)
             self._objects[("project", upload_id)] = project
         if snapshot is not None:
             project._snapshot = snapshot
@@ -163,7 +188,7 @@ class NomadData:
     def _entry(self, entry_id: str) -> Entry:
         entry = self._objects.get(("entry", entry_id))
         if entry is None:
-            entry = Entry(self, entry_id)
+            entry = Entry._make(self, entry_id)
             self._objects[("entry", entry_id)] = entry
         return entry  # type: ignore[return-value]
 
@@ -177,8 +202,32 @@ class Project(_Bound):
 
     __slots__ = ("id", "_snapshot")
 
-    def __init__(self, data: NomadData, upload_id: str) -> None:
-        self._data, self.id, self._snapshot = data, upload_id, None
+    def __new__(cls, project: UploadLike, /, *, client: NomadClient | None = None) -> Project:
+        """The project with this ID: ``Project("UP1", client=client)`` is ``client.data.project("UP1")``.
+
+        ``project`` is an ID, a ``nomad:`` reference, an ``Upload`` record, or a
+        ``Project`` (with ``client=``, bound to that client instead).
+        """
+        return _data_for(client, project, "Project").project(project)
+
+    @classmethod
+    def _make(cls, data: Data, upload_id: str) -> Project:
+        project = object.__new__(cls)
+        project._data, project.id, project._snapshot = data, upload_id, None
+        return project
+
+    @classmethod
+    def create(cls, *, client: NomadClient, name: str, files: Sequence[str | PathLike[str]] = (),
+               embargo_months: int = 0, wait: bool = True, timeout: float = 600) -> Project:
+        """Create a project from local files; the same as ``client.data.create_project(...)``."""
+        return client.data.create_project(name, files=files, embargo_months=embargo_months, wait=wait,
+                                          timeout=timeout)
+
+    @classmethod
+    def list(cls, *, client: NomadClient, published: bool | None = None,
+             limit: int | None = None) -> Iterator[Project]:
+        """Your projects; the same as ``client.data.projects(...)``."""
+        return client.data.projects(published=published, limit=limit)
 
     @property
     def metadata(self) -> Upload:
@@ -452,13 +501,30 @@ class Entry(_Bound):
 
     __slots__ = ("id", "_upload_id", "_summary", "_metadata", "_archive", "_changes")
 
-    def __init__(self, data: NomadData, entry_id: str) -> None:
-        self._data, self.id = data, entry_id
-        self._upload_id: str | None = None
-        self._summary = None
-        self._metadata: EntryMetadata | None = None
-        self._archive: ArchiveRoot | None = None
-        self._changes: dict[tuple, Any] = {}
+    def __new__(cls, entry: EntryLike, /, *, client: NomadClient | None = None) -> Entry:
+        """The entry with this ID: ``Entry("E1", client=client)`` is ``client.data.entry("E1")``.
+
+        ``entry`` is an ID, a ``nomad:`` reference, a mapping with ``entry_id``, or an
+        ``Entry`` (with ``client=``, bound to that client instead).
+        """
+        data = _data_for(client, entry, "Entry")
+        if isinstance(entry, str) and entry.startswith(("nomad:", "/uploads/")):
+            found = data.resolve(entry)
+            if not isinstance(found, Entry):
+                raise ValueError(f"{entry!r} does not name an entry.")
+            return found
+        return data.entry(entry)
+
+    @classmethod
+    def _make(cls, data: Data, entry_id: str) -> Entry:
+        entry = object.__new__(cls)
+        entry._data, entry.id = data, entry_id
+        entry._upload_id = None
+        entry._summary = None
+        entry._metadata = None
+        entry._archive = None
+        entry._changes = {}
+        return entry
 
     # ── changes to data ─────────────────────────────────────────────────────
     @property
@@ -628,3 +694,6 @@ class EntryMetadata:
 
     def __repr__(self) -> str:
         return f"<EntryMetadata {self._entry.id} mainfile={self._values.get('mainfile')!r}>"
+
+
+NomadData = Data   # the earlier name of Data

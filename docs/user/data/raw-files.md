@@ -31,7 +31,7 @@ your deployment.
 --8<-- "tests/snippets/data/test_raw_files.py:files_setup"
 ```
 
-`client.data.project("UP1")` sends no request. Close the client with `client.close()`
+`Project("UP1", client=client)` sends no request. Close the client with `client.close()`
 when you are done, or use `with NomadClient(...) as client:`.
 
 Most examples show several tabs. The tabs are **equivalent ways** to do the same

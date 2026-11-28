@@ -2,6 +2,8 @@
 
 import pytest
 
+from nomad_python_api.data import Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -10,13 +12,15 @@ def test_walkthrough(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
     # --8<-- [end:gs_connect]
     with client:
         # --8<-- [start:gs_create]
-        project = client.data.create_project(
+        project = Project.create(
+            client=client,
             name="Si PBE relaxation",
             files=["relax/INCAR", "relax/KPOINTS", "relax/POSCAR", "relax/vasprun.xml"],
         )

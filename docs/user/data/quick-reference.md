@@ -1,7 +1,9 @@
 # Data quick reference
 
 One line per task: the object call, the REST-aligned operation it uses, and the page
-with a tested example. `client` is a connected [`NomadClient`](../identity/client.md);
+with a tested example. `client` is a connected [`NomadClient`](../identity/client.md); the classes come from
+`nomad_python_api.data` (`Project`, `Entry`, `Entries`, `Dataset`, `Data`, `F`). Every object call
+also works chained, e.g. `client.data.project("UP1")` for `Project("UP1", client=client)`;
 `u` is `nomad_python_api.units` and `F` is `nomad_python_api.data.F`.
 
 Every parameter that names a project, entry, or dataset also accepts the object, a
@@ -11,16 +13,16 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 
 | Task | Object | Operation | Page |
 | --- | --- | --- | --- |
-| Create from files and wait | `client.data.create_project(name=…, files=[…])` | `uploads.create()` + `uploads.wait()` | [Create](upload.md#create) |
-| Open | `client.data.project("UP1")` | `uploads.get()` | [Open](objects.md#open-project) |
-| List yours | `client.data.projects(published=False)` | `uploads.list()` | [List](upload.md#list) |
+| Create from files and wait | `Project.create(client=client, name=…, files=[…])` | `uploads.create()` + `uploads.wait()` | [Create](upload.md#create) |
+| Open | `Project("UP1", client=client)` | `uploads.get()` | [Open](objects.md#open-project) |
+| List yours | `Project.list(client=client, published=False)` | `uploads.list()` | [List](upload.md#list) |
 | Rename | `project.rename("…")` | `uploads.edit(metadata={"upload_name": …})` | [Edit](upload.md#edit-metadata-and-members) |
 | Reprocess | `project.reprocess()` | `uploads.begin_process()` | [Reprocess](upload.md#reprocess) |
 | Members | `project.members`, `add_member(…, role=)`, `remove_member(…)` | `uploads.edit(metadata={"coauthors": {"add": …}})` | [Members](admin.md#members) |
 | Hand over | `project.transfer_ownership(to=user)` | `ownership_transfers.create()` | [Ownership](admin.md#ownership) |
 | Embargo, publish, lift | `set_embargo(12)`, `publish(confirm=True)`, `lift_embargo(confirm=True)` | `uploads.edit()`, `uploads.begin_publish()`, `uploads.lift_embargo()` | [Publication](admin.md#publication) |
 | Delete | `project.delete_project(confirm=True)` | `uploads.delete()` | [Delete](upload.md#delete) |
-| Bundle out, in | `project.download_bundle(destination=…)`, `client.data.import_bundle(file=…)` | `uploads.download_bundle()`, `uploads.import_bundle()` | [Bundles](admin.md#bundles) |
+| Bundle out, in | `project.download_bundle(destination=…)`, `Data(client=client).import_bundle(file=…)` | `uploads.download_bundle()`, `uploads.import_bundle()` | [Bundles](admin.md#bundles) |
 
 ## Files
 
@@ -39,7 +41,7 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 
 | Task | Object | Operation | Page |
 | --- | --- | --- | --- |
-| Open an entry | `client.data.entry("E_relax")`, `project.entries["…"]`, `file.entry` | `entries.get()` | [Entries](objects.md#entry-forms) |
+| Open an entry | `Entry("E_relax", client=client)`, `project.entries["…"]`, `file.entry` | `entries.get()` | [Entries](objects.md#entry-forms) |
 | Metadata | `entry.metadata.mainfile`, `entry.metadata["results"]` | `entries.get()` | [Metadata](objects.md#metadata) |
 | Edit metadata | `entry.metadata.comment = …`, `metadata.save_changes()` | `entries.edit()` | [Edit](objects.md#edit-metadata) |
 | Read a value | `entry.run[0].calculation[-1].energy.total.value.eV` | `entries.get_archive(required=…)` | [Navigate](archive-objects.md#read) |
@@ -55,7 +57,7 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 
 | Task | Object | Operation | Page |
 | --- | --- | --- | --- |
-| Filter | `client.data.entries.filter(F.results.material.elements.contains("Si"))` | `entries.iter_query(query=…)` | [Conditions](search.md#conditions) |
+| Filter | `Entries(client=client).filter(F.results.material.elements.contains("Si"))` | `entries.iter_query(query=…)` | [Conditions](search.md#conditions) |
 | Ranges with units | `F.results.properties.electronic.band_gap.value > 0.5 * u.eV` | `{"…": {"gt": 8.01e-20}}` | [Conditions](search.md#conditions) |
 | A kind, with subclasses | `.of_type(models.basesections.Activity)` | `{"section_defs.definition_qualified_name": …}` | [Kinds](search.md#of-type) |
 | Order, pick | `.sort_by(F.entry_create_time, descending=True).limit(5)`, `.with_lowest(F.…)` | `pagination` | [Order](search.md#order) |
@@ -79,7 +81,7 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 
 | Task | Object | Operation | Page |
 | --- | --- | --- | --- |
-| Create | `client.data.datasets.create("…", entries=[…])` or `query=` | `datasets.create()` | [Datasets](admin.md#datasets) |
+| Create | `Dataset.create(client=client, name="…", entries=[…])` or `query=` | `datasets.create()` | [Datasets](admin.md#datasets) |
 | Entries | `dataset.entries`, `add_entries(…)`, `remove_entries(…)` | `entries.edit(metadata={"datasets": {"add": […]}})` | [Datasets](admin.md#datasets) |
 | DOI, delete | `dataset.assign_doi(confirm=True)`, `dataset.delete(confirm=True)` | `datasets.assign_doi()`, `datasets.delete()` | [Datasets](admin.md#datasets) |
 

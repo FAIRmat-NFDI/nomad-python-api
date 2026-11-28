@@ -2,6 +2,8 @@
 
 import pytest
 
+from nomad_python_api.data import Entry
+
 pytestmark = pytest.mark.snippet
 
 
@@ -15,6 +17,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Entry
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -27,7 +30,7 @@ def client(nomad_data, capsys):
 # ── the workflow of one entry ──────────────────────────────────────────────────
 def test_single_entry(client, capsys):
     # --8<-- [start:wf_single]
-    workflow = client.data.entry("E_relax").workflow2
+    workflow = Entry("E_relax", client=client).workflow2
     print(workflow.m_def, "|", workflow.name)
     for item in workflow.inputs:
         print("input: ", item.name, "→", item.section.resolve().m_path())
@@ -41,7 +44,7 @@ def test_single_entry(client, capsys):
 
 def test_single_entry_values(client, capsys):
     # --8<-- [start:wf_single_values]
-    workflow = client.data.entry("E_relax").workflow2
+    workflow = Entry("E_relax", client=client).workflow2
     final = workflow.outputs[0].section.resolve()             # the output calculation
     print(f"{final.energy.total.value.eV:.4f} eV after {workflow.results.optimization_steps} steps")
     # --8<-- [end:wf_single_values]
@@ -51,7 +54,7 @@ def test_single_entry_values(client, capsys):
 # ── a workflow across entries ──────────────────────────────────────────────────
 def test_tasks(client, capsys):
     # --8<-- [start:wf_tasks]
-    workflow = client.data.entry("E_workflow").workflow2
+    workflow = Entry("E_workflow", client=client).workflow2
     print(workflow.name)
     for number, task in enumerate(workflow.tasks, start=1):
         target = task.task.resolve()                          # the task's own workflow, in another entry
@@ -64,7 +67,7 @@ def test_tasks(client, capsys):
 
 def test_links(client, capsys):
     # --8<-- [start:wf_links]
-    workflow = client.data.entry("E_workflow").workflow2
+    workflow = Entry("E_workflow", client=client).workflow2
     for task in workflow.tasks:
         for item in task.inputs:
             section = item.section.resolve()
@@ -83,7 +86,7 @@ def test_links(client, capsys):
 
 def test_chain_check(client, capsys):
     # --8<-- [start:wf_chain_check]
-    relax_task, dos_task = client.data.entry("E_workflow").workflow2.tasks
+    relax_task, dos_task = Entry("E_workflow", client=client).workflow2.tasks
     produced = relax_task.outputs[0].section.resolve()
     consumed = dos_task.inputs[0].section.resolve()
     print("the DOS starts from the relaxed structure:", produced == consumed)
@@ -93,7 +96,7 @@ def test_chain_check(client, capsys):
 
 def test_results_through_workflow(client, capsys):
     # --8<-- [start:wf_results]
-    workflow = client.data.entry("E_workflow").workflow2
+    workflow = Entry("E_workflow", client=client).workflow2
     dos_calculation = workflow.outputs[0].section.resolve()
     structure = workflow.inputs[0].section.resolve()
     print(f"band gap {dos_calculation.band_gap[0].value.eV:.2f} eV for",
@@ -104,10 +107,10 @@ def test_results_through_workflow(client, capsys):
 
 def test_reference_forms(client, capsys):
     # --8<-- [start:wf_reference_forms]
-    workflow = client.data.entry("E_workflow").workflow2
+    workflow = Entry("E_workflow", client=client).workflow2
     print(workflow.tasks[0].task)                             # other project, by entry ID
     print(workflow.tasks[1].task)                             # same project, by mainfile
-    print(client.data.entry("E_relax").workflow2.inputs[0].section)    # same entry
+    print(Entry("E_relax", client=client).workflow2.inputs[0].section)    # same entry
     # --8<-- [end:wf_reference_forms]
     assert lines(capsys) == ["../uploads/UP1/archive/E_relax#/workflow2",
                              "../upload/archive/mainfile/dos/vasprun.xml#/workflow2",
@@ -121,7 +124,7 @@ def test_graph(client, capsys):
         for task in workflow.tasks if "tasks" in workflow else []:
             show(task.task.resolve(), depth + 1)
 
-    show(client.data.entry("E_workflow").workflow2)
+    show(Entry("E_workflow", client=client).workflow2)
     # --8<-- [end:wf_graph]
     assert lines(capsys) == ["Si relaxation and density of states (Workflow, E_workflow)",
                              "  Geometry optimization (GeometryOptimization, E_relax)",
@@ -132,7 +135,7 @@ def test_find_workflows(client, capsys):
     # --8<-- [start:wf_find]
     for metadata in client.entries.iter_query(owner="visible", query={"entry_type": "Workflow"},
                                               required={"include": ["entry_id"]}):
-        workflow = client.data.entry(metadata["entry_id"]).workflow2
+        workflow = Entry(metadata["entry_id"], client=client).workflow2
         print(metadata["entry_id"], workflow.name, len(workflow.tasks), "tasks")
     # --8<-- [end:wf_find]
     assert lines(capsys) == ["E_workflow Si relaxation and density of states 2 tasks"]
@@ -141,7 +144,7 @@ def test_find_workflows(client, capsys):
 # ── graphs ─────────────────────────────────────────────────────────────────────
 def test_full_graph(client, nomad_data, capsys):
     # --8<-- [start:wf_full_graph]
-    graph = client.data.entry("E_workflow").workflow_graph(max_depth=5)
+    graph = Entry("E_workflow", client=client).workflow_graph(max_depth=5)
     print(graph)
     print(repr(graph), "| archive requests:", graph.requests)
     # --8<-- [end:wf_full_graph]
@@ -155,7 +158,7 @@ def test_full_graph(client, nomad_data, capsys):
 
 def test_graph_nodes(client, capsys):
     # --8<-- [start:wf_graph_nodes]
-    graph = client.data.entry("E_workflow").workflow_graph()
+    graph = Entry("E_workflow", client=client).workflow_graph()
     for node in graph.walk():
         print(f"{node.depth} {node.kind:22} {node.entry_id:11} in={node.inputs} out={node.outputs}")
     # --8<-- [end:wf_graph_nodes]
@@ -171,7 +174,7 @@ def test_graph_nodes(client, capsys):
 
 def test_graph_depth(client, capsys):
     # --8<-- [start:wf_graph_depth]
-    graph = client.data.entry("E_workflow").workflow_graph(max_depth=0)
+    graph = Entry("E_workflow", client=client).workflow_graph(max_depth=0)
     print(graph)
     print([node.state for node in graph.problems])
     # --8<-- [end:wf_graph_depth]
@@ -182,7 +185,7 @@ def test_graph_depth(client, capsys):
 
 def test_graph_mermaid(client, capsys):
     # --8<-- [start:wf_graph_mermaid]
-    print(client.data.entry("E_workflow").workflow_graph().to_mermaid())
+    print(Entry("E_workflow", client=client).workflow_graph().to_mermaid())
     # --8<-- [end:wf_graph_mermaid]
     out = lines(capsys)
     assert out[0] == "flowchart LR" and 'n0["Si relaxation and density of states<br/>Workflow"]' in out[1]

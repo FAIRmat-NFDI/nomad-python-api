@@ -8,6 +8,8 @@ import zipfile
 
 import pytest
 
+from nomad_python_api.data import Entry, Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -21,6 +23,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -39,11 +42,11 @@ def test_entry_forms(client, capsys):
     result = client.entries.get(entry="nomad:/uploads/UP1/archive/E_relax")
     # --8<-- [end:entries_form_reference]
     # --8<-- [start:entries_form_object]
-    entry = client.data.entry("E_relax")
+    entry = Entry("E_relax", client=client)
     result = client.entries.get(entry=entry)
     # --8<-- [end:entries_form_object]
     # --8<-- [start:entries_form_mainfile]
-    entry = client.data.project("UP1")["relax/vasprun.xml"].entry
+    entry = Project("UP1", client=client)["relax/vasprun.xml"].entry
     result = client.entries.get(entry=entry)
     # --8<-- [end:entries_form_mainfile]
     # --8<-- [start:entries_form_dict]
@@ -125,7 +128,7 @@ def test_search_objects(client, capsys):
     # --8<-- [start:entries_search_objects]
     for metadata in client.entries.iter_query(owner="visible", query={"upload_id": "UP1"},
                                                required={"include": ["entry_id"]}):
-        entry = client.data.entry(metadata["entry_id"])     # continue with an Entry object
+        entry = Entry(metadata["entry_id"], client=client)     # continue with an Entry object
         print(entry, entry.folder)
     # --8<-- [end:entries_search_objects]
     assert lines(capsys) == ["<Entry E_relax relax/vasprun.xml> <RawDir UP1:relax/>"]
@@ -134,7 +137,7 @@ def test_search_objects(client, capsys):
 # ── one entry ──────────────────────────────────────────────────────────────────
 def test_get_object(client, capsys):
     # --8<-- [start:entries_get_object]
-    metadata = client.data.entry("E_relax").metadata
+    metadata = Entry("E_relax", client=client).metadata
     print(metadata.mainfile, metadata.parser_name, metadata.entry_type)
     # --8<-- [end:entries_get_object]
     assert lines(capsys) == ["relax/vasprun.xml parsers/vasp GeometryOptimization"]
@@ -186,7 +189,7 @@ def test_aggregate_with_entries(client, capsys):
 # ── edit ───────────────────────────────────────────────────────────────────────
 def test_edit_object(client, capsys):
     # --8<-- [start:entries_edit_object]
-    metadata = client.data.entry("E_relax").metadata
+    metadata = Entry("E_relax", client=client).metadata
     metadata.comment = "PBE, ENCUT 520 eV"
     print(metadata.save_changes().comment)
     # --8<-- [end:entries_edit_object]
@@ -211,7 +214,7 @@ def test_edit_query(client, capsys):
 
 def test_edit_objects(client, capsys):
     # --8<-- [start:entries_edit_objects]
-    entries = list(client.data.project("UP1").entries)
+    entries = list(Project("UP1", client=client).entries)
     client.entries.edit(metadata={"references": {"add": ["https://doi.org/10.1103/PhysRevB.54.11169"]}},
                         entries=entries)
     print(client.entries.get(entry="E_relax").data["references"])
@@ -230,7 +233,7 @@ def test_edit_verify(client, nomad_data, capsys):
 # ── raw files of entries ───────────────────────────────────────────────────────
 def test_raw_files_object(client, capsys):
     # --8<-- [start:entries_raw_files_object]
-    entry = client.data.entry("E_relax")
+    entry = Entry("E_relax", client=client)
     for file in entry.folder.files():
         print(f"{file.path:20} {file.size:>4} B")
     # --8<-- [end:entries_raw_files_object]
@@ -278,7 +281,7 @@ def test_download_raw_file(client, capsys):
 
 def test_download_raw_object(client, capsys):
     # --8<-- [start:entries_download_raw_object]
-    entry = client.data.entry("E_relax")
+    entry = Entry("E_relax", client=client)
     incar = entry.folder["INCAR"].download_file(destination="out/INCAR")
     print(incar.read_text().splitlines()[2])
     # --8<-- [end:entries_download_raw_object]

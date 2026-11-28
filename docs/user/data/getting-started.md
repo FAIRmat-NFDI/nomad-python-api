@@ -2,7 +2,7 @@
 
 This page walks through one complete script: put a VASP relaxation into NOMAD, look
 at the files, read results from the archive, add a comment, and publish. Each step uses
-the objects of `client.data`; the following pages explain each step in depth.
+the data objects (`Project`, `Entry`, …); the following pages explain each step in depth.
 
 You need a token from your deployment in `NOMAD_PAT`
 ([Create and use PATs](../identity/pats.md)) and the four VASP files below in a folder
@@ -100,7 +100,7 @@ Prints `Si PBE relaxation (520 eV) | PBE reference for the Si wafer study`.
 ```
 
 Prints `nomad:/uploads/UP2/archive/E_UP2#/run/0/calculation/1`. Save it in your notes
-or pass it to the next job; `client.data.resolve()` turns it back into the section.
+or pass it to the next job; `Data(client=client).resolve()` turns it back into the section.
 → [References](objects.md#references)
 
 ## 8. Publish { #publish }

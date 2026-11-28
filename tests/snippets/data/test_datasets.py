@@ -6,6 +6,8 @@ The page shows the setup once (``datasets_setup``); the other examples run with 
 
 import pytest
 
+from nomad_python_api.data import Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -19,6 +21,7 @@ def client(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
@@ -44,7 +47,7 @@ def test_create(client, capsys):
 
 def test_create_objects(client, capsys):
     # --8<-- [start:datasets_create_objects]
-    entries = list(client.data.project("UP1").entries)          # Entry objects
+    entries = list(Project("UP1", client=client).entries)          # Entry objects
     dataset = client.datasets.create(dataset_name="Si PBE benchmark", entries=entries)
     print(dataset.dataset_id, dataset.entries)
     # --8<-- [end:datasets_create_objects]

@@ -4,6 +4,8 @@ import zipfile
 
 import pytest
 
+from nomad_python_api.data import Data, Dataset, Datasets, Entries, Entry, F, Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -17,10 +19,11 @@ def setup(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Data, Dataset, Datasets, Entries, Entry, F, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    project = client.data.project("UP1")       # "Si PBE relaxation", unpublished
+    project = Project("UP1", client=client)       # "Si PBE relaxation", unpublished
     # --8<-- [end:admin_setup]
     with client:
         yield client, project
@@ -140,11 +143,9 @@ def test_publish_lifecycle(setup, capsys):
 def test_dataset_create(setup, capsys):
     client, project = setup
     # --8<-- [start:admin_dataset_create]
-    from nomad_python_api.data import F
-
-    dataset = client.data.datasets.create("Si PBE benchmark", entries=[client.data.entry("E_relax")])
+    dataset = Dataset.create(client=client, name="Si PBE benchmark", entries=[Entry("E_relax", client=client)])
     print(dataset, dataset.id)
-    gaps = client.data.datasets.create("Si band gaps", query=client.data.entries.filter(
+    gaps = Dataset.create(client=client, name="Si band gaps", query=Entries(client=client).filter(
         F.results.properties.electronic.band_gap.value > 0))
     print(gaps.name, [entry.id for entry in gaps.entries])
     # --8<-- [end:admin_dataset_create]
@@ -153,18 +154,16 @@ def test_dataset_create(setup, capsys):
 
 def test_dataset_entries(setup, capsys):
     client, project = setup
-    client.data.datasets.create("Si PBE benchmark")
+    Dataset.create(client=client, name="Si PBE benchmark")
     # --8<-- [start:admin_dataset_entries]
-    from nomad_python_api.data import F
-
-    dataset = client.data.datasets["DS1"]
-    dataset.add_entries(client.data.entry("E_relax"))                    # Entry objects or IDs
-    dataset.add_entries(query=client.data.entries.of_type("simulationworkflowschema.SinglePoint"))
+    dataset = Dataset("DS1", client=client)
+    dataset.add_entries(Entry("E_relax", client=client))                    # Entry objects or IDs
+    dataset.add_entries(query=Entries(client=client).of_type("simulationworkflowschema.SinglePoint"))
     print([entry.id for entry in dataset.entries])                       # a query: filter, to_table, …
     print(dataset.entries.to_table(F.entry_type))
     dataset.remove_entries("E_dos")
     print([entry.id for entry in dataset.entries])
-    print(client.data.entry("E_relax").datasets)
+    print(Entry("E_relax", client=client).datasets)
     # --8<-- [end:admin_dataset_entries]
     assert lines(capsys) == ["['E_relax', 'E_dos']", "entry_id  entry_type", "--------  --------------------",
                              "E_relax   GeometryOptimization", "E_dos     SinglePoint", "['E_relax']",
@@ -173,11 +172,11 @@ def test_dataset_entries(setup, capsys):
 
 def test_dataset_list(setup, capsys):
     client, project = setup
-    client.data.datasets.create("Si PBE benchmark")
+    Dataset.create(client=client, name="Si PBE benchmark")
     # --8<-- [start:admin_dataset_list]
-    for dataset in client.data.datasets:                        # your datasets
+    for dataset in Datasets(client=client):                        # your datasets
         print(dataset.id, dataset.name, dataset.doi)
-    print([d.id for d in client.data.datasets.find(prefix="Si")])
+    print([d.id for d in Datasets(client=client).find(prefix="Si")])
     # --8<-- [end:admin_dataset_list]
     assert lines(capsys) == ["DS1 Si PBE benchmark None", "['DS1']"]
 
@@ -187,10 +186,10 @@ def test_dataset_doi_delete(setup, capsys):
     # --8<-- [start:admin_dataset_doi]
     from nomad_python_api.exceptions import DatasetRequestError
 
-    final = client.data.datasets.create("Si PBE benchmark", entries=["E_relax"])
+    final = Dataset.create(client=client, name="Si PBE benchmark", entries=["E_relax"])
     final.assign_doi(confirm=True)
     print(final.doi)
-    draft = client.data.datasets.create("scratch selection")
+    draft = Dataset.create(client=client, name="scratch selection")
     draft.delete(confirm=True)
     try:
         final.delete(confirm=True)                              # has a DOI
@@ -202,7 +201,7 @@ def test_dataset_doi_delete(setup, capsys):
 
 def test_dataset_confirm(setup, capsys):
     client, project = setup
-    dataset = client.data.datasets.create("Si PBE benchmark", entries=["E_relax"])
+    dataset = Dataset.create(client=client, name="Si PBE benchmark", entries=["E_relax"])
     # --8<-- [start:admin_dataset_confirm]
     try:
         dataset.assign_doi()
@@ -227,7 +226,7 @@ def test_bundle(setup, capsys):
     from nomad_python_api.identity import BearerTokenCredential
 
     with NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_ADMIN_PAT"])) as admin:
-        imported = admin.data.import_bundle(file="out/UP1.bundle.zip", embargo_months=0)
+        imported = Data(client=admin).import_bundle(file="out/UP1.bundle.zip", embargo_months=0)
         print(imported)
     # --8<-- [end:admin_bundle_import]
     assert lines(capsys) == ["['bundle_info.json', 'raw/relax/INCAR']",

@@ -26,7 +26,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
 
     | Type | Kind | Purpose |
     | --- | --- | --- |
-    | [`NomadData`](#nomad-data), [`Project`](#project), [`Entry`](#entry), [`EntryMetadata`](#entry-metadata) | Data objects | `client.data` and the connected objects |
+    | [`Data`](#data), [`Project`](#project), [`Entry`](#entry), [`Entries`](#entry-query), [`EntryMetadata`](#entry-metadata) | Data objects | Constructors (`Project("UP1", client=client)`) or `client.data` |
     | [`RawDir`](#raw-dir), [`RawFile`](#raw-file) | Data objects | Folders and files in a project |
     | [`Reference`](#reference) | Dataclass | A portable `nomad:` reference |
     | [`Section`](#section), [`SectionList`](#section-list), [`ArchiveRoot`](#archive-root), [`ArchiveReference`](#archive-reference) | Data objects | An entry's archive data |
@@ -63,16 +63,35 @@ In type hints these are `UploadLike`, `EntryLike`, and `DatasetLike` (from
 attribute. IDs must consist of letters, digits, `_`, and `-`. A reference of the wrong kind (an
 entry reference for `upload=`, or one pointing inside an archive with `#/…`) raises
 `ValueError` before any request. Only the ID is used: an object from a client for
-another deployment is not checked here; use `client.data(obj)` to rebind with that
-check.
+another deployment is not checked here; use a constructor (`Project(obj, client=client)`)
+to rebind with that check.
 
 ## Data objects { #data-objects .api-reference-section }
 
-Import the classes from `nomad_python_api.data` for type hints; create them through
-`client.data`. Properties marked *reads once* send a request on first use and keep
-the result until `refresh()`. See [Work with data objects](objects.md).
+Import the classes from `nomad_python_api.data`. Create objects with their
+constructors, or chained from `client.data`; both give the same object. Properties
+marked *reads once* send a request on first use and keep the result until `refresh()`.
+See [How data objects work](objects.md#two-ways).
 
-### NomadData { #nomad-data }
+### Constructors { #constructors }
+
+| Constructor | Same as | Notes |
+| --- | --- | --- |
+| `Data(*, client)` | `client.data` | |
+| `Project(project, /, *, client=None)` | `client.data.project(project)` | `project`: an [`UploadLike`](#accepted-inputs) or a `nomad:` project reference; without `client`, a `Project` keeps its own client |
+| `Project.create(*, client, name, files=(), embargo_months=0, wait=True, timeout=600)` | `client.data.create_project(...)` | `uploads:write` |
+| `Project.list(*, client, published=None, limit=None)` | `client.data.projects(...)` | `uploads:read` |
+| `Entry(entry, /, *, client=None)` | `client.data.entry(entry)` | `entry`: an [`EntryLike`](#accepted-inputs) or a `nomad:` entry reference |
+| `Entries(*, client, owner="visible")` | `client.data.entries`, `client.data.search(owner=…)` | An [`EntryQuery`](#entry-query) |
+| `Dataset(dataset, /, *, client=None)`, `Dataset.create(*, client, name, entries=(), query=None)` | `client.data.datasets[dataset]`, `client.data.datasets.create(...)` | |
+| `Datasets(*, client)` | `client.data.datasets` | |
+
+Constructors return the client's existing object for the ID (one object per ID). Passing
+an object together with another `client` rebinds it to that client, after checking that
+both use the same deployment (`ValueError` otherwise). Without `client`, a string ID
+raises `TypeError`.
+
+### Data { #data }
 
 | Member | Parameters | Returns | Scope |
 | --- | --- | --- | --- |
@@ -84,7 +103,7 @@ the result until `refresh()`. See [Work with data objects](objects.md).
 | `__call__(target)` | A reference, or a `Project`/`Entry` from another client on the same deployment. | `Project` or `Entry` | — |
 | `endpoint` | — | The client's API base URL | — |
 
-<strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)`, and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
+<strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)` (use a constructor for IDs), and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
 
 ### Project { #project }
 
@@ -182,7 +201,7 @@ Read an entry's archive as connected sections; see
 | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
 | `entry.prefetch(*sections)` | Reads these top-level sections in one request; `"*"` reads all. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
-| `client.data.resolve("nomad:/uploads/…/archive/…#/path")` | The section, list, or value at that path | `entries:read` |
+| `Data(client=client).resolve("nomad:/uploads/…/archive/…#/path")` | The section, list, or value at that path | `entries:read` |
 
 ### Section { #section }
 
@@ -279,7 +298,7 @@ Import `F`, `field`, `Field`, `Condition`, `EntryQuery`, and `Table` from
 
 ### EntryQuery { #entry-query }
 
-`client.data.entries` (owner `visible`), `client.data.search(owner=...)`, and
+`Entries(client=client)` (owner `visible`; `client.data.entries`), `Entries(client=client, owner=…)`, and
 `project.entries` (limited to the project) start a query. Building methods return a
 new query and send nothing.
 
@@ -357,11 +376,11 @@ See [Administer projects and datasets](admin.md).
 | `set_embargo(months)` | 0 to 36 months, before publishing | `uploads:write` |
 | `transfer_ownership(*, to)`, `ownership_transfers` | Creates an [ownership transfer](../identity/api.md); the bound transfer operations | `uploads:write` |
 | `download_bundle(*, destination, include_raw_files=None, include_archive_files=None, include_datasets=None, include_schemas=None, replace_existing=False)` | The bundle zip | `uploads:export` |
-| `client.data.import_bundle(*, file, embargo_months=0, wait=True, timeout=600)` | The imported `Project` (administrators) | `uploads:import` |
+| `Data(client=client).import_bundle(*, file, embargo_months=0, wait=True, timeout=600)` | The imported `Project` (administrators) | `uploads:import` |
 
 ### Datasets as objects { #dataset-objects }
 
-`client.data.datasets` creates and finds datasets: `create(name, *, entries=(), query=None)`,
+`Datasets(client=client)` (`client.data.datasets`) creates and finds datasets: `create(name, *, entries=(), query=None)`,
 `datasets[id]`, iteration over your datasets, `find(**filters)`. A `Dataset` has `id`,
 `name`, `doi`, `record` (the REST [`Dataset` model](#dataset-model)), `entries` (an
 [`EntryQuery`](#entry-query)), `add_entries(*entries, query=None)`,

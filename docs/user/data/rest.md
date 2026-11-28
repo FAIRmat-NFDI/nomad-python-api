@@ -9,9 +9,9 @@ document for deployment-specific differences.
 All routes are relative to the API base URL, by default
 `https://nomad-lab.eu/prod/v1/api/v1`, and use `Authorization: Bearer <token>`.
 
-The data objects in `client.data` call the methods below; the
+The data objects (`Project`, `Entry`, `Entries`, …) call the methods below; the
 [data objects page](objects.md#objects-and-operations) lists which method each
-object call uses. Queries built with `client.data.entries` send `POST /entries/query`
+object call uses. Queries built with `Entries(client=…)` send `POST /entries/query`
 (`iter_query`, counts and `count_by` with `page_size: 0` and a terms aggregation) and,
 for `prefetch`, `POST /entries/archive/query`; `of_type` filters on
 `section_defs.definition_qualified_name`.

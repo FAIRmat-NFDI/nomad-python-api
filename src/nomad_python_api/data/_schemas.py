@@ -29,7 +29,7 @@ from ..models._definitions import QuantityDefinition, SectionDefinition, SubSect
 
 if TYPE_CHECKING:
     from ._archive import Section
-    from ._objects import Entry, NomadData, Project
+    from ._objects import Entry, Data, Project
 
 _ID = r"[A-Za-z0-9_-]+"
 CUSTOM_REF = re.compile(rf"^(?:\.\./upload|\.\./uploads/(?P<upload>{_ID}))/raw/(?P<path>[^#]+)#(?P<fragment>.*)$")
@@ -72,7 +72,7 @@ def _items(value: Any) -> list[tuple[str, dict[str, Any]]]:
 class _Package:
     """One schema file's definitions, built into classes on demand."""
 
-    def __init__(self, data: NomadData, upload_id: str, path: str, raw: Mapping[str, Any]) -> None:
+    def __init__(self, data: Data, upload_id: str, path: str, raw: Mapping[str, Any]) -> None:
         self._data, self.upload_id, self.path = data, upload_id, path
         self.name = raw.get("name") or path
         self._specs = _items(raw.get("section_definitions"))
@@ -168,7 +168,7 @@ def _check(user: type, definition: SectionDefinition) -> None:
 class SchemaRegistry:
     """Per client: custom schema packages read from NOMAD, by project and file."""
 
-    def __init__(self, data: NomadData) -> None:
+    def __init__(self, data: Data) -> None:
         self._data = data
         self._packages: dict[tuple[str, str], _Package | None] = {}
 

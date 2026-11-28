@@ -1,10 +1,10 @@
 # How data objects work
 
-`client.data` gives you NOMAD's data as connected Python objects. You start from a
-**project**, walk to its **files** and **entries**, and read or change their
-**metadata**, without handling IDs, pages, or REST bodies yourself. Each object knows
-how to reach the next one, so code reads like the NOMAD web interface:
-project → folder → file → entry → metadata.
+The SDK gives you NOMAD's data as connected Python objects. You create a
+**project** or an **entry** by its ID, walk to its **files**, **entries**, and archive
+data, and read or change its **metadata**, without handling pages or REST bodies
+yourself. Each object knows how to reach the next one, so code reads like the NOMAD web
+interface: project → folder → file → entry → metadata.
 
 The operation groups (`client.uploads`, `client.raw`, `client.entries`, …) are still
 there and do the work underneath. Every example below shows the matching operation in
@@ -41,11 +41,59 @@ Close the client with `client.close()` when you are done, or use
 `with NomadClient(...) as client:`. Tabs in the examples are **equivalent ways** to
 do the same thing.
 
+## Two ways to reach the same object { #two-ways }
+
+Create objects from their class, with the client as a keyword, or reach them by
+chaining from the client. Both give **the same object**:
+
+=== "Constructors"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_two_ways_constructor"
+    ```
+
+    The style this guide uses. The class names what you hold, and `client=` says which
+    deployment and credential it uses.
+
+=== "Chained from the client"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_two_ways_chained"
+    ```
+
+    Everything starts at `client.data`: handy in interactive work, where tab completion
+    shows what is available.
+
+=== "Same object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_two_ways_same"
+    ```
+
+    Prints `True` and `True`.
+
+| Constructor | Chained | Gives |
+| --- | --- | --- |
+| `Data(client=client)` | `client.data` | All data objects of the client |
+| `Project("UP1", client=client)` | `client.data.project("UP1")` | A project |
+| `Project.create(client=client, name=…, files=…)` | `client.data.create_project(name=…, files=…)` | A new project |
+| `Project.list(client=client)` | `client.data.projects()` | Your projects |
+| `Entry("E_relax", client=client)` | `client.data.entry("E_relax")` | An entry |
+| `Entries(client=client)`, `Entries(client=client, owner="public")` | `client.data.entries`, `client.data.search(owner="public")` | A search |
+| `Dataset("DS1", client=client)`, `Dataset.create(client=client, name=…)` | `client.data.datasets["DS1"]`, `client.data.datasets.create(…)` | A dataset |
+| `Datasets(client=client)` | `client.data.datasets` | Your datasets |
+
+Constructors take every [accepted form](api.md#accepted-inputs) of the ID: a string, a
+`nomad:` reference, a record from an operation, or an object, which also rebinds it to
+another client ([see below](#rebind)). Files and archive sections have no constructor:
+they are reached from their project or entry, because a path only means something
+inside one.
+
 ## How the objects connect { #object-chain }
 
 ```mermaid
 flowchart LR
-    data["client.data"] -- "project(), projects(),<br/>create_project()" --> project["Project<br/>(REST: upload)"]
+    data["Project(…), Entry(…), Entries(…)<br/>or client.data"] -- "by ID, create, list, search" --> project["Project<br/>(REST: upload)"]
     data -- "entry(), resolve()" --> entry
     project -- ".files, [path]" --> folder["RawDir / RawFile"]
     folder -- ".entry" --> entry
@@ -59,10 +107,10 @@ flowchart LR
 
 | Object | What it represents | Get it from |
 | --- | --- | --- |
-| `NomadData` | All data objects of one client | `client.data` |
-| `Project` | A NOMAD project, called *upload* in the REST API | `client.data.project("UP1")`, `client.data.projects()`, `client.data.create_project(...)`, `entry.project` |
+| `Data` | All data objects of one client | `Data(client=client)`, `client.data` |
+| `Project` | A NOMAD project, called *upload* in the REST API | `Project("UP1", client=client)`, `Project.list(client=client)`, `Project.create(client=client, ...)`, `entry.project` |
 | `RawDir`, `RawFile` | A folder or file in a project | `project["relax/POSCAR"]`, `project.files`, `entry.folder`; see [Raw files](raw-files.md) |
-| `Entry` | One result NOMAD parsed from a mainfile | `project.entries`, `client.data.entry("E_relax")`, `file.entry`, a reference |
+| `Entry` | One result NOMAD parsed from a mainfile | `Entry("E_relax", client=client)`, `project.entries`, `file.entry`, `Entries(client=client)`, a reference |
 | `EntryMetadata` | The entry's searchable summary; a few fields can be edited | `entry.metadata` |
 | `Section`, `SectionList` | Parts of the entry's archive; see [Navigate archive data](archive-objects.md) | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data`, a reference |
 
@@ -71,9 +119,9 @@ Three rules hold for all objects:
 - **Lazy.** Creating an object sends no request. The first use of a property that needs
   data, such as `project.name` or `entry.metadata`, reads it once. `refresh()` reads it
   again. Printing an object never sends a request.
-- **One object per ID.** Within one client, `client.data.project("UP1")` always returns
-  the same project and entry objects, wherever you got them from:
-  `entry.project is project` is `True`.
+- **One object per ID.** Within one client, `Project("UP1", client=client)` always
+  returns the same project object, wherever you got it from: `entry.project is project`
+  and `Project("UP1", client=client) is client.data.project("UP1")` are `True`.
 - **Keys, not credentials.** An object holds its IDs and belongs to the client that
   made it. To use it with another client, pass it to that client (see
   [Use an object with another client](#rebind)). Objects cannot be pickled; send their
@@ -83,7 +131,7 @@ Three rules hold for all objects:
 
 ### Open a project { #open-project }
 
-`project()` returns the project at once. Its metadata is read when you first need it.
+`Project(…)` returns the project at once. Its metadata is read when you first need it.
 
 ```python
 --8<-- "tests/snippets/data/test_objects_guide.py:objects_open_project"
@@ -408,13 +456,13 @@ object:
 
     Prints `relax/vasprun.xml`.
 
-=== "Call `client.data`"
+=== "Entry constructor"
 
     ```python
     --8<-- "tests/snippets/data/test_objects_guide.py:objects_resolve_call"
     ```
 
-    Short form of `resolve()`. It also accepts objects; see [rebinding](#rebind).
+    `Entry(…)` accepts references to entries; `Project(…)` references to projects.
 
 === "NOMAD's form"
 
@@ -424,8 +472,8 @@ object:
 
     The form found in archive data, without `nomad:`.
 
-A bare ID such as `"UP1"` is rejected by `client.data(...)`, because it could name a
-project or an entry; use `project()` or `entry()` for IDs. References carry no token
+`Data(client=client).resolve()` returns a project, entry, or section, whatever the
+reference names; the constructors check that it names their kind. References carry no token
 and no deployment address: resolve them with a client for the deployment that issued
 them. A reference into an archive section, such as
 `nomad:/uploads/UP1/archive/E_relax#/run/0/system/1`, resolves to that section; see
@@ -450,8 +498,8 @@ Every object method calls one documented operation.
 
 | Object call | Operation it uses | REST route |
 | --- | --- | --- |
-| `client.data.create_project(...)` | `uploads.create()`, then `uploads.wait()` | `POST /uploads`, `GET /uploads/{upload_id}` |
-| `client.data.projects(...)` | `uploads.list()` | `GET /uploads` |
+| `Project.create(client=…, …)` | `uploads.create()`, then `uploads.wait()` | `POST /uploads`, `GET /uploads/{upload_id}` |
+| `Project.list(client=…)` | `uploads.list()` | `GET /uploads` |
 | `project.metadata`, `project.refresh()` | `uploads.get()` | `GET /uploads/{upload_id}` |
 | `project.wait_until_processed()` | `uploads.wait()` | `GET /uploads/{upload_id}` |
 | `project.reprocess()` | `uploads.begin_process()` | `POST /uploads/{upload_id}/action/process` |

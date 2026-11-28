@@ -10,7 +10,7 @@ how the parts fit together and records the rules each part follows; the
 ```mermaid
 flowchart TB
     subgraph L3["Data objects: client.data"]
-        nd[NomadData] --> project[Project] --> files[RawDir / RawFile]
+        nd[Data] --> project[Project] --> files[RawDir / RawFile]
         project --> entries[Entry] --> archive[ArchiveRoot / Section / SectionList]
         nd --> query[EntryQuery · F fields] --> entries
         nd --> ds[Datasets / Dataset]
@@ -282,7 +282,8 @@ target deployment's `/openapi.json` and review the diff.
 
 | Rule | Where |
 | --- | --- |
-| `NomadData` keeps one object per `(kind, id)` in a `WeakValueDictionary`, so the same ID gives the same object while it is in use and unused objects are freed | `data/_objects.py` |
+| `Data` (alias `NomadData`) keeps one object per `(kind, id)` in a `WeakValueDictionary`, so the same ID gives the same object while it is in use and unused objects are freed | `data/_objects.py` |
+| Public constructors (`Project("UP1", client=c)`, `Entry`, `Dataset`, `Data`, `Entries`, `Datasets`) resolve in `__new__` through the same identity map and return the existing object; `__init__` is a no-op and internal creation uses `_make`, so both directions give one object. Without `client`, an SDK object keeps its own `Data` | `_data_for`, `Project.__new__` |
 | Constructors send no request; `metadata` properties read once and `refresh()` reads again; `repr` never reads | `Project`, `Entry` |
 | Listings fill known fields (upload snapshot, entry mainfile and upload ID) to avoid follow-up reads | `projects()`, `ProjectEntries.__iter__` |
 | Objects store IDs and their `NomadData` only. Rebinding (`client.data(obj)`) copies the ID after comparing normalised endpoints; pickling and copying raise `TypeError` | `_Bound`, `NomadData._key` |

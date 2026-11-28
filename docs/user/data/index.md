@@ -4,7 +4,9 @@ Put research data into NOMAD and work with it from Python: create projects from 
 files, browse them, and read the parsed results as connected, typed objects:
 
 ```python
-project = client.data.project("UP1")
+from nomad_python_api.data import Project
+
+project = Project("UP1", client=client)
 entry = project["relax/vasprun.xml"].entry
 energy = entry.run[0].calculation[-1].energy.total.value
 print(energy.eV)
@@ -17,8 +19,8 @@ the path you see in NOMAD is the path you write. Values come back with their uni
 
 Two styles are available and can be mixed:
 
-- **Data objects** (`client.data`): projects, files, entries, and archive sections.
-  Start here.
+- **Data objects** (`Project(…, client=client)`, `Entry(…)`, `Entries(…)`, or
+  chained as `client.data.…`): projects, files, entries, and archive sections. Start here.
 - **Operation groups** (`client.uploads`, `client.raw`, `client.entries`,
   `client.datasets`, `client.metainfo`): each method mirrors one NOMAD REST operation,
   with the same parameter names. Every guide page shows the matching operation in a tab.
@@ -42,7 +44,7 @@ from NOMAD 2.0.1; see [Typed data](typed-data.md).
 | | [Administer projects and datasets](admin.md) | Members and roles, ownership, embargo and publication, datasets as objects, bundles |
 | | [Raw files](raw-files.md) | Paths in every form, browse folders, read, download, upload, create, and delete files |
 | **Entries** | [Entries and metadata](entries.md) | Search entries, read and edit metadata, aggregations, raw files of entries |
-| | [Search entries and build tables](search.md) | `client.data.entries.filter(F.…)`: typed fields, units, `of_type`, sort, values, tables, counts |
+| | [Search entries and build tables](search.md) | `Entries(client=client).filter(F.…)`: typed fields, units, `of_type`, sort, values, tables, counts |
 | | [Navigate archive data](archive-objects.md) | `entry.run[0].system[-1].atoms`: sections, lists, units, references, loading |
 | | [Typed data: NOMAD's data model](typed-data.md) | A class per NOMAD definition: `isinstance`, inheritance, units, datetimes, schema descriptions |
 | | [Simulation data](simulation.md) | Program, method, structures, energies, forces, band gaps, DOS |
@@ -57,12 +59,12 @@ from NOMAD 2.0.1; see [Typed data](typed-data.md).
 
 | Object | Create | Read | Update | Delete |
 | --- | --- | --- | --- | --- |
-| Project | `client.data.create_project()`, `client.data.import_bundle()` | `client.data.project()`, `.projects()`, `project.metadata`, `project.members` | `rename()`, `add_member()`, `remove_member()`, `set_embargo()`, `transfer_ownership()`, `reprocess()`, `publish()`, `lift_embargo()` | `delete_project(confirm=True)` |
+| Project | `Project.create(client=…)`, `Data(client=…).import_bundle()` | `Project(id, client=…)`, `Project.list(client=…)`, `project.metadata`, `project.members` | `rename()`, `add_member()`, `remove_member()`, `set_embargo()`, `transfer_ownership()`, `reprocess()`, `publish()`, `lift_embargo()` | `delete_project(confirm=True)` |
 | Folder, file | `folder.create_folder()`, `folder.upload_files()` | `project[path]`, iterate, `read_text()`, `download_file()` | `upload_files(replace_existing=True)` | `delete_file(confirm=True)`, `delete_folder(confirm=True)` |
-| Entry | `project.create_entry(data, file_name=…)`; NOMAD also creates entries for every mainfile it parses | `client.data.entry()`, `project.entries`, `file.entry`, `client.data.entries.filter()` | `entry.metadata.<field> = …`, `save_changes()` | Delete its mainfile |
+| Entry | `project.create_entry(data, file_name=…)`; NOMAD also creates entries for every mainfile it parses | `Entry(id, client=…)`, `project.entries`, `file.entry`, `Entries(client=…).filter()` | `entry.metadata.<field> = …`, `save_changes()` | Delete its mainfile |
 | Archive section | Parsers write parsed data; you write `data` with `create_entry()` | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | `entry.data.<name> = …`, `entry.save_changes()` for ELN and custom data; parsed data is read-only | — |
 | Custom schema | `project.schemas.publish(*classes)`, or upload a schema file | `project.schemas`, `entry.data.m_definition` | Publish again | Delete its file |
-| Dataset | `client.data.datasets.create()` | `client.data.datasets[id]`, iterate, `find()`, `dataset.entries`, `entry.datasets` | `add_entries()`, `remove_entries()`, `assign_doi(confirm=True)` | `delete(confirm=True)` |
+| Dataset | `Dataset.create(client=…, name=…)` | `Dataset(id, client=…)`, `Datasets(client=…)`, `find()`, `dataset.entries`, `entry.datasets` | `add_entries()`, `remove_entries()`, `assign_doi(confirm=True)` | `delete(confirm=True)` |
 
 See [Administer projects and datasets](admin.md) for members, ownership, publication,
 and datasets.

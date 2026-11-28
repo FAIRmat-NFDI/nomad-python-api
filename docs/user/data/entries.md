@@ -5,9 +5,9 @@ An entry is one result NOMAD found in a project: each file a parser recognises (
 mainfile, authors, formula, method, and the normalised `results`. The full parsed data
 is the entry's [archive](archive.md).
 
-Work with one entry as an object (`client.data.entry(...)`, see
+Work with one entry as an object (`Entry(id, client=client)`, see
 [How data objects work](objects.md)), search with typed fields through
-`client.data.entries` (see [Search entries and build tables](search.md)), or search and
+`Entries(client=client)` (see [Search entries and build tables](search.md)), or search and
 edit many through `client.entries`, which mirrors NOMAD's `/entries` REST operations
 with NOMAD's own query syntax. Most examples show the object and operation forms as
 tabs.

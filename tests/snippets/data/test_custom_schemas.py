@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from nomad_python_api.data import Entries, Entry, Project
+
 from nomad_python_api import schema as schema_module
 
 pytestmark = pytest.mark.snippet
@@ -45,10 +47,11 @@ def setup(nomad_data, capsys):
 
     from nomad_python_api import NomadClient
     from nomad_python_api import units as u
+    from nomad_python_api.data import Entries, Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    sample = client.data.entry("E_sample")     # data of a custom schema, project UPL
+    sample = Entry("E_sample", client=client)     # data of a custom schema, project UPL
     # --8<-- [end:custom_setup]
     with client:
         yield client, sample, u
@@ -94,7 +97,7 @@ def test_reference(setup, capsys):
 def test_project_schemas(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_project_schemas]
-    lab = client.data.project("UPL")
+    lab = Project("UPL", client=client)
     print(lab.schemas.names())
     LabSample = lab.schemas["LabSample"]       # the class NOMAD's definition describes
     print(isinstance(sample.data, LabSample), lab.schemas.reference("LabSample"))
@@ -106,7 +109,7 @@ def test_project_schemas(setup, capsys):
 def test_files(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_files]
-    for file in client.data.project("UPL").files.all_files():
+    for file in Project("UPL", client=client).files.all_files():
         entry = file.entry
         print(f"{file.path:26} {entry.id if entry else '-':11} {entry.metadata.entry_type if entry else ''}")
     # --8<-- [end:custom_files]
@@ -134,7 +137,7 @@ def test_of_type(setup, schemas_file, capsys):
     # --8<-- [start:custom_of_type]
     from schemas import LabSample
 
-    for entry in client.data.entries.of_type(LabSample):
+    for entry in Entries(client=client).of_type(LabSample):
         print(entry.id, entry.data.sample_id, f"{entry.data.mass.mg:.1f} mg")
     # --8<-- [end:custom_of_type]
     assert lines(capsys) == ["E_sample Si-W-01 12.5 mg"]
@@ -190,12 +193,12 @@ def test_publish_and_create(setup, schemas_file, capsys):
     # --8<-- [start:custom_publish]
     from schemas import LabSample, Peak, XRDScan
 
-    project = client.data.create_project(name="Si wafers, batch 3")
+    project = Project.create(client=client, name="Si wafers, batch 3")
     project.schemas.publish(LabSample, Peak, XRDScan, file_name="lab.archive.json")
     print(project.schemas.names())
     # --8<-- [end:custom_publish]
     # --8<-- [start:custom_create]
-    relaxed = client.data.entry("E_relax").run[0].system[-1]
+    relaxed = Entry("E_relax", client=client).run[0].system[-1]
     new = LabSample(sample_id="Si-W-03", mass=13.1 * u.mg, anneal_T=1223.15 * u.K, simulation=relaxed)
     print(new)
     entry = project.create_entry(new, file_name="sample_03.archive.json")
@@ -226,7 +229,7 @@ def test_create_builtin(setup, capsys):
     # --8<-- [start:custom_create_builtin]
     from nomad_python_api.models import eln
 
-    project = client.data.create_project(name="Si wafers, batch 4")
+    project = Project.create(client=client, name="Si wafers, batch 4")
     wafer = eln.ELNSample(name="Si wafer W-04", lab_id="HU-hd-20261127-W-04", tags=["wafer"])
     entry = project.create_entry(wafer, file_name="wafer_04.archive.json")
     print(entry.metadata.entry_type, "|", entry.data.name, "|", entry.data.lab_id)
@@ -238,7 +241,7 @@ def test_edit(setup, schemas_file, capsys):
     client, sample, u = setup
     from schemas import LabSample
 
-    project = client.data.create_project(name="Si wafers, batch 3")
+    project = Project.create(client=client, name="Si wafers, batch 3")
     project.schemas.publish(LabSample, file_name="lab.archive.json")
     project.create_entry(LabSample(sample_id="Si-W-03", mass=13.1 * u.mg), file_name="sample_03.archive.json")
     # --8<-- [start:custom_edit]
@@ -257,7 +260,7 @@ def test_edit_rules(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_edit_rules]
     try:
-        client.data.entry("E_relax").run[0].program.name = "VASP 7"   # parsed data
+        Entry("E_relax", client=client).run[0].program.name = "VASP 7"   # parsed data
     except AttributeError as error:
         print(error)
     try:
@@ -282,7 +285,7 @@ def test_find_samples(setup, capsys):
     # --8<-- [start:custom_find]
     for metadata in client.entries.iter_query(owner="visible", query={"entry_type": "LabSample"},
                                               required={"include": ["entry_id"]}):
-        data = client.data.entry(metadata["entry_id"]).data
+        data = Entry(metadata["entry_id"], client=client).data
         print(data.sample_id, f"{data.mass.mg:.1f} mg")
     # --8<-- [end:custom_find]
     assert lines(capsys) == ["Si-W-01 12.5 mg"]

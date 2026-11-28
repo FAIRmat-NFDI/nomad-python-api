@@ -6,6 +6,8 @@ The page shows the setup once (``nav_setup``); the other examples run with the
 
 import pytest
 
+from nomad_python_api.data import Data, Entry, Project
+
 pytestmark = pytest.mark.snippet
 
 
@@ -19,10 +21,11 @@ def setup(nomad_data, capsys):
     import os
 
     from nomad_python_api import NomadClient
+    from nomad_python_api.data import Data, Entry, Project
     from nomad_python_api.identity import BearerTokenCredential
 
     client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    entry = client.data.entry("E_relax")
+    entry = Entry("E_relax", client=client)
     # --8<-- [end:nav_setup]
     with client:
         yield client, entry
@@ -49,7 +52,7 @@ def test_read_forms(setup, capsys):
     # --8<-- [end:nav_read_path]
     forms.append(name)
     # --8<-- [start:nav_read_reference]
-    program = client.data.resolve("nomad:/uploads/UP1/archive/E_relax#/run/0/program")
+    program = Data(client=client).resolve("nomad:/uploads/UP1/archive/E_relax#/run/0/program")
     name = program.name
     # --8<-- [end:nav_read_reference]
     forms.append(name)
@@ -176,7 +179,7 @@ def test_reference_portable(setup, capsys):
     system = entry.run[0].system[-1]
     reference = system.m_reference                       # store or send this string
     print(reference)
-    again = client.data.resolve(reference)               # in another script or job
+    again = Data(client=client).resolve(reference)               # in another script or job
     print(again == system)
     # --8<-- [end:nav_reference_portable]
     assert lines(capsys) == ["nomad:/uploads/UP1/archive/E_relax#/run/0/system/1", "True"]
@@ -217,7 +220,7 @@ def test_prefetch_all(setup, nomad_data, capsys):
 def test_prefetch_project(setup, nomad_data, capsys):
     client, entry = setup
     # --8<-- [start:nav_prefetch_project]
-    project = client.data.project("UPW")
+    project = Project("UPW", client=client)
     for each in project.entries.prefetch("results"):     # one request per page of entries
         print(each.id, each.results.method.workflow_name)
     # --8<-- [end:nav_prefetch_project]

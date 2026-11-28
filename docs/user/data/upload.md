@@ -5,7 +5,7 @@ REST API): the container for your files, its members, and its publication state.
 After a project receives files, NOMAD processes them: parsers find the files they
 recognise and create entries.
 
-You can work with projects as objects (`client.data`, see
+You can work with projects as objects (`Project(…, client=client)`, see
 [How data objects work](objects.md)) or through `client.uploads`, which mirrors
 NOMAD's `/uploads` REST operations one to one. Most examples show both as tabs; the
 **Operation** tabs offer every REST option.
@@ -103,7 +103,7 @@ the same upload, so pass whatever you already have:
     --8<-- "tests/snippets/data/test_upload_data.py:upload_form_project"
     ```
 
-    A `Project` from `client.data`.
+    A `Project` object.
 
 === "Mapping"
 
