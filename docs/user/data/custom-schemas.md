@@ -141,11 +141,23 @@ units the schema defines (here `mass` in mg) and come back as quantities.
 ## Describe the schema in your schemas.py { #schemas-py }
 
 Keep the sections your scripts use in a file of your project, here `schemas.py`, and
-import them where you work with the data:
+import them where you work with the data. This one is complete: three sections, of
+which `XRDScan` references a `LabSample` and contains a list of `Peak` subsections, with
+units, allowed values, a time, and two `normalize()` methods:
 
 ```python title="schemas.py"
 --8<-- "tests/snippets/data/fixtures/lab_schemas.py"
 ```
+
+| Part of the file | Becomes in NOMAD |
+| --- | --- |
+| `class LabSample(CustomSection, data.EntryData)` | A section that can be an entry's `data`; it extends the built-in `EntryData` |
+| `class Peak(CustomSection)` | A section that lives inside another one |
+| `peaks: list[Peak]` | A repeating subsection of `XRDScan` |
+| `sample: Ref[LabSample]`, `simulation: Ref[runschema.System]` | References to a section of your schema, or to a built-in one in any project |
+| `mass: Annotated[Quantity, unit("mg")]` | A quantity stored in milligrams; any mass unit can be passed |
+| `method: Literal["XRD", "GIXRD"]` | A quantity with allowed values |
+| `def normalize(self)` | Nothing: it runs in your script, before upload (see [Fill derived values](#normalize)) |
 
 | Annotation | Means |
 | --- | --- |
@@ -156,6 +168,8 @@ import them where you work with the data:
 | `Peak`, `list[Peak]` | A subsection, or a repeating subsection |
 | `list[str]`, `list[Annotated[Quantity, unit("eV")]]` | An array quantity |
 | Base classes from `nomad_python_api.models` | The built-in sections the section extends, such as `data.EntryData` |
+
+| `def normalize(self)` | Fills derived values before `create_entry()` or `save_changes()` uploads the data |
 
 The class name is the section name; pass `name="..."` to use another one.
 
@@ -262,6 +276,89 @@ class with keyword arguments.
 schema, and quantities without a unit given with one raise errors before anything is
 sent.
 
+## Fill derived values: normalize() { #normalize }
+
+A class's `normalize()` runs in your script, on every section of the data, the
+subsections first: here each `Peak` checks its intensity, then `XRDScan` sets the
+wavelength, computes each peak's d-spacing with Bragg's law, and counts the peaks.
+`create_entry()` and `entry.save_changes()` call it before they upload anything.
+
+=== "On create"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_normalize"
+    ```
+
+    Prints `<Quantity 1.5406 Å> 2`, then `['3.1358 Å', '1.9202 Å']`: the Si(111) and
+    Si(220) spacings, stored in the entry.
+
+=== "Rejected data"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_normalize_rejects"
+    ```
+
+    Prints `Peak at <Quantity 28.44 deg>: intensity cannot be negative.` and `False`:
+    nothing was uploaded.
+
+=== "On save"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_normalize_save"
+    ```
+
+    Prints `3.1401 Å`: the changed position gave a new d-spacing in the same upload.
+
+NOMAD runs normalizers only from plugins installed on the deployment; a schema
+file in a project holds no code. `normalize()` therefore covers values your
+scripts can compute. Plugin sections compute theirs on the server; see
+[Oasis plugins](plugins.md).
+
+## Build on a schema in another module { #inherit }
+
+A subclass inherits every quantity, subsection, reference, and `normalize()` of its
+base, and adds its own. Keep shared sections in one `schemas.py` and build on them
+elsewhere:
+
+```python title="my_lab.py"
+--8<-- "tests/snippets/data/fixtures/my_lab.py"
+```
+
+=== "Publish"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_inherit_publish"
+    ```
+
+    Prints `['LabSample', 'Peak', 'XRDScan', 'AnnealedSample', 'GrazingXRDScan']`, then:
+
+    ```text
+    AnnealedSample (section)
+      A sample after a furnace anneal.
+      extends  LabSample, EntryData, ArchiveSection
+      Quantities (6)
+        sample_id    str
+        mass         float [mg]
+        anneal_T     float [kelvin]
+        simulation   reference → System
+        anneal_time  float [minute]
+        atmosphere   enum
+    ```
+
+    Publish the bases with the classes that extend them; NOMAD stores `AnnealedSample`
+    as a section that extends `LabSample`.
+
+=== "Create, read, search"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_inherit_use"
+    ```
+
+    Prints `True <Quantity 30.0 min> <Quantity 4.2 mg>`, `GIXRD 1 Si-F-05`, and
+    `['E_UP2_film_05']`: the film is a `LabSample`, the scan set its method in
+    `GrazingXRDScan.normalize()` after `XRDScan.normalize()` counted its peaks, and the
+    search finds the new class.
+
 ## Change and save ELN data { #edit }
 
 === "Change and save"
@@ -292,14 +389,15 @@ moment; changes someone else made to the same file in between are overwritten.
 ## Oasis deployments { #oasis }
 
 An Oasis reads and writes custom data the same way as NOMAD Central; only the endpoint
-differs (see [Connect to an Oasis](../identity/sign-in.md#connect-to-an-oasis)). Schemas
-from Oasis plugins are installed on the server as Python code; their data reads by
-attribute with the class the parent defines (usually `EntryData`), and quantities come
-back as stored. References between Oasis entries resolve on that Oasis; references are
-only valid on the deployment that issued them.
+differs (see [Connect to an Oasis](../identity/sign-in.md#connect-to-an-oasis)).
+Sections that an Oasis's plugins install are typed too, from the Oasis's own
+definitions; your classes for them, and your schemas that extend them, work as above.
+See [Oasis plugins](plugins.md). References are only valid on the deployment that
+issued them.
 
 ## Related
 
 - [Typed data](typed-data.md) for the built-in classes your sections extend
 - [Lab data](eln.md) for the built-in ELN sections
+- [Oasis plugins](plugins.md) for sections a deployment installs
 - [Python API: custom schemas](api.md#custom-schemas)

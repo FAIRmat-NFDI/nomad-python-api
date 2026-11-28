@@ -24,10 +24,12 @@ def fresh_registry():
     saved = dict(schema_module._REGISTRY)
     schema_module._REGISTRY.clear()
     sys.modules.pop("schemas", None)
+    sys.modules.pop("my_lab", None)
     yield
     schema_module._REGISTRY.clear()
     schema_module._REGISTRY.update(saved)
     sys.modules.pop("schemas", None)
+    sys.modules.pop("my_lab", None)
 
 
 @pytest.fixture
@@ -36,6 +38,16 @@ def schemas_file():
     spec = importlib.util.spec_from_file_location("schemas", FIXTURES / "lab_schemas.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules["schemas"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def my_lab_file(schemas_file):
+    """Make fixtures/my_lab.py importable as `my_lab`; it imports `schemas`."""
+    spec = importlib.util.spec_from_file_location("my_lab", FIXTURES / "my_lab.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["my_lab"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -298,3 +310,125 @@ def test_schema_package(setup, capsys):
         print(f"{quantity.name:10} {quantity.unit or '-'}")
     # --8<-- [end:custom_package]
     assert lines(capsys) == ["sample_id  -", "lab_id     -", "mass       milligram", "anneal_T   kelvin", "simulation -"]
+
+
+# ── normalize() and inheritance ────────────────────────────────────────────────
+@pytest.fixture
+def lab_project(setup, schemas_file):
+    client, sample, u = setup
+    from schemas import LabSample, Peak, XRDScan
+
+    project = Project.create(client=client, name="Si wafers, batch 3")
+    project.schemas.publish(LabSample, Peak, XRDScan, file_name="lab.archive.json")
+    entry = project.create_entry(LabSample(sample_id="Si-W-03", mass=13.1 * u.mg), file_name="sample_03.archive.json")
+    return client, project, entry, u
+
+
+def test_normalize(lab_project, capsys):
+    client, project, sample_entry, u = lab_project
+    # --8<-- [start:custom_normalize]
+    from schemas import Peak, XRDScan
+
+    scan = XRDScan(sample=sample_entry.data, method="XRD",
+                   peaks=[Peak(position=28.44 * u.degree, intensity=100.0),
+                          Peak(position=47.30 * u.degree, intensity=55.0)])
+    entry = project.create_entry(scan, file_name="xrd_03.archive.json")    # normalize() runs first
+    data = entry.data
+    print(data.wavelength, data.n_peaks)
+    print([f"{peak.d_spacing.angstrom:.4f} Å" for peak in data.peaks])
+    # --8<-- [end:custom_normalize]
+    assert lines(capsys) == [
+        '<Quantity 1.5406 Å> 2',
+        "['3.1358 Å', '1.9202 Å']",
+    ]
+
+
+def test_normalize_rejects(lab_project, capsys):
+    client, project, sample_entry, u = lab_project
+    # --8<-- [start:custom_normalize_rejects]
+    from schemas import Peak, XRDScan
+
+    bad = XRDScan(method="XRD", peaks=[Peak(position=28.44 * u.degree, intensity=-3.0)])
+    try:
+        project.create_entry(bad, file_name="xrd_bad.archive.json")
+    except ValueError as error:
+        print(error)
+    print("xrd_bad.archive.json" in project.files)
+    # --8<-- [end:custom_normalize_rejects]
+    assert lines(capsys) == [
+        'Peak at <Quantity 28.44 deg>: intensity cannot be negative.',
+        'False',
+    ]
+
+
+def test_normalize_on_save(lab_project, capsys):
+    client, project, sample_entry, u = lab_project
+    from schemas import Peak, XRDScan
+
+    project.create_entry(XRDScan(method="XRD", peaks=[Peak(position=28.44 * u.degree, intensity=100.0)]),
+                         file_name="xrd_03.archive.json")
+    # --8<-- [start:custom_normalize_save]
+    entry = project["xrd_03.archive.json"].entry
+    entry.data.peaks[0].position = 28.40 * u.degree          # refitted
+    entry.save_changes()                                      # normalize() runs again before the upload
+    print(f"{entry.data.peaks[0].d_spacing.angstrom:.4f} Å")
+    # --8<-- [end:custom_normalize_save]
+    assert lines(capsys) == [
+        '3.1401 Å',
+    ]
+
+
+def test_inherit_publish(setup, my_lab_file, capsys):
+    client, sample, u = setup
+    # --8<-- [start:custom_inherit_publish]
+    from my_lab import AnnealedSample, GrazingXRDScan      # my_lab.py builds on schemas.py
+    from schemas import LabSample, Peak, XRDScan
+
+    project = Project.create(client=client, name="Si films, batch 5")
+    project.schemas.publish(LabSample, Peak, XRDScan, AnnealedSample, GrazingXRDScan,
+                            file_name="lab.archive.json")
+    print(project.schemas.names())
+    print(AnnealedSample.describe())
+    # --8<-- [end:custom_inherit_publish]
+    assert lines(capsys) == [
+        "['LabSample', 'Peak', 'XRDScan', 'AnnealedSample', 'GrazingXRDScan']",
+        'AnnealedSample (section)',
+        '  A sample after a furnace anneal.',
+        '  extends  LabSample, EntryData, ArchiveSection',
+        '  Quantities (6)',
+        '    sample_id    str',
+        '    mass         float [mg]',
+        '    anneal_T     float [kelvin]',
+        '    simulation   reference → System',
+        '    anneal_time  float [minute]',
+        '    atmosphere   enum',
+    ]
+
+
+def test_inherit_use(setup, my_lab_file, capsys):
+    client, sample, u = setup
+    from my_lab import AnnealedSample, GrazingXRDScan
+    from schemas import LabSample, Peak, XRDScan
+
+    project = Project.create(client=client, name="Si films, batch 5")
+    project.schemas.publish(LabSample, Peak, XRDScan, AnnealedSample, GrazingXRDScan, file_name="lab.archive.json")
+    # --8<-- [start:custom_inherit_use]
+    from my_lab import AnnealedSample, GrazingXRDScan
+    from schemas import LabSample, Peak
+
+    film = AnnealedSample(sample_id="Si-F-05", mass=4.2 * u.mg, anneal_T=873.15 * u.K,
+                          anneal_time=30 * u.minute, atmosphere="N2")
+    film_entry = project.create_entry(film, file_name="film_05.archive.json")
+    scan = GrazingXRDScan(sample=film_entry.data, incidence_angle=0.5 * u.degree,
+                          peaks=[Peak(position=28.44 * u.degree, intensity=100.0)])
+    scan_entry = project.create_entry(scan, file_name="gixrd_05.archive.json")
+
+    print(isinstance(film_entry.data, LabSample), film_entry.data.anneal_time, film_entry.data.mass)
+    print(scan_entry.data.method, scan_entry.data.n_peaks, scan_entry.data.sample.resolve().sample_id)
+    print([entry.id for entry in project.entries.query.of_type(AnnealedSample)])
+    # --8<-- [end:custom_inherit_use]
+    assert lines(capsys) == [
+        'True <Quantity 30.0 min> <Quantity 4.2 mg>',
+        'GIXRD 1 Si-F-05',
+        "['E_UP2_film_05']",
+    ]

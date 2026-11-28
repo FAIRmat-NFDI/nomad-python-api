@@ -51,6 +51,7 @@ nav:
               - Workflows: user/data/workflows.md
               - "Lab data: samples, processes, analyses": user/data/eln.md
               - Custom schemas and ELN data: user/data/custom-schemas.md
+              - Oasis plugins: user/data/plugins.md
               - Archive queries: user/data/archive.md
           - Datasets: user/data/datasets.md
           - Units and quantities: user/data/units.md

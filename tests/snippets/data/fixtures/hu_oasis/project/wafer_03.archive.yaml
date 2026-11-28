@@ -1,0 +1,6 @@
+# The wafer from the label HU-hd-20261126-W-03, as the surface lab records it.
+data:
+  m_def: nomad.datamodel.metainfo.eln.ELNSample
+  name: Si wafer W-03
+  lab_id: HU-hd-20261126-W-03
+  datetime: '2026-11-26T09:00:00+00:00'

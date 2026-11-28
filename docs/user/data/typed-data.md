@@ -185,9 +185,11 @@ bases `['EntryData', 'ArchiveSection']`. See
 [Custom schemas and ELN data](custom-schemas.md) for your own `schemas.py`, creating
 entries, and editing.
 
-Definitions the SDK cannot find, such as an Oasis plugin not included here or a
-schema you have no access to, still read by attribute: the section gets the class its
-parent defines (often `EntryData`), and its own quantities come back as stored.
+Sections that an Oasis plugin installs are typed from the deployment's definitions
+(`GET /schemas`, read once per class); see [Oasis plugins](plugins.md). Definitions the
+SDK cannot read, such as a schema you have no access to, still read by attribute: the
+section gets the class its parent defines (often `EntryData`), and its own quantities
+come back as stored.
 
 ## How the classes are made { #codegen }
 

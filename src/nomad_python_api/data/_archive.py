@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from .._core._references import Reference
 from ..models._definitions import SectionDefinition, convert_value, section_class
+from ._plugins import plugin_class
 
 if TYPE_CHECKING:
     from .._describe import Description
@@ -50,13 +51,21 @@ def _custom(entry: Entry, reference: str | None) -> type | None:
         return None
 
 
+def _declared(name: str | None) -> type | None:
+    """A class known by its definition's name, such as a schemas.py class for data built locally."""
+    from ..models._definitions import definition_of
+
+    definition = definition_of(name) if name else None
+    return definition.cls if definition is not None else None
+
+
 def _section(entry: Entry, path: tuple, values: dict[str, Any], hint: str | None) -> Section:
     """A section as the class of its ``m_def``, else of the parent's subsection definition."""
     m_def = values.get("m_def")
     cls = None
     if isinstance(m_def, str):
-        cls = section_class(m_def) or _custom(entry, m_def)
-    cls = cls or section_class(hint) or _custom(entry, hint) or Section
+        cls = section_class(m_def) or _custom(entry, m_def) or plugin_class(entry, m_def)
+    cls = cls or section_class(hint) or _custom(entry, hint) or plugin_class(entry, hint) or _declared(hint) or Section
     return cls(entry, path, values)
 
 

@@ -366,7 +366,9 @@ See [Custom schemas and ELN data](custom-schemas.md).
 
 | Member | Description |
 | --- | --- |
-| `CustomSection` | Base of your section classes. Class keywords: `name` (section name; default the class name), `strict` (default `True`: mismatches raise `SchemaMismatchError`; `False` warns) |
+| `CustomSection` | Base of your section classes. Class keywords: `name` (section name; default the class name; for a plugin section its full class name, such as `"hu_lab.schema_packages.xps.XPSMeasurement"`), `strict` (default `True`: mismatches raise `SchemaMismatchError`; `False` warns). Subclasses inherit quantities, subsections, and `normalize()` |
+| `CustomSection.normalize(self)` | Override to fill derived values; runs locally on every section, subsections first, before `create_entry()` and `save_changes()` upload the data |
+| `normalize(section)` | Runs `normalize()` on a section and everything below it |
 | `unit(name)` | Marks a quantity's unit: `Annotated[Quantity, unit("mg")]` |
 | `Ref[cls]` | A reference quantity to sections of `cls` |
 | `registered(name)` | The class registered for a section name, or `None` |
@@ -628,7 +630,7 @@ To add entries to an existing dataset, edit the entries:
 | `info` | The typed `/info` reply ([`DeploymentInfo`](#info-operations)) |
 | `parsers` | A catalog of `Parser`: `name`, `full_name`, `id`, `description`, `plugin`, `built_in`, `aliases`, `mainfile_name_re`, `mainfile_mime_re`, `mainfile_contents_re`, `matches(path, *, contents=None)`; `parsers.for_file(path, *, contents=None)` |
 | `plugins` | A catalog of `Plugin`: `name`, `version`, `description`, `homepage`, `documentation`, `repository`, `entry_points` |
-| `schema_packages` | A catalog of `SchemaPlugin`: `name`, `id`, `module`, `description`, `plugin` |
+| `schema_packages` | A catalog of `SchemaPlugin`: `name`, `id`, `module`, `description`, `plugin`; `sections(*, size=100)` (the package's classes that entries use, typed; one search), `section(name)` (one class by name or full name), `to_python(path=None, *, sections=None)` (a `schemas.py` for them), `describe()` (with entry counts) |
 | `apps`, `normalizers` | Catalogs of `App` (`path`, `label`, `category`) and `Normalizer` |
 | `codes` | `{code name: homepage}` |
 | `describe()` | A [`Description`](#description) of the deployment |
@@ -677,11 +679,15 @@ Access schema lookups through `client.metainfo`.
 | Method | Parameters | Returns | Scope |
 | --- | --- | --- | --- |
 | `get_package(definition_id)` | The 40-character hexadecimal ID of a section definition. | `SchemaPackage` | `metainfo:read` |
+| `get_schema(schema_id, *, format="jsonschema", unit_value=False, section_subtypes=False, property_subtypes=False)` | A full class name, optionally with `@<definition_id>`. | The JSON Schema as a `dict` (`$id`, `title`, `allOf`, `properties`, `$defs`) | `schemas:read` |
 
 `SchemaPackage` has `entry_id` and `upload_id` (where the package is defined),
 `snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, and `data`, the
 package in NOMAD's JSON representation. `DefinitionNotFoundError` is raised when no
-stored package contains the definition.
+stored package contains the definition; `SchemaNotFoundError` when the deployment has no
+installed class of that name. Data whose `m_def` names a class the SDK has no generated
+class for is typed from `get_schema()`, once per class and client; see
+[Oasis plugins](plugins.md).
 
 ## Units { #units-reference .api-reference-section }
 
@@ -691,7 +697,7 @@ Import with `from nomad_python_api import units as u`.
 | --- | --- |
 | `u.eV`, `u.angstrom`, `u.kelvin`, … | Unit objects from the pint registry; combine with `*` and `/` |
 | `u.unit(value)` | A unit from a unit object or an expression such as `"eV / angstrom"` |
-| `u.Quantity(magnitude, unit)` | A value with its unit. Unit attributes (`q.eV`) convert within the same dimension; `to(unit)` returns a `Quantity`; `magnitude`, `unit`, `dimensionality`; comparisons and arithmetic with other quantities |
+| `u.Quantity(magnitude, unit)` | A value with its unit. Unit attributes (`q.eV`) convert within the same dimension; `to(unit)` returns a `Quantity`; `magnitude`, `unit`, `dimensionality`; comparisons and arithmetic with other quantities; for arrays `len(q)`, `q[i]` and `q[a:b]` (with the unit), and iteration |
 
 See [Units and quantities](units.md).
 
@@ -709,6 +715,7 @@ Import from `nomad_python_api.exceptions`.
 | `DatasetNotFoundError` | `HttpResponseError` | The dataset does not exist or is not visible to you |
 | `DatasetRequestError` | `HttpResponseError` | NOMAD rejected a dataset request, e.g. deleting a dataset with a DOI |
 | `DefinitionNotFoundError` | `HttpResponseError` | No stored schema package contains the section definition |
+| `SchemaNotFoundError` | `DefinitionNotFoundError` | The deployment has no installed section definition with that class name |
 | `DataWriteOutcomeUnknownError` | `NomadError` | A write may have taken effect; check state before writing again |
 | `ProcessingTimeoutError` | `NomadError`, `TimeoutError` | Waiting ran out; `upload_id` and `last` describe the last snapshot |
 

@@ -1,0 +1,25 @@
+# An XPS measurement of W-03 with the lab plugin's XPSMeasurement (installed on this Oasis).
+data:
+  m_def: hu_lab.schema_packages.xps.XPSMeasurement
+  name: XPS of W-03
+  datetime: '2026-11-27T14:00:00+00:00'
+  method: XPS
+  samples:
+    - name: Si wafer W-03
+      reference: '../upload/archive/mainfile/wafer_03.archive.yaml#data'
+  excitation_energy: 1486.6     # eV, Al K-alpha
+  analyzer: Phoibos 150
+  regions:
+    - name: Si 2p
+      pass_energy: 20.0
+      binding_energy: [96.0, 98.0, 99.3, 101.0, 103.4, 106.0]
+      counts: [120.0, 900.0, 4100.0, 640.0, 1150.0, 150.0]
+      peaks:
+        - {label: Si, position: 99.3, fwhm: 0.9, area: 1520.0}
+        - {label: SiO2, position: 103.4, fwhm: 1.6, area: 410.0}
+    - name: O 1s
+      pass_energy: 20.0
+      binding_energy: [528.0, 531.0, 532.9, 535.0]
+      counts: [200.0, 1800.0, 5200.0, 300.0]
+      peaks:
+        - {label: SiO2, position: 532.9, fwhm: 1.7, area: 2280.0}

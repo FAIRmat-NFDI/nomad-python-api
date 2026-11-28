@@ -383,6 +383,19 @@ flowchart LR
 | `/info` replies are accepted up to 16 MiB (Central's is about 270 KB, above the 256 KiB default) | `info/__init__.py` |
 | The generated classes do not know reference targets yet: the 2.0.1 snapshot records references as `{"type": "reference"}`; re-exporting it with targets needs the codegen environment | `tools/codegen` |
 
+### Plugin sections and local normalize()
+
+| Rule | Where |
+| --- | --- |
+| A section whose `m_def` (or the parent's subsection target) is a dotted class name without a generated class is built from `GET /schemas/{name}`: properties with `nomad_type` become quantities (`Reference` with `reference_section_def`, enums, arrays via `minItems`/`maxItems`, units), `$ref` and arrays of `$ref` subsections, `allOf` bases (generated classes when known). `$defs` seed the cache, so one request covers a class and the sections it contains | `data/_plugins.py` (`definition_from_json_schema`, `PluginSchemas`) |
+| Lookups are cached per client, misses too; any `NomadError` falls back to the parent's class; `SchemaMismatchError` is always raised | `PluginSchemas.lookup`, `plugin_class` |
+| Checked against Central: 62 sections from four real `/schemas` documents match the generated classes in bases, units, enums, and subsections. Named dimensions (`n_spin_channels`) arrive as `*`; HDF5 and complex types differ from the generated `other` | `tests/unit/test_plugin_schemas.py` (shortened real documents) |
+| A `CustomSection` with a dotted `name=` is a plugin class: its qualified name is that name, so `create_entry()` writes it as `m_def` and `of_type()` searches `section_defs` | `schema.py` (`_declared`) |
+| A custom schema class that extends a plugin class is published with the plugin's full name in `base_sections`, and its base is read back from the deployment | `definitions_document`, `_Package._build` |
+| `CustomSection.normalize()` runs locally on every section, subsections first, before `create_entry()` and `save_changes()` upload; NOMAD runs only installed plugins' normalizers | `schema.normalize` |
+| Type hints of your classes resolve each base's names in its own module | `schema._declared` |
+| The fake Oasis (`oasis_data`) serves `hu_oasis/` with `/schemas` and plugin-aware `section_defs` | `tests/snippets/data/conftest.py` |
+
 ### Relationships
 
 | Rule | Where |

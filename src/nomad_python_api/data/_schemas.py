@@ -123,7 +123,8 @@ class _Package:
         bases: list[type] = []
         for base in spec.get("base_sections") or [_ARCHIVE_SECTION]:
             base = self._resolve(str(base))
-            cls = section_class(base) or (self._data._schemas.lookup(base) if is_custom_reference(base) else None)
+            cls = section_class(base) or (self._data._schemas.lookup(base) if is_custom_reference(base)
+                                          else self._data._plugins.lookup(base))   # a plugin section
             if cls is not None and cls not in bases:
                 bases.append(cls)
         definition = SectionDefinition(self.reference(index), quantities, sub_sections,
@@ -282,8 +283,9 @@ def definitions_document(classes: Sequence[type], name: str) -> dict[str, Any]:
                 continue                        # CustomSection itself
             if own.qualified_name in position:
                 bases.append(f"#/definitions/section_definitions/{position[own.qualified_name]}")
-            elif base.__module__.startswith("nomad_python_api.models"):
-                bases.append(own.qualified_name)
+            elif base.__module__.startswith("nomad_python_api.models") or not own.qualified_name.startswith(
+                    ("custom:", "../")):
+                bases.append(own.qualified_name)       # a built-in or an installed plugin section
         quantities = []
         for q in definition.quantities.values():
             spec: dict[str, Any] = {"name": q.name, "type": _serialized_type(q, position)}
@@ -404,6 +406,9 @@ def create_entry(project: Project, data: Section, *, file_name: str, folder: str
             m_def = _relative(definition.qualified_name, project.id)
         else:
             m_def = definition.qualified_name
+    from ..schema import normalize
+
+    normalize(data)
     document = {"data": {"m_def": m_def, **data._values}}
     _upload_json(project, document, file_name, folder, wait=wait, timeout=timeout)
     if not wait:
@@ -421,6 +426,10 @@ def _relative(reference: str, upload_id: str) -> str:
 
 def save_entry_changes(entry: Entry, *, wait: bool = True, timeout: float = 600) -> Entry:
     """Write pending ``entry.data`` changes into the entry's ``.archive.json`` mainfile."""
+    from ..schema import normalize
+
+    if entry._archive is not None and "data" in entry._archive._values:
+        normalize(entry.data)                  # may record more changes
     changes = entry._changes
     if not changes:
         return entry

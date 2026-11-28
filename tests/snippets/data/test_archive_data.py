@@ -176,8 +176,9 @@ def test_schema_package(client, capsys):
     assert lines(capsys) == ["Lab samples from upload UPL",
                              "LabSample [('sample_id', None), ('lab_id', None), ('mass', 'milligram'), ('anneal_T', 'kelvin'), "
                              "('simulation', None)]",
-                             "XRDScan [('sample', None), ('method', None), ('measured_at', None)]",
-                             "Peak [('position', 'degree'), ('intensity', None)]"]
+                             "XRDScan [('sample', None), ('method', None), ('measured_at', None), "
+                             "('wavelength', 'angstrom'), ('n_peaks', None)]",
+                             "Peak [('position', 'degree'), ('intensity', None), ('d_spacing', 'angstrom')]"]
 
 
 def test_schema_package_record(client, capsys):

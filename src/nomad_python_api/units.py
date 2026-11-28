@@ -190,5 +190,20 @@ class Quantity:
 
     __hash__ = None  # type: ignore[assignment]
 
+    def __len__(self) -> int:
+        """The number of values of an array quantity, such as the points of a spectrum."""
+        if not hasattr(self._magnitude, "__len__"):
+            raise TypeError(f"{self!r} is a single value; it has no length.")
+        return len(self._magnitude)
+
+    def __getitem__(self, index: Any) -> Quantity:
+        """One value or a slice of an array quantity, with the same unit."""
+        if not hasattr(self._magnitude, "__getitem__"):
+            raise TypeError(f"{self!r} is a single value; it cannot be indexed.")
+        return Quantity(self._magnitude[index], self._unit)
+
+    def __iter__(self) -> Any:
+        return (self[i] for i in range(len(self)))
+
     def __repr__(self) -> str:
         return f"<Quantity {self._magnitude!r} {self._unit:~}>"

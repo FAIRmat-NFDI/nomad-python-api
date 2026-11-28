@@ -53,6 +53,7 @@ class SectionDefinition:
     description: str = ""
     cls: type | None = field(default=None, repr=False)
     label: str = ""
+    definition_id: str | None = None   # NOMAD's ID of this definition, when the deployment reported it
 
     @property
     def name(self) -> str:

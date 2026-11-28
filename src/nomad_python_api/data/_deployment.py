@@ -130,6 +130,8 @@ class SchemaPlugin(EntryPoint):
     """A schema package entry point: section definitions a plugin installs on the deployment.
 
     ``module`` is the Python module its classes live in, such as ``runschema``.
+    ``sections()`` lists its classes that entries use, typed; ``section(name)`` gives
+    one; ``to_python()`` writes a ``schemas.py`` for them.
     """
 
     kind = "schema package"
@@ -137,6 +139,59 @@ class SchemaPlugin(EntryPoint):
     @property
     def module(self) -> str:
         return self.id.split(":", 1)[0]
+
+    def _counts(self, size: int) -> dict[str, int]:
+        """Entries per class of this package: one aggregation of ``section_defs`` (``entries:read``)."""
+        package = self.module.split(".", 1)[0]
+        prefix = self.module.split(".", 1)[0] + "."
+        data = self._deployment._data
+        counts = data.entries._terms("section_defs.definition_qualified_name", size, include=package)
+        return {name: count for name, count in counts.items() if str(name).startswith(prefix)}
+
+    def sections(self, *, size: int = 100) -> list[type]:
+        """The package's classes that entries you can see use, most used first, as typed classes.
+
+        One search aggregation; the classes are read from the deployment (``schemas:read``)
+        once, unless the SDK has generated classes for them.
+        """
+        plugins = self._deployment._data._plugins
+        found = [plugins.lookup(name) for name in self._counts(size)]
+        return [cls for cls in found if cls is not None]
+
+    def section(self, name: str) -> type:
+        """One class of this package, by its name (``XPSMeasurement``) or full name."""
+        plugins = self._deployment._data._plugins
+        if "." in name:
+            cls = plugins.lookup(name)
+        else:
+            cls = next((c for c in self.sections() if c.__name__ == name), None)
+        if cls is None:
+            raise KeyError(f"{self.name} has no section {name!r} that the deployment serves or entries use.")
+        return cls
+
+    def to_python(self, path: str | None = None, *, sections: list[type] | None = None) -> str:
+        """A ``schemas.py`` with a ``CustomSection`` class for each class of the package (and the ones they need).
+
+        Written to ``path`` when given; returned as text. Import it to get editor
+        completion and the drift check; the SDK uses your classes for this package's data.
+        """
+        from pathlib import Path
+
+        from ._plugins import python_source
+
+        title = (f"schemas.py for the {self.name} schema package ({self.module}).\n\n"
+                 f"Read from {self._deployment.endpoint} by the NOMAD Python SDK; edit as you need.")
+        text = python_source(sections if sections is not None else self.sections(), title=title,
+                             resolve=self._deployment._data._plugins.lookup)
+        if path is not None:
+            Path(path).write_text(text, encoding="utf-8")
+        return text
+
+    def describe(self) -> Description:
+        counts = self._counts(100)
+        rows = tuple(Row(name.rsplit(".", 1)[-1], name, str(count)) for name, count in counts.items())
+        return Description(self.name, self.kind, text=self.description, facts=self._facts(),
+                           groups=(("Sections with data", rows),) if rows else ())
 
     def _keys(self) -> tuple[str, ...]:
         return (self.name, self.id, self.module, str(self.raw.get("plugin_package") or ""))

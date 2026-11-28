@@ -87,6 +87,23 @@
               "type_kind": "custom",
               "type_data": "nomad.metainfo.data_type.Datetime"
             }
+          },
+          {
+            "name": "wavelength",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "angstrom",
+            "description": "X-ray wavelength; Cu K-alpha unless given."
+          },
+          {
+            "name": "n_peaks",
+            "type": {
+              "type_kind": "python",
+              "type_data": "int"
+            },
+            "description": "Number of fitted peaks."
           }
         ],
         "sub_sections": [
@@ -117,6 +134,15 @@
               "type_data": "float64"
             },
             "description": "Relative to the strongest peak."
+          },
+          {
+            "name": "d_spacing",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "angstrom",
+            "description": "Lattice spacing from Bragg's law."
           }
         ]
       }

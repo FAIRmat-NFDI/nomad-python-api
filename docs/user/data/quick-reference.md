@@ -78,6 +78,9 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 | Read custom data | `entry.data.mass.mg` (typed from the project's schema) | `entries.get_archive()` | [Read](custom-schemas.md#read) |
 | Your classes | `class LabSample(CustomSection, data.EntryData): mass: Annotated[Quantity, unit("mg")]` | — | [schemas.py](custom-schemas.md#schemas-py) |
 | Publish a schema | `project.schemas.publish(LabSample, …)` | `raw.upload_files()` | [Create](custom-schemas.md#create) |
+| Derived values before upload | `def normalize(self): self.n_peaks = len(self.peaks)` | — | [normalize()](custom-schemas.md#normalize) |
+| Extend a section in another module | `class AnnealedSample(LabSample): anneal_time: …` | — | [Inherit](custom-schemas.md#inherit) |
+| Plugin sections of an Oasis | `deployment.schema_packages["hu_lab"].sections()`, `.to_python("hu_lab_schemas.py")` | `metainfo.get_schema()` | [Oasis plugins](plugins.md) |
 | Create an entry | `project.create_entry(LabSample(sample_id=…), file_name="….archive.json")` | `raw.upload_files()` | [Create](custom-schemas.md#create) |
 | Change and save | `entry.data.mass = 12.9 * u.mg`, `entry.save_changes()` | `raw.upload_files(overwrite_if_exists=True)` | [Edit](custom-schemas.md#edit) |
 

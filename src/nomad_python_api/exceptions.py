@@ -12,6 +12,7 @@ __all__ = [
     "DatasetNotFoundError",
     "DatasetRequestError",
     "DefinitionNotFoundError",
+    "SchemaNotFoundError",
     "EntryNotFoundError",
     "EntryRequestError",
     "GroupNotFoundError",
@@ -265,6 +266,12 @@ class DefinitionNotFoundError(HttpResponseError):
     """NOMAD has no stored schema package containing the section definition."""
 
     _guidance = "Check the 40-character section definition ID."
+
+
+class SchemaNotFoundError(DefinitionNotFoundError):
+    """The deployment has no installed section definition with this class name."""
+
+    _guidance = "Check the full class name; the deployment may not have the plugin installed (deployment.plugins)."
 
 
 class SchemaMismatchError(NomadError, TypeError):

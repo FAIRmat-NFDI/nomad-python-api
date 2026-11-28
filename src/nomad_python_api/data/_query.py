@@ -414,10 +414,13 @@ class EntryQuery:
         """How many matching entries have each value of ``field_`` (the ``size`` most common)."""
         return self._terms(field_.path, size)
 
-    def _terms(self, path: str, size: int) -> dict[Any, int]:
+    def _terms(self, path: str, size: int, *, include: str | None = None) -> dict[Any, int]:
+        terms: dict[str, Any] = {"quantity": path, "size": size}
+        if include:
+            terms["include"] = include              # NOMAD: letters, digits, _, -, and spaces only
         page = self._data._client.entries.query(
             owner=self._owner, query=self.query, pagination={"page_size": 0},
-            aggregations={"counts": {"terms": {"quantity": path, "size": size}}})
+            aggregations={"counts": {"terms": terms}})
         buckets = ((page.aggregations or {}).get("counts") or {}).get("terms", {}).get("data", [])
         return {bucket["value"]: bucket["count"] for bucket in buckets}
 

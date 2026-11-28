@@ -34,6 +34,13 @@ definitions:
             type_data: [XRD, GIXRD]
         measured_at:
           type: Datetime
+        wavelength:
+          type: np.float64
+          unit: angstrom
+          description: X-ray wavelength; Cu K-alpha unless given.
+        n_peaks:
+          type: int
+          description: Number of fitted peaks.
       sub_sections:
         peaks:
           repeats: true
@@ -48,3 +55,7 @@ definitions:
         intensity:
           type: np.float64
           description: Relative to the strongest peak.
+        d_spacing:
+          type: np.float64
+          unit: angstrom
+          description: Lattice spacing from Bragg's law.

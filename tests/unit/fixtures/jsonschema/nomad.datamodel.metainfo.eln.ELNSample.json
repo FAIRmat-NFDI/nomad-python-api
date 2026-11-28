@@ -1,0 +1,81 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "ELNSample",
+ "label": "Generic Sample ELN",
+ "description": "A basic electronic lab notebook for a generic sample.",
+ "type": "object",
+ "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.eln.ELNSample@44490fe969e6a313dc3d9c4ee6c578cb8013af9f",
+ "allOf": [
+  {
+   "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.CompositeSystem@6d8d36a0c7a590926a7f0997071c6233a8d80509",
+   "description": "CompositeSystem : A base section for a material systems composed of components. Each component of the composite system is of a (sub)type of `System`."
+  },
+  {
+   "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.data.EntryData@486f476f18785f5f4bcbac10db7304d7de35636b",
+   "description": "EntryData : An empty base section definition. This can be used to add new top-level sections to an entry."
+  }
+ ],
+ "properties": {
+  "tags": {
+   "description": "Add a tag that can be used for search.",
+   "nomad_type": "str",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.eln.ELNSample.tags@78f93df50df67b20b4a1453d37b896e071f5a20b",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "sample_identifiers": {
+   "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers@803c932fb7a28fce1a292da96a00d232414f19bf",
+   "description": "A base section that can be used to generate readable IDs. If the `owner`, `short_name`, `institute`, and `datetime`\nquantities are provided, the lab_id will be automatically created as a combination\nof these four quantities.",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.eln.ELNSample.sample_identifiers@9c3321a10e93a3823e94bc0c3c7268ffa839f5c0"
+  }
+ },
+ "$defs": {
+  "nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers": {
+   "title": "ReadableIdentifiers",
+   "description": "A base section that can be used to generate readable IDs. If the `owner`, `short_name`, `institute`, and `datetime`\nquantities are provided, the lab_id will be automatically created as a combination\nof these four quantities.",
+   "type": "object",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers@803c932fb7a28fce1a292da96a00d232414f19bf",
+   "allOf": [
+    {
+     "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.data.ArchiveSection@a4fc26727b8b3b1711ff8cea9896ac1910987509",
+     "description": "ArchiveSection : Base class for sections in a NOMAD archive. Provides a framework for custom section normalization via the `normalize` function."
+    }
+   ],
+   "properties": {
+    "institute": {
+     "description": "Alias/short name of the home institute of the owner, i.e. *HZB*.",
+     "nomad_type": "str",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers.institute@1e7d96a1e13852feb46c6fd5928b2008adb8b0e1",
+     "type": "string"
+    },
+    "owner": {
+     "description": "Alias for the owner of the identified thing. This should be unique within the\ninstitute.",
+     "nomad_type": "str",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers.owner@13f2c0af3f3990d05b43788e65bff5dc0b47931d",
+     "type": "string"
+    },
+    "datetime": {
+     "description": "A datetime associated with the identified thing. In case of an `Activity`, this\nshould be the starting time and, in case of an `Entity`, the creation time.",
+     "nomad_type": "datetime",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers.datetime@d1e887112613b666181181f7b6b328ba0727d975",
+     "type": "string",
+     "format": "date-time"
+    },
+    "short_name": {
+     "description": "A short name of the the identified thing (e.g. the identifier scribed on the\nsample, the process number, or machine name), e.g. 4001-8, YAG-2-34.\nThis is to be managed and decided internally by the labs, although we recommend\nto avoid the following characters in it: \"_\", \"/\", \"\\\" and \".\".",
+     "nomad_type": "str",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers.short_name@3de5580620d88a61255cd0743fe72b35809cac2f",
+     "type": "string"
+    },
+    "lab_id": {
+     "description": "Full readable id. Ideally a human readable id convention, which is simple,\nunderstandable and still have chances of becoming unique.\nIf the `owner`, `short_name`, `ìnstitute`, and `datetime` are provided, this will\nbe formed automatically by joining these components by an underscore (_).\nSpaces in any of the individual components will be replaced with hyphens (-).\nAn example would be hzb_oah_20200602_4001-08.",
+     "nomad_type": "str",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers.lab_id@6374c17c84c2d2a5ae212dc67cef622464407045",
+     "type": "string"
+    }
+   }
+  }
+ }
+}

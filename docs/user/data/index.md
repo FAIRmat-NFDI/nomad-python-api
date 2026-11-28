@@ -56,6 +56,7 @@ from NOMAD 2.0.1; see [Typed data](typed-data.md).
 | | [Workflows](workflows.md) | `workflow2`: inputs, outputs, tasks across entries and projects |
 | | [Lab data: samples, processes, analyses](eln.md) | ELN entities and activities, `ReadableIdentifiers`, references from lab work to simulations |
 | | [Custom schemas and ELN data](custom-schemas.md) | Typed custom data, your `schemas.py`, drift checks, creating entries, saving ELN changes, publishing schemas |
+| | [Oasis plugins](plugins.md) | Sections an Oasis's plugins install: typed reading at any depth, your classes for them (`to_python()`), creating and extending |
 | | [Archive queries](archive.md) | Select archive branches for one or many entries, download archives, schema packages |
 | **Collections** | [Datasets](datasets.md) | Group entries, assign DOIs |
 | **Values** | [Units and quantities](units.md) | Read stored values in eV, Å, °C, and other units |

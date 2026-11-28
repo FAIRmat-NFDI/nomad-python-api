@@ -75,12 +75,14 @@ class Data:
 
     @classmethod
     def _make(cls, client: NomadClient) -> Data:
+        from ._plugins import PluginSchemas
         from ._schemas import SchemaRegistry
 
         data = object.__new__(cls)
         data._client = client
         data._objects: WeakValueDictionary[tuple[str, str], _Bound] = WeakValueDictionary()
         data._schemas = SchemaRegistry(data)
+        data._plugins = PluginSchemas(data)
         data._deployment = None
         return data
 

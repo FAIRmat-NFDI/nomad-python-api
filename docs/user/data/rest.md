@@ -118,6 +118,7 @@ Entries join a dataset through their `datasets` metadata:
 
 | SDK method | REST route and scope | Inputs | Success |
 | --- | --- | --- | --- |
+| `metainfo.get_schema()` | `GET /schemas/{schema_id}`, `schemas:read` | Path: a full class name (optionally `@<definition_id>`); query: `format`, `unit_value`, `section_subtypes`, `property_subtypes` | `200` with the JSON Schema; `404` raises `SchemaNotFoundError` |
 | `metainfo.get_package()` | `GET /metainfo/{definition_id}`, `metainfo:read` | Path: a 40-character section definition ID | `200` with `entry_id`, `upload_id`, `snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, `data` |
 
 ## Statuses

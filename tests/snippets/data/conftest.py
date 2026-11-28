@@ -42,6 +42,19 @@ CREATED = {"UP1": "2026-11-18T09:00:00+00:00", "UPW": "2026-11-19T09:00:00+00:00
 PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="utf-8"))
 INFO = json.loads((FIXTURES / "deployment" / "info.json").read_text(encoding="utf-8"))
 
+# A lab's Oasis with its own plugin (hu_lab): one project, served by a second fake deployment.
+OASIS = FIXTURES / "hu_oasis"
+OASIS_ENDPOINT = "https://nomad.example.org/nomad-oasis/api/v1"
+OASIS_PROJECTS = {"UPX": ("XPS of wafer W-03", OASIS / "project", False)}
+OASIS_CREATED = {"UPX": "2026-11-27T09:00:00+00:00"}
+OASIS_INFO = json.loads((OASIS / "info.json").read_text(encoding="utf-8"))
+OASIS_SCHEMAS = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (OASIS / "schemas").glob("*.json")}
+
+
+def _archives(projects):
+    return {path.stem.removeprefix("archive_"): json.loads(path.read_text(encoding="utf-8"))
+            for _, folder, _ in projects.values() for path in folder.glob("archive_*.json")}
+
 
 def _select(data, required):
     """Apply a simplified NOMAD ``required`` selection to archive data."""
@@ -98,13 +111,38 @@ def _matches(entry, query):
     return True
 
 
-def _section_defs(archive):
+def _plugin_names(name, schemas):
+    """A plugin class and all the definitions it extends, from its JSON Schema (as NOMAD indexes them)."""
+    from nomad_python_api import models
+
+    found, todo = set(), [name]
+    while todo:
+        current = todo.pop()
+        if current in found:
+            continue
+        found.add(current)
+        cls = models.get(current)
+        if cls is not None:
+            found |= {k._m_definition.qualified_name for k in cls.__mro__ if "_m_definition" in vars(k)}
+            continue
+        spec = schemas.get(current) or next((d["$defs"][current] for d in schemas.values()
+                                             if current in d.get("$defs", {})), {})
+        todo += [base["$ref"].rsplit("/", 1)[-1].split("@")[0] for base in spec.get("allOf", [])]
+    return found
+
+
+def _section_defs(archive, schemas=None):
     """NOMAD indexes every definition an archive uses, with its base definitions."""
     from nomad_python_api import models
 
     names, direct = set(), set()
     for key in ("data", "workflow2"):
         m_def = (archive.get(key) or {}).get("m_def")
+        if schemas and isinstance(m_def, str) and models.get(m_def) is None and (
+                m_def in schemas or any(m_def in d.get("$defs", {}) for d in schemas.values())):
+            names |= _plugin_names(m_def, schemas)
+            direct.add(m_def)
+            continue
         cls = models.get(m_def) if isinstance(m_def, str) else None
         if cls is None and key == "data" and archive.get("data"):
             cls = models.get("nomad.datamodel.data.EntryData")       # custom schemas extend EntryData
@@ -142,22 +180,27 @@ def _sort_key(value):
 
 
 class FakeNomad:
-    def __init__(self, server: Path):
+    def __init__(self, server: Path, *, projects=None, created=None, info=None, schemas=None):
         self.server = server
+        projects = PROJECTS if projects is None else projects
+        self.created = CREATED if created is None else created
+        self.info = INFO if info is None else info
+        self.schemas = {} if schemas is None else schemas
+        archives = ARCHIVES if projects is PROJECTS else _archives(projects)
         self.uploads, self.entries = {}, {}
-        self.archives = copy.deepcopy(ARCHIVES)
-        for upload_id, (name, _, published) in PROJECTS.items():
+        self.archives = copy.deepcopy(archives)
+        for upload_id, (name, _, published) in projects.items():
             self.uploads[upload_id] = self._upload(upload_id, name, status="SUCCESS")
             self.uploads[upload_id]["published"] = published
-        for entry_id, archive in ARCHIVES.items():
+        for entry_id, archive in archives.items():
             meta = archive["metadata"]
             self.entries[entry_id] = {
                 "entry_id": entry_id, "upload_id": meta["upload_id"], "mainfile": meta["mainfile"],
                 "parser_name": meta["parser_name"], "entry_type": meta["entry_type"], "comment": None,
-                "published": PROJECTS[meta["upload_id"]][2], "results": archive.get("results", {}),
-                "upload_create_time": CREATED[meta["upload_id"]],
-                "entry_create_time": CREATED[meta["upload_id"]][:11] + f"10:{len(self.entries):02d}:00+00:00",
-                "section_defs": _section_defs(archive)}
+                "published": projects[meta["upload_id"]][2], "results": archive.get("results", {}),
+                "upload_create_time": self.created[meta["upload_id"]],
+                "entry_create_time": self.created[meta["upload_id"]][:11] + f"10:{len(self.entries):02d}:00+00:00",
+                "section_defs": _section_defs(archive, self.schemas)}
             self.uploads[meta["upload_id"]]["entries"] += 1
         self._index_references()
         self.polls: dict[str, int] = {}
@@ -231,8 +274,9 @@ class FakeNomad:
             self.entries[entry_id] = {
                 "entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile, "parser_name": "parsers/archive",
                 "entry_type": entry_type, "comment": None, "published": self.uploads[upload_id]["published"],
-                "results": archive["results"], "upload_create_time": CREATED.get(upload_id, "2026-11-27T09:00:00+00:00"),
-                "entry_create_time": "2026-11-27T12:00:00+00:00", "section_defs": _section_defs(archive)}
+                "results": archive["results"],
+                "upload_create_time": self.created.get(upload_id, "2026-11-27T09:00:00+00:00"),
+                "entry_create_time": "2026-11-27T12:00:00+00:00", "section_defs": _section_defs(archive, self.schemas)}
 
     def _index_references(self):
         """NOMAD indexes the references each archive makes as ``entry_references``."""
@@ -292,7 +336,12 @@ class FakeNomad:
         if path.startswith("/datasets"):
             return self._datasets(request, path, body)
         if path == "/info":
-            return httpx.Response(200, json=INFO)
+            return httpx.Response(200, json=self.info)
+        if path.startswith("/schemas/"):
+            name = path.removeprefix("/schemas/").split("@", 1)[0]
+            if name in self.schemas:
+                return httpx.Response(200, json=self.schemas[name])
+            return httpx.Response(404, json={"detail": f"Schema {name!r} not found."})
         if path.startswith("/metainfo/"):
             return httpx.Response(200, json=PACKAGE)
         if path.startswith("/users"):
@@ -489,6 +538,8 @@ class FakeNomad:
                     counts = {}
                     for e in hits:
                         for value in set(_field_values(e, spec["terms"]["quantity"])):
+                            if spec["terms"].get("include") and spec["terms"]["include"] not in str(value):
+                                continue                     # NOMAD: values must contain the include text
                             counts[value] = counts.get(value, 0) + 1
                     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], str(kv[0])))[:spec["terms"].get("size", 10)]
                     aggregations[name] = {"terms": {"data": [{"value": k, "count": v} for k, v in ranked]}}
@@ -578,5 +629,21 @@ def nomad_data(nomad_http, monkeypatch, tmp_path):
     monkeypatch.setenv("NOMAD_ADMIN_PAT", "example-admin-pat")
     monkeypatch.setattr(upload_ops.time, "sleep", lambda seconds: None)
     fake = FakeNomad(server)
+    nomad_http.respond = fake
+    return fake
+
+
+@pytest.fixture
+def oasis_data(nomad_http, monkeypatch, tmp_path):
+    """Run an example against a fake Oasis with the lab plugin ``hu_lab`` installed."""
+    server, work = tmp_path / "server", tmp_path / "work"
+    for upload_id, (_, folder, _) in OASIS_PROJECTS.items():
+        shutil.copytree(folder, server / upload_id, ignore=shutil.ignore_patterns("archive_*.json"))
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.setenv("NOMAD_OASIS_PAT", "example-oasis-pat")
+    monkeypatch.setattr(upload_ops.time, "sleep", lambda seconds: None)
+    fake = FakeNomad(server, projects=OASIS_PROJECTS, created=OASIS_CREATED, info=OASIS_INFO,
+                     schemas=OASIS_SCHEMAS)
     nomad_http.respond = fake
     return fake
