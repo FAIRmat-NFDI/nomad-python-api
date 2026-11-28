@@ -369,6 +369,15 @@ flowchart LR
 | `EntryMetadata` attributes are typed by the `EntryMetadata` definition (`results` as `Results`); `metadata["x"]` stays raw | `_typed_metadata` |
 | `tests/unit/test_examples_are_typed.py` fails on string-based REST shapes in guide examples (`query={`, `required={`, `of_type("…")`, string subscripts, unit strings); blocks named `*_rest_json` show NOMAD's raw shapes on purpose | — |
 
+### Relationships
+
+| Rule | Where |
+| --- | --- |
+| `referenced_by()` searches NOMAD's indexed `entry_references.target_entry_id` (and `target_path` for sections), so backward navigation is one search instead of scanning archives | `Entry.referenced_by`, `Section.referenced_by` |
+| `refers_to()` reads the entry's own `entry_references` metadata and creates target entries lazily, with their upload IDs | `Entry.refers_to` |
+| `project.datasets` and `dataset.projects` are terms aggregations (`datasets.dataset_id`, `upload_id`) over the entries | `EntryQuery.datasets/projects` |
+| The fake server indexes `entry_references` from every reference string in `data` and `workflow2` (ID, mainfile, and cross-project forms) | `tests/snippets/data/conftest.py` (`_index_references`) |
+
 ### Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and

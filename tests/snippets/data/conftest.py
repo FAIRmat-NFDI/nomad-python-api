@@ -81,7 +81,7 @@ def _matches(entry, query):
             if _matches(entry, wanted):
                 return False
             continue
-        values = list(entry.get("datasets") or []) if key == "datasets.dataset_id" else _get(entry, key)
+        values = _field_values(entry, key)
         if isinstance(wanted, dict):
             checks = {"all": lambda w: set(w) <= set(values), "any": lambda w: bool(set(w) & set(values)),
                       "none": lambda w: not set(w) & set(values),
@@ -114,6 +114,26 @@ def _section_defs(archive):
     return [{"definition_qualified_name": name, "used_directly": True} for name in sorted(names)]
 
 
+def _field_values(entry, key):
+    """Indexed values of a search key; datasets are stored as IDs on the entry."""
+    return list(entry.get("datasets") or []) if key == "datasets.dataset_id" else _get(entry, key)
+
+
+_REF = re.compile(r"^(?:\.\./upload|\.\./uploads/(?P<u>[\w-]+)|/uploads/(?P<a>[\w-]+))"
+                  r"/archive/(?:mainfile/(?P<m>[^#]+)|(?P<e>[\w-]+))#(?P<p>.*)$")
+
+
+def _strings(value, path):
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(item, f"{path}/{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _strings(item, f"{path}/{index}")
+
+
 def _sort_key(value):
     return (value is None, value)
 
@@ -136,6 +156,7 @@ class FakeNomad:
                 "entry_create_time": CREATED[meta["upload_id"]][:11] + f"10:{len(self.entries):02d}:00+00:00",
                 "section_defs": _section_defs(archive)}
             self.uploads[meta["upload_id"]]["entries"] += 1
+        self._index_references()
         self.polls: dict[str, int] = {}
         self.requests: list[tuple[str, str]] = []
         self.datasets: dict[str, dict] = {}
@@ -210,9 +231,28 @@ class FakeNomad:
                 "results": archive["results"], "upload_create_time": CREATED.get(upload_id, "2026-11-27T09:00:00+00:00"),
                 "entry_create_time": "2026-11-27T12:00:00+00:00", "section_defs": _section_defs(archive)}
 
+    def _index_references(self):
+        """NOMAD indexes the references each archive makes as ``entry_references``."""
+        for entry_id, entry in self.entries.items():
+            archive, found = self.archives[entry_id], []
+            for top in ("data", "workflow2"):
+                for source, text in _strings(archive.get(top), f"/{top}"):
+                    match = _REF.match(text)
+                    if match is None:
+                        continue
+                    upload = match["u"] or match["a"] or entry["upload_id"]
+                    target = self._mainfile_entry(upload, match["m"]) if match["m"] else self.entries.get(match["e"])
+                    if target is None or target["entry_id"] == entry_id:
+                        continue
+                    found.append({"source_path": source, "target_entry_id": target["entry_id"],
+                                  "target_upload_id": upload, "target_path": "/" + match["p"].lstrip("/"),
+                                  "target_reference": text})
+            entry["entry_references"] = found
+
     def _parse(self, upload_id):
         """Processing: each new vasprun.xml becomes an entry with the example relaxation's archive."""
         self._parse_archive_files(upload_id)
+        self._index_references()
         folder = self.server / upload_id
         for path in sorted(folder.rglob("vasprun.xml")):
             mainfile = path.relative_to(folder).as_posix()
@@ -443,7 +483,7 @@ class FakeNomad:
                 for name, spec in body["aggregations"].items():
                     counts = {}
                     for e in hits:
-                        for value in set(_get(e, spec["terms"]["quantity"])):
+                        for value in set(_field_values(e, spec["terms"]["quantity"])):
                             counts[value] = counts.get(value, 0) + 1
                     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], str(kv[0])))[:spec["terms"].get("size", 10)]
                     aggregations[name] = {"terms": {"data": [{"value": k, "count": v} for k, v in ranked]}}

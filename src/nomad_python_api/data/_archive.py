@@ -22,6 +22,7 @@ from ..models._definitions import SectionDefinition, convert_value, section_clas
 
 if TYPE_CHECKING:
     from ._objects import Entry
+    from ._query import EntryQuery
 
 _ID = r"[A-Za-z0-9_-]+"
 _REFERENCE = re.compile(r"^(#/|\.\./upload/|\.\./uploads/|/uploads/)")
@@ -250,6 +251,13 @@ class Section:
         """A portable reference to this section: ``nomad:/uploads/…/archive/…#/path``."""
         entry = self._entry
         return str(Reference(entry.project.id, entry.id, "#" + _format(self._path) if self._path else None))
+
+    def referenced_by(self, *, owner: str = "visible") -> EntryQuery:
+        """The entries whose archives reference this section, as a query (one search)."""
+        from ._query import F
+
+        target = F.entry_references.target_path == self.m_path()
+        return self._entry.referenced_by(owner=owner).filter(target)
 
     def m_resolve(self, path: str) -> Any:
         """Walk a path such as ``calculation/-1/energy``; a leading ``/`` starts at the archive."""

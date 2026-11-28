@@ -387,11 +387,22 @@ class EntryQuery:
 
     def count_by(self, field_: Field, *, size: int = 20) -> dict[Any, int]:
         """How many matching entries have each value of ``field_`` (the ``size`` most common)."""
+        return self._terms(field_.path, size)
+
+    def _terms(self, path: str, size: int) -> dict[Any, int]:
         page = self._data._client.entries.query(
             owner=self._owner, query=self.query, pagination={"page_size": 0},
-            aggregations={"counts": {"terms": {"quantity": field_.path, "size": size}}})
+            aggregations={"counts": {"terms": {"quantity": path, "size": size}}})
         buckets = ((page.aggregations or {}).get("counts") or {}).get("terms", {}).get("data", [])
         return {bucket["value"]: bucket["count"] for bucket in buckets}
+
+    def projects(self, *, size: int = 100) -> list[Any]:
+        """The projects the matching entries belong to (one aggregation request)."""
+        return [self._data.project(upload_id) for upload_id in self._terms("upload_id", size)]
+
+    def datasets(self, *, size: int = 100) -> list[Any]:
+        """The datasets the matching entries belong to (one aggregation request)."""
+        return [self._data.datasets[dataset_id] for dataset_id in self._terms("datasets.dataset_id", size)]
 
     def get_values(self, field_: Field) -> list[Any]:
         """The values of one field for every matching entry, typed (units, datetimes)."""

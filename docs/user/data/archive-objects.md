@@ -236,6 +236,58 @@ another job, and resolve it with any client on the same deployment:
 
 The example prints `nomad:/uploads/UP1/archive/E_relax#/run/0/system/1` and `True`.
 
+## Who refers to what { #relationships }
+
+References go one way in the archive: an analysis points at the sample it used. NOMAD
+indexes every reference, so the SDK can also go **backward**, from the sample to every
+entry that uses it, with one search:
+
+=== "Entries that reference this one"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_objects.py:nav_referenced_by"
+    ```
+
+    Prints `E_workflow Workflow UPW`, `E_analysis ELNAnalysis UPL`, and
+    `E_sample LabSample UPL`: a workflow, a lab analysis, and a sample, from two other
+    projects, all use the relaxation.
+
+=== "References to one section"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_objects.py:nav_section_referenced_by"
+    ```
+
+    Prints `['E_workflow', 'E_analysis', 'E_sample']` for the relaxed structure and
+    `['E_workflow']` for the input structure.
+
+=== "What an entry refers to"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_objects.py:nav_refers_to"
+    ```
+
+    Prints `[<Entry E_anneal>, <Entry E_relax>]` and `['E_relax', 'E_dos']`. Read from
+    the entry's metadata; the targets are read only when you use them.
+
+=== "Narrow it down"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_objects.py:nav_referenced_by_filter"
+    ```
+
+    Prints `['E_analysis'] 1`. `referenced_by()` is a [query](search.md): filter,
+    count, sort, or build a table from it.
+
+| Call | Gives | Requests |
+| --- | --- | --- |
+| `entry.referenced_by(owner="visible")` | An `EntryQuery` of entries that reference the entry | One search when used |
+| `section.referenced_by()` | The same, only references to that section's path | One search when used |
+| `entry.refers_to()` | The entries the entry's archive references | None beyond the entry's metadata |
+| `reference.resolve()` | The section one stored reference points to | Reads that entry's section once |
+
+Backward searches see only entries you may read (`owner`, as in [search](search.md#scope)).
+
 ## How data is loaded { #loading }
 
 The archive is read in **top-level sections**: the first use of `entry.run` reads the

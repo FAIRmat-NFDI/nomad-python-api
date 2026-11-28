@@ -236,3 +236,44 @@ def test_absent_section(setup, capsys):
         print(error)
     # --8<-- [end:nav_absent]
     assert lines(capsys) == ["False", "Entry E_relax has no 'data' section in its archive."]
+
+
+# ── relationships ──────────────────────────────────────────────────────────────
+def test_referenced_by(setup, capsys):
+    client, entry = setup
+    # --8<-- [start:nav_referenced_by]
+    for other in entry.referenced_by():                # entries whose archives point at E_relax
+        print(other.id, other.metadata.entry_type, other.project.id)
+    # --8<-- [end:nav_referenced_by]
+    assert lines(capsys) == ["E_workflow Workflow UPW", "E_analysis ELNAnalysis UPL", "E_sample LabSample UPL"]
+
+
+def test_section_referenced_by(setup, capsys):
+    client, entry = setup
+    # --8<-- [start:nav_section_referenced_by]
+    relaxed = entry.run[0].system[-1]
+    print([other.id for other in relaxed.referenced_by()])          # who uses the relaxed structure
+    print([other.id for other in entry.run[0].system[0].referenced_by()])   # and the input structure
+    # --8<-- [end:nav_section_referenced_by]
+    assert lines(capsys) == ["['E_workflow', 'E_analysis', 'E_sample']", "['E_workflow']"]
+
+
+def test_refers_to(setup, capsys):
+    client, entry = setup
+    # --8<-- [start:nav_refers_to]
+    analysis = Entry("E_analysis", client=client)
+    print(analysis.refers_to())                        # what this entry's archive points at
+    print([e.id for e in Entry("E_workflow", client=client).refers_to()])
+    # --8<-- [end:nav_refers_to]
+    assert lines(capsys) == ["[<Entry E_anneal>, <Entry E_relax>]", "['E_relax', 'E_dos']"]
+
+
+def test_referenced_by_filter(setup, capsys):
+    client, entry = setup
+    # --8<-- [start:nav_referenced_by_filter]
+    from nomad_python_api.models import basesections
+
+    users = entry.referenced_by().of_type(basesections.Activity)   # a query: narrow it like any search
+    print([other.id for other in users], users.count())
+    # --8<-- [end:nav_referenced_by_filter]
+    assert lines(capsys) == ["['E_analysis'] 1"]

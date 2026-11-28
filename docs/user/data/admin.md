@@ -153,6 +153,16 @@ A dataset collects entries, from any projects, under a name and can receive a DO
     Prints `DS1 Si PBE benchmark None` and `['DS1']`. `find()` takes NOMAD's dataset
     filters, such as `prefix`, `dataset_name`, or `doi`.
 
+=== "Projects and datasets"
+
+    ```python
+    --8<-- "tests/snippets/data/test_admin.py:admin_project_datasets"
+    ```
+
+    Prints `['Si PBE benchmark']` and `[<Project UP1>, <Project UPW>]`: the datasets that
+    contain entries of a project, and the projects a dataset's entries come from. One
+    request each.
+
 === "DOI and delete"
 
     ```python

@@ -145,6 +145,11 @@ class Dataset(_Bound):
 
         return self._data.entries.filter(Condition({"datasets.dataset_id": self.id}))
 
+    @property
+    def projects(self) -> list[Project]:
+        """The projects the dataset's entries come from (one aggregation request)."""
+        return self.entries.projects()
+
     def add_entries(self, *entries: object, query: object = None) -> Dataset:
         """Add entries (``Entry`` objects, IDs, references) or every entry of a query (``entries:write``)."""
         return self._edit("add", entries, query)

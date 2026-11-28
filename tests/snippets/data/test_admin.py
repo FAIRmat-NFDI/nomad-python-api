@@ -234,3 +234,14 @@ def test_bundle(setup, capsys):
     # --8<-- [end:admin_bundle_import]
     assert lines(capsys) == ["['bundle_info.json', 'raw/relax/INCAR']",
                              "<Project 'Si PBE relaxation (imported)' UP2 · 0 entries · SUCCESS · unpublished>"]
+
+
+def test_project_dataset_links(setup, capsys):
+    client, project = setup
+    Dataset.create(client=client, name="Si PBE benchmark", entries=["E_relax", "E_dos"])
+    # --8<-- [start:admin_project_datasets]
+    datasets = project.datasets                        # datasets with entries of this project
+    print([dataset.name for dataset in datasets])
+    print(datasets[0].projects)                        # projects the dataset's entries come from
+    # --8<-- [end:admin_project_datasets]
+    assert lines(capsys) == ["['Si PBE benchmark']", "[<Project UP1>, <Project UPW>]"]

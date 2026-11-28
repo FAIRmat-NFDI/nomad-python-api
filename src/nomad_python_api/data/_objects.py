@@ -362,6 +362,11 @@ class Project(_Bound):
         self._snapshot = poller.result(timeout=timeout)
         return self
 
+    @property
+    def datasets(self) -> list[Dataset]:
+        """The datasets that contain entries of this project (one aggregation request)."""
+        return self.entries.query.datasets()
+
     def reprocess(self, *, wait: bool = True, timeout: float = 600) -> Project:
         """Ask NOMAD to process the project again (``uploads:process``)."""
         poller = self._data._client.uploads.begin_process(self.id)
@@ -564,6 +569,32 @@ class Entry(_Bound):
         from ._admin import datasets_of
 
         return datasets_of(self)
+
+    def referenced_by(self, *, owner: str = "visible") -> EntryQuery:
+        """The entries whose archives reference this entry, as a query (one search).
+
+        NOMAD indexes every reference an archive makes (``entry_references``), so
+        this finds, for example, every analysis or workflow that uses a sample or a
+        calculation, also in other projects. ``owner`` limits whose entries are searched.
+        """
+        from ._query import Entries, F
+
+        query = Entries(client=self._data._client, owner=owner)
+        return query.filter(F.entry_references.target_entry_id == self.id)
+
+    def refers_to(self) -> list[Entry]:
+        """The other entries this entry's archive references, in order (from its metadata).
+
+        Nothing is read from the targets until you use them.
+        """
+        targets: dict[str, Entry] = {}
+        for reference in self.metadata.to_rest().get("entry_references") or []:
+            target = reference.get("target_entry_id")
+            if target and target != self.id and target not in targets:
+                entry = self._data.entry(target)
+                entry._upload_id = entry._upload_id or reference.get("target_upload_id")
+                targets[target] = entry
+        return list(targets.values())
 
     def workflow_graph(self, *, max_depth: int = 10) -> WorkflowGraph:
         """The tasks below ``workflow2``, followed across entries and projects, one request per level."""

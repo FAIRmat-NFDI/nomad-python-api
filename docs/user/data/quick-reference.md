@@ -46,6 +46,7 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 | Edit metadata | `entry.metadata.comment = …`, `metadata.save_changes()` | `entries.edit()` | [Edit](objects.md#edit-metadata) |
 | Read a value | `entry.run[0].calculation[-1].energy.total.value.eV` | `entries.get_archive(required=…)` | [Navigate](archive-objects.md#read) |
 | Follow a reference | `calculation.system_ref.resolve()` | `entries.get_archive()` | [References](archive-objects.md#references) |
+| Who refers to it | `entry.referenced_by()`, `section.referenced_by()`, `entry.refers_to()` | `entries.query(query=F.entry_references.target_entry_id == …)` | [Relationships](archive-objects.md#relationships) |
 | Load sections together | `entry.prefetch("run", "results")`, `project.entries.prefetch("results")` | `entries.get_archive()`, `entries.iter_archives()` | [Loading](archive-objects.md#loading) |
 | Check a kind | `isinstance(entry.data, models.basesections.Activity)` | — | [Typed data](typed-data.md#isinstance) |
 | Read the schema | `section.m_definition.all_quantities["…"].unit` | — | [Schema](typed-data.md#schema) |

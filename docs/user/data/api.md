@@ -202,6 +202,8 @@ Read an entry's archive as connected sections; see
 | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
 | `entry.prefetch(*items)` | Reads in one request: top-level names (`"run"`), branches ([`A.run.calculation`](#archive-paths)), or `"*"`. A partly loaded section reads the rest of itself once when a name outside the branch is read. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
+| `entry.referenced_by(*, owner="visible")`, `section.referenced_by(...)` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry (or that section's path); uses NOMAD's `entry_references` index | `entries:read` |
+| `entry.refers_to()` | The entries this entry's archive references (from its metadata; targets read on use) | `entries:read` |
 | `Data(client=client).resolve("nomad:/uploads/…/archive/…#/path")` | The section, list, or value at that path | `entries:read` |
 
 ### Section { #section }
@@ -344,6 +346,7 @@ new query and send nothing.
 | `get_values(field)` | Typed values of one field per entry |
 | `to_table(*fields, **named)` | A `Table` with `entry_id` and the fields |
 | `prefetch(*items)` | Entries with these sections or [`A` branches](#archive-paths) loaded, one archive query per page |
+| `projects(*, size=100)`, `datasets(*, size=100)` | The projects or datasets of the matching entries (one aggregation each) |
 | `set_metadata(*, verify_only=False, **fields)` | Sets `comment`, `references`, or `external_id` on every matching entry in one edit (`entries:write`) |
 | `query`, `as_rest_request(*fields)` | The NOMAD query; the full `POST /entries/query` request |
 
@@ -416,7 +419,8 @@ See [Administer projects and datasets](admin.md).
 `name`, `doi`, `record` (the REST [`Dataset` model](#dataset-model)), `entries` (an
 [`EntryQuery`](#entry-query)), `add_entries(*entries, query=None)`,
 `remove_entries(...)`, `assign_doi(*, confirm=False)`, `delete(*, confirm=False)`, and
-`refresh()`. `entry.datasets` lists an entry's datasets.
+`refresh()`, and `projects` (the projects of its entries). `entry.datasets` lists an entry's datasets;
+`project.datasets` lists the datasets that contain entries of a project.
 
 ### Workflow graphs { #workflow-graph }
 
