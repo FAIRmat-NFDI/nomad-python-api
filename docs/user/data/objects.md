@@ -427,7 +427,9 @@ object:
 A bare ID such as `"UP1"` is rejected by `client.data(...)`, because it could name a
 project or an entry; use `project()` or `entry()` for IDs. References carry no token
 and no deployment address: resolve them with a client for the deployment that issued
-them. References into archive sections (`…#/run/0/...`) are not supported yet.
+them. A reference into an archive section, such as
+`nomad:/uploads/UP1/archive/E_relax#/run/0/system/1`, resolves to that section; see
+[Portable references](archive-objects.md#portable-references).
 
 ## Use an object with another client { #rebind }
 

@@ -13,7 +13,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .._core._files import write_file
-from .._core._ids import resource_id
+from .._core._ids import EntryLike, UploadLike, resource_id
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._paths import check_archive
@@ -117,7 +117,7 @@ class UploadOperations:
         return PagedList(lambda q: self._page(_OPS["list"], q, UploadPage), filters,
                          operation="uploads.list", limit=limit, extra_query=extra)
 
-    def get(self, upload: Upload | str) -> Upload:
+    def get(self, upload: UploadLike) -> Upload:
         return self._read(_OPS["get"], {"upload_id": upload_id(upload)})
 
     def create(
@@ -137,7 +137,7 @@ class UploadOperations:
                                overall_timeout=overall_timeout)
 
     def edit(
-        self, upload: Upload | str, *, metadata: Mapping[str, object] | None = None,
+        self, upload: UploadLike, *, metadata: Mapping[str, object] | None = None,
         verify_only: bool = False, query: Mapping[str, object] | None = None, owner: str | None = None,
         entries: Sequence[str] | None = None, entries_key: str | None = None,
         extra_json: Mapping[str, object] | None = None,
@@ -150,29 +150,29 @@ class UploadOperations:
         body["verify_only"] = bool(verify_only)
         return self._write(_OPS["edit"], upload, body=body)
 
-    def begin_process(self, upload: Upload | str) -> UploadPoller:
+    def begin_process(self, upload: UploadLike) -> UploadPoller:
         return self._begin(_OPS["process"], upload)
 
-    def stop_processing(self, upload: Upload | str) -> Upload:
+    def stop_processing(self, upload: UploadLike) -> Upload:
         return self._write(_OPS["stop_processing"], upload)
 
-    def begin_publish(self, upload: Upload | str, *, embargo_length: int | None = None) -> UploadPoller:
+    def begin_publish(self, upload: UploadLike, *, embargo_length: int | None = None) -> UploadPoller:
         months = _embargo(embargo_length)
         query = httpx.QueryParams({"embargo_length": months} if months is not None else {})
         return self._begin(_OPS["publish"], upload, query=query)
 
-    def lift_embargo(self, upload: Upload | str) -> Upload:
+    def lift_embargo(self, upload: UploadLike) -> Upload:
         return self._write(_OPS["lift_embargo"], upload)
 
-    def delete(self, upload: Upload | str) -> Upload:
+    def delete(self, upload: UploadLike) -> Upload:
         """``DELETE /uploads/{upload_id}``; NOMAD allows this only for unpublished, idle uploads."""
         return self._write(_OPS["delete"], upload)
 
-    def wait(self, upload: Upload | str) -> UploadPoller:
+    def wait(self, upload: UploadLike) -> UploadPoller:
         """Return a poller for the upload's current processing."""
         return UploadPoller(lambda: self.get(upload), self.get(upload))
 
-    def list_entries(self, upload: Upload | str, *, limit: int | None = None,
+    def list_entries(self, upload: UploadLike, *, limit: int | None = None,
                      **paging: object) -> PagedList[UploadEntry]:
         unknown = set(paging) - _PAGING
         if unknown:
@@ -181,13 +181,13 @@ class UploadOperations:
         return PagedList(lambda q: self._page(_OPS["list_entries"], q, UploadEntryPage, path), paging,
                          operation="uploads.list_entries", limit=limit)
 
-    def get_entry(self, upload: Upload | str, entry_id: object) -> UploadEntry:
+    def get_entry(self, upload: UploadLike, entry_id: EntryLike) -> UploadEntry:
         path = {"upload_id": upload_id(upload), "entry_id": resource_id(entry_id, "entry_id")}
         data = self._send_read(_OPS["get_entry"], path)
         return _parse(UploadEntry, data.get("data") if isinstance(data, dict) else None, "uploads.get_entry")
 
     def download_bundle(
-        self, upload: Upload | str, *, destination: str | PathLike[str], include_raw_files: bool | None = None,
+        self, upload: UploadLike, *, destination: str | PathLike[str], include_raw_files: bool | None = None,
         include_archive_files: bool | None = None, include_datasets: bool | None = None,
         include_schemas: bool | None = None, replace_existing: bool = False, max_bytes: int | None = None,
         overall_timeout: float | None = None,
@@ -228,7 +228,7 @@ class UploadOperations:
             return self._write(_OPS["import_bundle"], None, query=query, files=parts,
                                overall_timeout=overall_timeout)
 
-    def _begin(self, operation: Operation, upload: Upload | str,
+    def _begin(self, operation: Operation, upload: UploadLike,
                query: httpx.QueryParams | None = None) -> UploadPoller:
         return UploadPoller(lambda: self.get(upload), self._write(operation, upload, query=query))
 
@@ -250,7 +250,7 @@ class UploadOperations:
             failure = UploadNotFoundError(error.operation, 404)
         raise failure
 
-    def _write(self, operation: Operation, upload: Upload | str | None, *,
+    def _write(self, operation: Operation, upload: UploadLike | None, *,
                query: httpx.QueryParams | None = None, body: dict[str, object] | None = None,
                files: list | None = None, overall_timeout: float | None = None) -> Upload:
         path = None if upload is None else {"upload_id": upload_id(upload)}

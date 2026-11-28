@@ -53,6 +53,7 @@ nav:
           - Datasets: user/data/datasets.md
           - Units and quantities: user/data/units.md
           - Reference:
+              - Quick reference: user/data/quick-reference.md
               - Python API: user/data/api.md
               - REST API: user/data/rest.md
   - Developer:

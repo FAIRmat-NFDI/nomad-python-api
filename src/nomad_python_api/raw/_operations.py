@@ -11,6 +11,7 @@ import httpx
 from pydantic import ValidationError
 
 from .._core._files import write_file
+from .._core._ids import UploadLike
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._paths import upload_path
@@ -56,7 +57,7 @@ class RawOperations:
     def get_operation_info(self, name: str) -> OperationInfo:
         return _OPS[name].info
 
-    def get_rawdir(self, upload: Upload | str, path: str | Sequence[str] = "", *,
+    def get_rawdir(self, upload: UploadLike, path: str | Sequence[str] = "", *,
                    include_entry_info: bool = False, page_size: int | None = None,
                    page_after_value: str | None = None) -> RawDirResponse:
         """``GET /uploads/{upload_id}/rawdir/{path}``: one file, or one page of a folder."""
@@ -64,7 +65,7 @@ class RawOperations:
                        page_after_value=page_after_value)
         return self._rawdir(self._path(upload, path, allow_root=True), query)
 
-    def list_dir(self, upload: Upload | str, path: str | Sequence[str] = "", *,
+    def list_dir(self, upload: UploadLike, path: str | Sequence[str] = "", *,
                  include_entry_info: bool = False, limit: int | None = None,
                  page_size: int | None = None) -> PagedList[RawDirElement]:
         """Lazily iterate a folder's children across all pages."""
@@ -74,7 +75,7 @@ class RawOperations:
         return PagedList(lambda q: self._rawdir(params, q), options, operation="raw.get_rawdir",
                          limit=limit, extra_query=extra)
 
-    def read_bytes(self, upload: Upload | str, path: str | Sequence[str], *, offset: int | None = None,
+    def read_bytes(self, upload: UploadLike, path: str | Sequence[str], *, offset: int | None = None,
                    length: int | None = None, decompress: bool | None = None,
                    max_bytes: int = _READ_LIMIT, overall_timeout: float | None = None) -> bytes:
         """Return a raw file (or a byte range of it) in memory, capped by ``max_bytes``."""
@@ -84,7 +85,7 @@ class RawOperations:
         return b"".join(chunks)
 
     def download(
-        self, upload: Upload | str, path: str | Sequence[str], *, destination: str | PathLike[str],
+        self, upload: UploadLike, path: str | Sequence[str], *, destination: str | PathLike[str],
         replace_existing: bool = False, offset: int | None = None, length: int | None = None,
         decompress: bool | None = None, compress: bool | None = None, glob_pattern: str | None = None,
         re_pattern: str | None = None, include_files: Sequence[str] | None = None,
@@ -104,7 +105,7 @@ class RawOperations:
         return self._to_file("download", params, query, destination, replace_existing, max_bytes,
                              overall_timeout)
 
-    def download_upload(self, upload: Upload | str, *, destination: str | PathLike[str],
+    def download_upload(self, upload: UploadLike, *, destination: str | PathLike[str],
                         replace_existing: bool = False, max_bytes: int | None = None,
                         overall_timeout: float | None = None) -> Path:
         """``GET /uploads/{upload_id}/raw``: the stored zip of a published upload."""
@@ -112,7 +113,7 @@ class RawOperations:
                              replace_existing, max_bytes, overall_timeout)
 
     def upload_files(
-        self, upload: Upload | str, *, files: Sequence[str | PathLike[str]],
+        self, upload: UploadLike, *, files: Sequence[str | PathLike[str]],
         path: str | Sequence[str] = "", overwrite_if_exists: bool = True, auto_decompress: bool = True,
         trigger_processing: bool = True, overall_timeout: float | None = None,
         extra_query: Mapping[str, object] | None = None,
@@ -134,7 +135,7 @@ class RawOperations:
                                      self._path(upload, path, allow_root=True), query=query, files=parts,
                                      overall_timeout=overall_timeout, not_found=RawFileNotFoundError)
 
-    def delete(self, upload: Upload | str, path: str | Sequence[str], *, trigger_processing: bool = True,
+    def delete(self, upload: UploadLike, path: str | Sequence[str], *, trigger_processing: bool = True,
                delete_everything: bool = False) -> Upload:
         """``DELETE /uploads/{upload_id}/raw/{path}``; an empty path deletes all files.
 
@@ -147,13 +148,13 @@ class RawOperations:
                                  query=_query(trigger_processing=trigger_processing),
                                  not_found=RawFileNotFoundError)
 
-    def create_dir(self, upload: Upload | str, path: str | Sequence[str]) -> Upload:
+    def create_dir(self, upload: UploadLike, path: str | Sequence[str]) -> Upload:
         """``POST /uploads/{upload_id}/raw-create-dir/{path}``."""
         return send_upload_write(self._pipeline, _OPS["create_dir"], self._path(upload, path),
                                  not_found=RawFileNotFoundError)
 
     @staticmethod
-    def _path(upload: Upload | str, path: str | Sequence[str], *, allow_root: bool = False) -> dict[str, str]:
+    def _path(upload: UploadLike, path: str | Sequence[str], *, allow_root: bool = False) -> dict[str, str]:
         return {"upload_id": upload_id(upload), "path": upload_path(path, allow_root=allow_root)}
 
     def _rawdir(self, params: Mapping[str, str], query: httpx.QueryParams) -> RawDirResponse:

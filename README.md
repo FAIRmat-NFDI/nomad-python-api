@@ -1,6 +1,11 @@
 # NOMAD Python API
 
-`nomad-python-api` is the Python SDK for core NOMAD data, app, and platform operations. It primarily targets NOMAD Central and also supports Oasis deployments with compatible REST endpoints. Use the [Authentication guide](docs/user/identity/index.md) to connect and check your account.
+`nomad-python-api` is the Python SDK for core NOMAD data, app, and platform operations. It primarily targets NOMAD Central and also supports Oasis deployments with compatible REST endpoints. Use the [Authentication guide](docs/user/identity/index.md) to connect and check your account, and the [Data guide](docs/user/data/index.md) to put files into NOMAD and work with projects, entries, and typed archive data:
+
+```python
+entry = client.data.project("UP1")["relax/vasprun.xml"].entry
+print(entry.run[0].calculation[-1].energy.total.value.eV)
+```
 
 ## Install and import
 

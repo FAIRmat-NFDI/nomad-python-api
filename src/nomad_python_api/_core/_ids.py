@@ -7,8 +7,36 @@ reference, or a REST-shaped mapping such as ``{"upload_id": "UP1"}``.
 
 import re
 from collections.abc import Mapping
+from typing import Any, Protocol, Union
 
 from ._references import Reference
+
+
+class HasUploadId(Protocol):
+    """Anything with an ``upload_id``: ``Upload``, ``UploadEntry``, ``Project``, …"""
+
+    @property
+    def upload_id(self) -> str: ...
+
+
+class HasEntryId(Protocol):
+    """Anything with an ``entry_id``: ``Entry``, ``UploadEntry``, search results as models, …"""
+
+    @property
+    def entry_id(self) -> str: ...
+
+
+class HasDatasetId(Protocol):
+    """Anything with a ``dataset_id``: the ``Dataset`` record or object."""
+
+    @property
+    def dataset_id(self) -> str: ...
+
+
+# The forms every resource parameter accepts (see the "Accepted inputs" reference).
+UploadLike = Union[str, HasUploadId, Mapping[str, Any]]
+EntryLike = Union[str, HasEntryId, Mapping[str, Any]]
+DatasetLike = Union[str, HasDatasetId, Mapping[str, Any]]
 
 _ID = re.compile(r"[A-Za-z0-9_-]+")
 _FORMS = {

@@ -23,9 +23,9 @@ Two styles are available and can be mixed:
   `client.datasets`, `client.metainfo`): each method mirrors one NOMAD REST operation,
   with the same parameter names. Every guide page shows the matching operation in a tab.
 
-!!! info "In development"
-    The data layer is being built in increments. This section grows as each part
-    lands and describes only what is available.
+Data written by NOMAD Central and by an Oasis works the same way; only the
+[endpoint](../identity/sign-in.md#connect-to-an-oasis) differs. The typed classes come
+from NOMAD 2.0.1; see [Typed data](typed-data.md).
 
 ## Start here
 
@@ -93,6 +93,7 @@ quantities, and keeps the unit in the schema. See
 
 ## API reference
 
+- [Quick reference](quick-reference.md) lists one line per task: object call, operation, and example page.
 - [Python API](api.md) covers the data objects, the operation groups, their parameters
   and return models, accepted input forms, and the errors they raise.
 - [REST API](rest.md) maps every SDK method to its NOMAD REST route, scope, and fields.

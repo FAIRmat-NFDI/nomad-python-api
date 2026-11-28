@@ -58,7 +58,9 @@ in `client.data`:
 | `entry=`, `entries=[...]`, `entry_id=` | `"E_relax"` | `Entry`, `UploadEntry`, or anything with `entry_id` | `"nomad:/uploads/UP1/archive/E_relax"`, `"/uploads/UP1/archive/E_relax"` | `{"entry_id": "E_relax"}` |
 | `dataset=` | `"DS1"` | `Dataset` | — | `{"dataset_id": "DS1"}` |
 
-IDs must consist of letters, digits, `_`, and `-`. A reference of the wrong kind (an
+In type hints these are `UploadLike`, `EntryLike`, and `DatasetLike` (from
+`nomad_python_api._core._ids`): an ID string, a mapping, or any object with the ID
+attribute. IDs must consist of letters, digits, `_`, and `-`. A reference of the wrong kind (an
 entry reference for `upload=`, or one pointing inside an archive with `#/…`) raises
 `ValueError` before any request. Only the ID is used: an object from a client for
 another deployment is not checked here; use `client.data(obj)` to rebind with that

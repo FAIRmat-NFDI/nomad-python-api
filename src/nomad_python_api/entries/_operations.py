@@ -11,7 +11,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .._core._files import write_file
-from .._core._ids import resource_id
+from .._core._ids import EntryLike, resource_id
 from .._core._lists import BodyPagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._paths import upload_path
@@ -113,14 +113,14 @@ class EntryOperations:
         return BodyPagedList(lambda b: self._read(_OPS["query"], EntryQueryPage, body=b), body,
                              operation="entries.query", limit=limit)
 
-    def get(self, entry: str, *, include: Sequence[str] | None = None,
+    def get(self, entry: EntryLike, *, include: Sequence[str] | None = None,
             exclude: Sequence[str] | None = None) -> EntryMetadataResult:
         """``GET /entries/{entry_id}``: one entry's metadata."""
         query = _query(include=list(include) if include else None, exclude=list(exclude) if exclude else None)
         return self._read(_OPS["get"], EntryMetadataResult, path={"entry_id": entry_id(entry)}, query=query)
 
     def edit(self, *, metadata: Mapping[str, Any], owner: str | None = None,
-             query: Mapping[str, Any] | None = None, entries: Sequence[str] | None = None,
+             query: Mapping[str, Any] | None = None, entries: Sequence[EntryLike] | None = None,
              entries_key: str | None = None, verify_only: bool = False,
              extra_json: Mapping[str, Any] | None = None) -> EntryEditResult:
         """``POST /entries/edit``: change entry-level user metadata (comment, references, datasets…)."""
@@ -134,7 +134,7 @@ class EntryOperations:
         return self._write(_OPS["edit"], body)
 
     # ── archives ────────────────────────────────────────────────────────────
-    def get_archive(self, entry: str, *, required: Mapping[str, Any] | str,
+    def get_archive(self, entry: EntryLike, *, required: Mapping[str, Any] | str,
                     max_response_bytes: int = ARCHIVE_RESPONSE_LIMIT) -> EntryArchive:
         """``POST /entries/{entry_id}/archive/query``: the ``required`` part of one archive.
 
@@ -163,7 +163,7 @@ class EntryOperations:
                                                   max_response_bytes=max_response_bytes),
                              body, operation="entries.query_archives", limit=limit)
 
-    def download_archive(self, entry: str, *, destination: str | PathLike[str], replace_existing: bool = False,
+    def download_archive(self, entry: EntryLike, *, destination: str | PathLike[str], replace_existing: bool = False,
                          max_bytes: int | None = None, overall_timeout: float | None = None) -> Path:
         """``GET /entries/{entry_id}/archive/download``: the full archive as a JSON file."""
         return self._to_file("download_archive", {"entry_id": entry_id(entry)}, None, None, destination,
@@ -180,7 +180,7 @@ class EntryOperations:
                              overall_timeout)
 
     # ── raw files of entries ────────────────────────────────────────────────
-    def get_raw_files(self, entry: str) -> EntryRawFiles:
+    def get_raw_files(self, entry: EntryLike) -> EntryRawFiles:
         """``GET /entries/{entry_id}/rawdir``: the mainfile and auxiliary files of one entry."""
         data = self._read(_OPS["get_raw_files"], None, path={"entry_id": entry_id(entry)})
         return _parse(EntryRawFiles, data.get("data") if isinstance(data, dict) else None, "entries.get_raw_files")
@@ -192,7 +192,7 @@ class EntryOperations:
         return BodyPagedList(lambda b: self._read(_OPS["query_raw_files"], EntryRawFilesPage, body=b),
                              body, operation="entries.query_raw_files", limit=limit)
 
-    def download_raw(self, entry: str, *, destination: str | PathLike[str], compress: bool | None = None,
+    def download_raw(self, entry: EntryLike, *, destination: str | PathLike[str], compress: bool | None = None,
                      glob_pattern: str | None = None, re_pattern: str | None = None,
                      include_files: Sequence[str] | None = None, replace_existing: bool = False,
                      max_bytes: int | None = None, overall_timeout: float | None = None) -> Path:
@@ -202,7 +202,7 @@ class EntryOperations:
         return self._to_file("download_raw", {"entry_id": entry_id(entry)}, query, None, destination,
                              replace_existing, max_bytes, overall_timeout)
 
-    def download_raw_file(self, entry: str, path: str | Sequence[str], *, destination: str | PathLike[str],
+    def download_raw_file(self, entry: EntryLike, path: str | Sequence[str], *, destination: str | PathLike[str],
                           offset: int | None = None, length: int | None = None, decompress: bool | None = None,
                           replace_existing: bool = False, max_bytes: int | None = None,
                           overall_timeout: float | None = None) -> Path:

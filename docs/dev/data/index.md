@@ -1,32 +1,120 @@
 # Data layer architecture
 
 The data layer turns NOMAD's REST operations for projects (uploads), raw files, entries,
-archives, datasets, and schemas into connected Python objects. It is built in increments;
-this page records the parts that exist and the rules later parts follow.
+archives, datasets, and schemas into connected, typed Python objects. This page shows
+how the parts fit together and records the rules each part follows; the
+[Data guide](../../user/data/index.md) shows how to use them.
 
 ## Layers
 
 ```mermaid
 flowchart TB
-    subgraph L3["Data objects (client.data)"]
-        project[Project] --> files[RawDir / RawFile]
-        project --> entries[Entry]
-        entries --> archive[Section / Quantity]
+    subgraph L3["Data objects: client.data"]
+        nd[NomadData] --> project[Project] --> files[RawDir / RawFile]
+        project --> entries[Entry] --> archive[ArchiveRoot / Section / SectionList]
+        nd --> query[EntryQuery · F fields] --> entries
+        nd --> ds[Datasets / Dataset]
+        entries --> graph[WorkflowGraph]
+        archive --> refs[ArchiveReference]
     end
-    subgraph L2["Operations (REST 1:1)"]
-        uploads[client.uploads] --- raw[client.raw] --- entryops[client.entries] --- datasets[client.datasets]
+    subgraph Types["Types"]
+        models["models: 892 generated classes<br/>(NOMAD 2.0.1 + plugins)"]
+        custom["data/_schemas: classes built from<br/>a project's schema definitions"]
+        user["schema.CustomSection:<br/>the user's schemas.py"]
+        units[units.Quantity]
+    end
+    subgraph L2["Operations: REST 1:1"]
+        uploads[client.uploads] --- raw[client.raw] --- entryops[client.entries] --- datasets[client.datasets] --- metainfo[client.metainfo]
+        ids["_core/_ids: every input form → ID"]
     end
     subgraph L1["RequestPipeline"]
         json[send: bounded JSON] --- stream[stream: chunked download] --- upload[send: multipart / content upload]
     end
+    archive -.-> models & custom
+    custom -.-> user
+    models -.-> units
     L3 --> L2 --> L1 --> nomad[(NOMAD API)]
 ```
 
 Data objects call operations; operations call the pipeline. Nothing above the pipeline
 creates HTTP requests, so every request gets the same endpoint binding, scope checks,
-credential handling, TLS, timeouts, and error mapping.
+credential handling, TLS, timeouts, and error mapping. Types never send requests,
+except that building a custom schema's classes reads its schema entry once per client.
 
-## Pipeline transfers
+| Package | Layer | Responsibility |
+| --- | --- | --- |
+| `_core/_pipeline.py`, `_core/_files.py`, `_core/_paths.py` | L1 | Bounded JSON, streamed transfers, atomic local files, upload paths and archive checks |
+| `uploads/`, `raw/`, `entries/`, `datasets/`, `metainfo/` | L2 | One method per REST operation, typed request and response models, typed errors |
+| `_core/_ids.py`, `_core/_references.py` | L2 | Accepted input forms (`UploadLike`, `EntryLike`, `DatasetLike`) and `nomad:` references |
+| `data/` | L3 | Projects, files, entries, archive sections, queries, datasets, workflow graphs, custom schemas |
+| `models/` | Types | Generated classes and definitions; `models/_generated` is written by `tools/codegen` |
+| `schema.py`, `units.py` | Types | Declarations for a user's `schemas.py`; unit-aware quantities |
+
+## Flows
+
+### Upload, process, read { #flow-upload }
+
+```mermaid
+sequenceDiagram
+    participant User as Script
+    participant Data as client.data
+    participant Ops as client.uploads / client.entries
+    participant NOMAD
+    User->>Data: create_project(name=…, files=[…])
+    Data->>Ops: uploads.create (streamed multipart)
+    Ops->>NOMAD: POST /uploads
+    NOMAD-->>Ops: upload, process_status PENDING
+    loop until processed (2 s → 15 s)
+        Data->>Ops: uploads.get
+        Ops->>NOMAD: GET /uploads/{upload_id}
+    end
+    User->>Data: project["relax/vasprun.xml"].entry
+    Data->>Ops: raw.get_rawdir
+    Ops->>NOMAD: GET /uploads/{upload_id}/rawdir/relax/vasprun.xml
+    User->>Data: entry.run[0].calculation[-1].energy
+    Data->>Ops: entries.get_archive(required={"run": "*"})
+    Ops->>NOMAD: POST /entries/{entry_id}/archive/query
+    NOMAD-->>Data: run section (JSON)
+    Data-->>User: Calculation section, Quantity in J
+```
+
+### Processing states { #flow-states }
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: create, upload files, reprocess
+    PENDING --> RUNNING
+    RUNNING --> SUCCESS
+    RUNNING --> FAILURE: parser errors, stop_processing
+    SUCCESS --> PENDING: files changed (trigger_processing)
+    SUCCESS --> Published: publish(confirm=True)
+    Published --> [*]
+```
+
+The diagram simplifies NOMAD's process statuses (`READY`, `PENDING`, `RUNNING`,
+`WAITING_FOR_RESULT`, `SUCCESS`, `FAILURE`); publishing sets the separate `published`
+flag. `UploadPoller` and `wait_until_processed` wait while `process_running` is true;
+writes that trigger processing (`upload_files`, deletes, `save_changes`) wait by default.
+
+### Data model { #flow-model }
+
+```mermaid
+erDiagram
+    PROJECT ||--o{ RAW_FILE : contains
+    PROJECT ||--o{ ENTRY : "processed into"
+    RAW_FILE ||--o| ENTRY : "mainfile of"
+    ENTRY ||--|| METADATA : "searchable summary"
+    ENTRY ||--|| ARCHIVE : "parsed data"
+    ARCHIVE ||--o{ SECTION : "run, results, workflow2, data, …"
+    SECTION }o--|| DEFINITION : "m_def"
+    DEFINITION }o--o| SCHEMA_ENTRY : "custom: defined in"
+    SECTION }o--o{ SECTION : "references (also across entries and projects)"
+    DATASET }o--o{ ENTRY : collects
+```
+
+## Pipeline (L1)
+
+### Pipeline transfers
 
 `RequestPipeline` has three transfer forms. All share one request path (`_call`), so
 status mapping, content-encoding checks, redaction, and pool-timeout handling stay
@@ -62,7 +150,7 @@ sequenceDiagram
     P-->>Op: total bytes
 ```
 
-## Local files
+### Local files
 
 `_core/_files.write_file` writes downloads safely:
 
@@ -72,7 +160,7 @@ sequenceDiagram
    move is an atomic link that fails if the file appeared meanwhile.
 4. Remove the partial file on any failure, including interrupted downloads.
 
-## Units
+### Units
 
 `nomad_python_api.units` wraps pint. NOMAD stores SI values and keeps units in schema
 definitions, so archive quantities become `units.Quantity(magnitude, schema_unit)`.
@@ -82,14 +170,16 @@ the quantity's dimension. Lists convert element by element, so numpy is optional
 pint is a core dependency (`pint>=0.24.4,<0.27`). pint 0.26 needs Python 3.12 and 0.25
 needs 3.11, so the lock resolves a version per interpreter and keeps the 3.10 floor.
 
-## Scopes
+### Scopes
 
 `Scope` lists the scope names NOMAD 2.0.1 declares on its routes, including the data
 scopes `uploads:process/publish/assign_doi/export/import`, `entries:read/write`,
 `datasets:*`, `metainfo:read`, and `graph:read`. A unit test pins the members to the server
 catalog. `Scope.resource` and `Scope.action` split a value the way NOMAD's own enum does.
 
-## Upload operations (`client.uploads`)
+## Operations (L2)
+
+### Upload operations (`client.uploads`)
 
 `uploads/_operations.py` registers each REST route once (`_OPS`), with its method, path,
 and scopes from NOMAD 2.0.1's route declarations. Methods take REST names unchanged.
@@ -121,16 +211,7 @@ stateDiagram-v2
     note right of RUNNING : poller waits (bounded)\nProcessingTimeoutError keeps the last snapshot
 ```
 
-## Contract tests
-
-`tests/unit/contract/nomad-2.0.1-openapi-data.json` is a trimmed record of NOMAD 2.0.1's
-OpenAPI document for the data routes: per route and method, the query parameters, path
-parameters, body fields, and success codes. The `contract` fixture checks every request
-an operation sends: the route and method must exist, and every query parameter and JSON
-body field must be documented. When NOMAD changes its API, regenerate the file from the
-target deployment's `/openapi.json` and review the diff.
-
-## Raw-file operations (`client.raw`)
+### Raw-file operations (`client.raw`)
 
 `raw/_operations.py` covers the six raw routes (`rawdir`, `raw` read, whole-upload zip,
 `raw` upload, `raw` delete, `raw-create-dir`). Writes reuse
@@ -150,7 +231,7 @@ mapped to `RawFileNotFoundError`.
 Fixture files under `tests/snippets/data/fixtures/` are marked `-text` in
 `.gitattributes`, so documented file sizes stay byte-exact on every platform.
 
-## Entry operations (`client.entries`)
+### Entry operations (`client.entries`)
 
 `entries/_operations.py` covers the canonical POST searches and the per-entry routes.
 The GET twins of the searches, `edit_v0`, the experimental export, and the per-entry
@@ -165,7 +246,39 @@ archive edit are not registered.
 | Reads map 404 to `EntryNotFoundError` and 400/422 to `EntryRequestError`; edits never retry and use `DataWriteOutcomeUnknownError` | `_read`, `_write` |
 | Metadata and archive content stay plain dictionaries at this layer; typed views come with the data objects | `entries/_models.py` |
 
-## Data objects (`client.data`)
+### Datasets, schemas, and bundles
+
+| Rule | Where |
+| --- | --- |
+| Datasets follow the never-retry write rules; 404 maps to `DatasetNotFoundError`, 400/409/422 to `DatasetRequestError` | `datasets/_operations.py` |
+| Dataset membership is entry metadata, so adding entries uses `POST /entries/edit` with `datasets.add`; the guide documents this instead of a separate method | `DatasetOperations` docstring |
+| `get_package` validates the 40-hex section definition ID pattern NOMAD uses (`nomad/mongo/package.py`) before any request | `metainfo/__init__.py` |
+| Bundle import is admin-only on the server; the SDK sends only `embargo_length` and checks the bundle zip like other extracted archives | `UploadOperations.import_bundle` |
+| The upload transfer action is not registered because it sends an `auth_token` to another deployment; it needs its own security design | — |
+### Accepted resource inputs
+
+`_core/_ids.resource_id(target, key)` turns every documented form into a validated ID:
+mappings by `key`, `nomad:` and `/uploads/…` strings through `_core/_references.Reference`
+(kind-checked; fragments refused), plain strings as IDs, and other objects by their `key`
+attribute (`Upload`, `Project.upload_id`, `Entry.entry_id`, `Dataset`, …). `upload_id()`,
+`entry_id()`, and `dataset_id()` delegate to it, and entry lists (`entries.edit`,
+`datasets.create`) map it over each item. `Reference` lives in `_core` so operation
+modules can use it without importing the data-object layer. The annotations use
+`UploadLike`, `EntryLike`, and `DatasetLike` (an ID string, a mapping, or a protocol
+for objects with the ID attribute), so type checkers accept every form the code accepts.
+
+### Contract tests
+
+`tests/unit/contract/nomad-2.0.1-openapi-data.json` is a trimmed record of NOMAD 2.0.1's
+OpenAPI document for the data routes: per route and method, the query parameters, path
+parameters, body fields, and success codes. The `contract` fixture checks every request
+an operation sends: the route and method must exist, and every query parameter and JSON
+body field must be documented. When NOMAD changes its API, regenerate the file from the
+target deployment's `/openapi.json` and review the diff.
+
+## Data objects and types (L3)
+
+### Data objects (`client.data`)
 
 | Rule | Where |
 | --- | --- |
@@ -180,17 +293,7 @@ archive edit are not registered.
 | Deletes need `confirm=True` (identity check, not truthiness); deleting the top folder maps to `raw.delete(delete_everything=True)` | `RawDir.delete_folder`, `RawFile.delete_file` |
 | The top folder downloads through `raw.download_upload` only for published projects, because NOMAD keeps the project zip only then | `RawDir.download_folder` |
 
-## Accepted resource inputs
-
-`_core/_ids.resource_id(target, key)` turns every documented form into a validated ID:
-mappings by `key`, `nomad:` and `/uploads/…` strings through `_core/_references.Reference`
-(kind-checked; fragments refused), plain strings as IDs, and other objects by their `key`
-attribute (`Upload`, `Project.upload_id`, `Entry.entry_id`, `Dataset`, …). `upload_id()`,
-`entry_id()`, and `dataset_id()` delegate to it, and entry lists (`entries.edit`,
-`datasets.create`) map it over each item. `Reference` lives in `_core` so operation
-modules can use it without importing the data-object layer.
-
-## Archive sections (`entry.run`, `entry.archive`)
+### Archive sections (`entry.run`, `entry.archive`)
 
 | Rule | Where |
 | --- | --- |
@@ -202,7 +305,7 @@ modules can use it without importing the data-object layer.
 | `project.entries.prefetch` uses one `entries.iter_archives(owner="visible", query={"upload_id": …})` per page and stores the sections on identity-mapped entries | `ProjectEntries.prefetch` |
 | Project changes `publish`, `lift_embargo`, `delete_project` require `confirm=True` (identity check) and never retry | `Project` |
 
-## Typed models and code generation
+### Typed models and code generation
 
 ```mermaid
 flowchart LR
@@ -220,7 +323,7 @@ flowchart LR
 | `tests/unit/test_codegen.py` regenerates in memory and compares with the committed files, and checks that the snapshot matches the pins in `tools/codegen/requirements.txt`; this runs in the existing test job | — |
 | The SDK has no runtime or development dependency on NOMAD; regenerating needs the pinned wheels in a separate environment | `tools/codegen/README.md` |
 
-## Queries (`client.data.entries`)
+### Queries (`client.data.entries`)
 
 | Rule | Where |
 | --- | --- |
@@ -231,7 +334,7 @@ flowchart LR
 | Queries are immutable; only iteration, `count`, `count_by`, `get_values`, `to_table`, `first`, `with_*`, and `prefetch` send requests. `where` runs locally, so it disables the server-side limit and makes `count` iterate | `EntryQuery` |
 | Repeating subsections give one value per item in `get_values` and tables, decided from the quantity's shape | `_present` |
 
-## Custom schemas
+### Custom schemas
 
 | Rule | Where |
 | --- | --- |
@@ -243,7 +346,7 @@ flowchart LR
 | `publish` serializes declarations in NOMAD's package form (`type_kind`/`type_data`, inner references `#/definitions/section_definitions/i`) | `definitions_document` |
 | `of_type` with a custom class filters `entry_type` by section name, because custom qualified names are deployment-specific references | `EntryQuery.of_type` |
 
-## Administration and workflow graphs
+### Administration and workflow graphs
 
 | Rule | Where |
 | --- | --- |
@@ -254,7 +357,7 @@ flowchart LR
 | Ancestors per path detect cycles; nodes seen through another branch are `repeated`; unreadable entries are `inaccessible`; nodes beyond `max_depth` are `truncated` and not read | `build` |
 | Archive reads record the entry's `upload_id` from the response, so relative references need no metadata request | `ArchiveRoot.m_load` |
 
-## Data guide structure and examples
+### Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and
 workflows, a data objects page for `client.data`, one page per core object (upload as an action, raw files, entries and
@@ -266,13 +369,3 @@ same story. Every Data guide page shows the client setup once and
 put equivalent call forms in content tabs, with the REST-aligned operation as the last
 tab; each tab is its own snippet marker, tested with a shared setup fixture. Examples
 use named arguments.
-
-## Datasets, schemas, and bundles
-
-| Rule | Where |
-| --- | --- |
-| Datasets follow the never-retry write rules; 404 maps to `DatasetNotFoundError`, 400/409/422 to `DatasetRequestError` | `datasets/_operations.py` |
-| Dataset membership is entry metadata, so adding entries uses `POST /entries/edit` with `datasets.add`; the guide documents this instead of a separate method | `DatasetOperations` docstring |
-| `get_package` validates the 40-hex section definition ID pattern NOMAD uses (`nomad/mongo/package.py`) before any request | `metainfo/__init__.py` |
-| Bundle import is admin-only on the server; the SDK sends only `embargo_length` and checks the bundle zip like other extracted archives | `UploadOperations.import_bundle` |
-| The upload transfer action is not registered because it sends an `auth_token` to another deployment; it needs its own security design | — |

@@ -12,7 +12,12 @@ flowchart LR
         Credential --> Client
         Settings["Connection limits and phase timeouts"] --> Client
         Client --> Group["Identity operation group"]
+        Client --> DataOps["Data operation groups<br/>uploads · raw · entries · datasets · metainfo"]
+        Client --> Objects["client.data objects<br/>projects · files · entries · archive · queries"]
+        Objects --> DataOps
+        Objects -.-> Models["Typed models<br/>(generated from NOMAD)"]
         Group --> Pipeline["Shared request pipeline"]
+        DataOps --> Pipeline
         Pipeline --> Pool["Client-owned HTTPS pool"]
     end
 
@@ -30,9 +35,13 @@ The client application and the chosen deployment are separate trust boundaries. 
 | `nomad_python_api/_client.py` | Public constructor, feature group properties, and connection-pool lifecycle. |
 | `nomad_python_api/_network.py` | SDK-owned immutable connection limits and network timeout settings. |
 | `nomad_python_api/identity/` | Bearer credential, identity operations, account model, and public identity exports. |
+| `nomad_python_api/uploads/`, `raw/`, `entries/`, `datasets/`, `metainfo/`, `ownership/` | REST-aligned data and ownership operation groups with typed models and errors. |
+| `nomad_python_api/data/` | Data objects: projects, files, entries, archive sections, queries, datasets, workflow graphs, custom schemas. |
+| `nomad_python_api/models/`, `schema.py`, `units.py` | Typed classes generated from NOMAD's definitions, declarations for a user's `schemas.py`, and unit-aware quantities. |
+| `tools/codegen/` | The two-step generator of `models/_generated` and its committed NOMAD snapshot. |
 | `nomad_python_api/_core/` | Deployment URL validation, shared operation records, local scope policy, and HTTP response handling. |
 | `nomad_python_api/_scopes.py` and `exceptions.py` | Shared scope names and the exception types callers use across features. |
-| `tests/unit/identity/` and `tests/snippets/identity/` | Offline behavior tests and the runnable examples used in the user docs. |
+| `tests/unit/` and `tests/snippets/` | Offline behavior and OpenAPI contract tests, and the runnable examples used in the user docs (the data examples run against a stateful fake of NOMAD's data routes). |
 
 The public client wires feature groups to the shared pipeline. A feature declares its operation and maps a bounded response into an SDK type. The pipeline applies transport and security policy without depending on the feature's response model. An Oasis fork should change a feature's route, request fields, or mapper at that feature boundary when the difference is specific to its deployment.
 
@@ -46,7 +55,7 @@ The public client wires feature groups to the shared pipeline. A feature declare
 | **Process isolation** | Construct clients within the script, kernel, or worker that uses them. Keep bearer tokens out of serialized job inputs, saved notebook output, and source files. |
 | **Extension fields** | Add explicit per-operation mappings for a supported query, JSON, or multipart location. Keep destination, authentication, and required scopes under SDK control. |
 
-See [Identity architecture](../identity/index.md) for class relationships, call flow, state, and data. See [Develop for NOMAD Oasis](../oasis/index.md) to onboard a fork.
+See [Identity architecture](../identity/index.md) and [Data layer architecture](../data/index.md) for class relationships, call flow, state, and data. See [Develop for NOMAD Oasis](../oasis/index.md) to onboard a fork.
 
 ## Network and transfer design
 
@@ -71,4 +80,4 @@ For HPC, size the process-local pool and the number of active workers together. 
 
 The client passes [connection limits and phase timeouts](../../user/identity/api.md#connection-limits) into the shared request pipeline. A pool timeout from an SDK-managed session occurs before sending the data request. When a borrowed HTTPX client's hook raises an HTTP status error for the original NOMAD response, the normal SDK status mapping applies. Other borrowed-client failures surface as `TransportError` because the server may already have received the request. Keep these outcomes distinct so a caller can make the right recovery decision.
 
-Future uploads, downloads, and archive transfers share the pipeline's authentication and scope checks. Bulk data needs explicit streaming with bounded buffers and an overall deadline in addition to network inactivity timeouts. Reserve capacity for short status and metadata requests when transfers run concurrently. Use deployment-specific size limits for project planning and verify source identity before implementing download resume. Handle uncertain upload outcomes before offering replay.
+Uploads, downloads, and archive transfers share the pipeline's authentication and scope checks. They stream with bounded buffers, a byte budget, and an overall deadline in addition to network inactivity timeouts; downloads write to a temporary file that is renamed only when complete. Writes are never retried: an uncertain outcome raises `DataWriteOutcomeUnknownError`. Download resume is not offered, because it would need verified source identity. See [Pipeline transfers](../data/index.md#pipeline-transfers).

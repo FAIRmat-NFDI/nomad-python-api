@@ -7,6 +7,7 @@ from os import PathLike
 from typing import TYPE_CHECKING, Any
 from weakref import WeakValueDictionary
 
+from .._core._ids import EntryLike, UploadLike
 from ..entries._operations import entry_id as _entry_id
 from ..uploads._models import Upload
 from ..uploads._operations import upload_id as _upload_id
@@ -66,7 +67,7 @@ class NomadData:
         project = self._project(snapshot.upload_id, snapshot)
         return project.wait_until_processed(timeout=timeout) if wait else project
 
-    def project(self, project: Project | Upload | str) -> Project:
+    def project(self, project: UploadLike) -> Project:
         """Return the project (REST: upload) with this ID. Its metadata loads on first use."""
         snapshot = project if isinstance(project, Upload) else None
         return self._project(self._key(project, Project, "upload_id"), snapshot)
@@ -105,7 +106,7 @@ class NomadData:
 
         return EntryQuery(self, owner=owner)
 
-    def entry(self, entry: Entry | str) -> Entry:
+    def entry(self, entry: EntryLike) -> Entry:
         """Return the entry with this ID. Its metadata loads on first use."""
         return self._entry(self._key(entry, Entry, "entry_id"))
 

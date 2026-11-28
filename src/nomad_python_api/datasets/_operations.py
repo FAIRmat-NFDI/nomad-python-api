@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
-from .._core._ids import resource_id
+from .._core._ids import DatasetLike, EntryLike, resource_id
 from .._core._lists import PagedList
 from .._core._operation import Operation, OperationInfo
 from .._core._pipeline import RequestPipeline
@@ -65,10 +65,10 @@ class DatasetOperations:
         extra = query_extension(extra_query, _FILTERS | _PAGING)
         return PagedList(self._page, filters, operation="datasets.list", limit=limit, extra_query=extra)
 
-    def get(self, dataset: Dataset | str) -> Dataset:
+    def get(self, dataset: DatasetLike) -> Dataset:
         return self._send(_OPS["get"], dataset)
 
-    def create(self, *, dataset_name: str, dataset_type: str = "owned", entries: Sequence[str] | None = None,
+    def create(self, *, dataset_name: str, dataset_type: str = "owned", entries: Sequence[EntryLike] | None = None,
                query: Mapping[str, Any] | None = None) -> Dataset:
         """``POST /datasets``: a new dataset, optionally with entries (by ID or by query)."""
         if not isinstance(dataset_name, str) or not dataset_name.strip():
@@ -82,11 +82,11 @@ class DatasetOperations:
             body["query"] = dict(query)
         return self._send(_OPS["create"], None, body=body, write=True)
 
-    def delete(self, dataset: Dataset | str) -> Dataset:
+    def delete(self, dataset: DatasetLike) -> Dataset:
         """``DELETE /datasets/{dataset_id}``; NOMAD refuses datasets that have a DOI."""
         return self._send(_OPS["delete"], dataset, write=True)
 
-    def assign_doi(self, dataset: Dataset | str) -> Dataset:
+    def assign_doi(self, dataset: DatasetLike) -> Dataset:
         """``POST /datasets/{dataset_id}/action/doi``: register a DOI at DataCite.
 
         A DOI is permanent and public. NOMAD requires DataCite on the deployment, at
@@ -102,7 +102,7 @@ class DatasetOperations:
             pass
         raise InvalidResponseError("datasets.list returned an invalid response.")
 
-    def _send(self, operation: Operation, dataset: Dataset | str | None, *, body: dict[str, Any] | None = None,
+    def _send(self, operation: Operation, dataset: DatasetLike | None, *, body: dict[str, Any] | None = None,
               write: bool = False) -> Dataset:
         path = None if dataset is None else {"dataset_id": dataset_id(dataset)}
         failure: Exception
