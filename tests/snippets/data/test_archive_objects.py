@@ -245,7 +245,8 @@ def test_referenced_by(setup, capsys):
     for other in entry.referenced_by():                # entries whose archives point at E_relax
         print(other.id, other.metadata.entry_type, other.project.id)
     # --8<-- [end:nav_referenced_by]
-    assert lines(capsys) == ["E_workflow Workflow UPW", "E_analysis ELNAnalysis UPL", "E_sample LabSample UPL"]
+    assert lines(capsys) == ["E_workflow Workflow UPW", "E_analysis ELNAnalysis UPL", "E_sample LabSample UPL",
+                             "E_sample3 LabSample UPL"]
 
 
 def test_section_referenced_by(setup, capsys):
@@ -255,7 +256,7 @@ def test_section_referenced_by(setup, capsys):
     print([other.id for other in relaxed.referenced_by()])          # who uses the relaxed structure
     print([other.id for other in entry.run[0].system[0].referenced_by()])   # and the input structure
     # --8<-- [end:nav_section_referenced_by]
-    assert lines(capsys) == ["['E_workflow', 'E_analysis', 'E_sample']", "['E_workflow']"]
+    assert lines(capsys) == ["['E_workflow', 'E_analysis', 'E_sample', 'E_sample3']", "['E_workflow']"]
 
 
 def test_refers_to(setup, capsys):

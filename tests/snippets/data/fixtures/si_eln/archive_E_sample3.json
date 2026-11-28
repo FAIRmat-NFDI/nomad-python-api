@@ -1,0 +1,27 @@
+{
+  "metadata": {
+    "entry_id": "E_sample3",
+    "upload_id": "UPL",
+    "mainfile": "sample_03.archive.yaml",
+    "parser_name": "parsers/archive",
+    "entry_type": "LabSample"
+  },
+  "results": {
+    "eln": {
+      "sections": [
+        "LabSample"
+      ],
+      "lab_ids": [
+        "HU-hd-20261126-W-03"
+      ]
+    }
+  },
+  "data": {
+    "m_def": "../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
+    "sample_id": "Si-W-03",
+    "lab_id": "HU-hd-20261126-W-03",
+    "mass": 11.8,
+    "anneal_T": 1223.15,
+    "simulation": "../uploads/UP1/archive/E_relax#/run/0/system/1"
+  }
+}

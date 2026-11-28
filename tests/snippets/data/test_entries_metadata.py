@@ -168,8 +168,8 @@ def test_aggregate(client, capsys):
     print(Entries(client=client).count_by(F.results.material.elements))
     print(Entries(client=client).filter(F.upload_id == "UPL").count_by(F.entry_type))
     # --8<-- [end:entries_aggregate]
-    assert lines(capsys) == ["{'Si': 3}", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'LabSample': 1, "
-                             "'Schema': 1}"]
+    assert lines(capsys) == ["{'Si': 3}", "{'LabSample': 2, 'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, "
+                             "'Schema': 1, 'XRDScan': 1}"]
 
 
 def test_aggregate_rest_json(client, capsys):

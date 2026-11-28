@@ -115,6 +115,8 @@ data visible only to the project's members until it ends. → [Publish](upload.m
 
 ## Next steps
 
+- [Explore data you know nothing about](explore.md): the reverse direction, from a
+  label on a sample to everything NOMAD knows about it
 - [How data objects work](objects.md): lazy loading, one object per ID, references,
   and every way to name a project or entry
 - [Workflows](workflows.md) and [Custom schemas and ELN data](custom-schemas.md)

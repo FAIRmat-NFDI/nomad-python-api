@@ -181,7 +181,7 @@ the server.
     --8<-- "tests/snippets/data/test_search.py:search_sort"
     ```
 
-    Prints the query, then `['E_wafer', 'E_sample']`: the two newest data entries.
+    Prints the query, then `['E_xrd3', 'E_wafer']`: the two newest data entries.
 
 === "Lowest, highest, first"
 
@@ -238,7 +238,7 @@ the server.
 ```
 
 The example prints `3`, then how many entries have each `entry_type`:
-`{'ELNAnalysis': 1, 'ELNProcess': 1, …, 'Schema': 1, …}`. Both run as one request each, without
+`{'LabSample': 2, 'ELNAnalysis': 1, …, 'XRDScan': 1}`. Both run as one request each, without
 transferring entries.
 
 ## Beyond the search index { #local }

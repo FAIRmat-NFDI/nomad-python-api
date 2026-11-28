@@ -248,9 +248,9 @@ entry that uses it, with one search:
     --8<-- "tests/snippets/data/test_archive_objects.py:nav_referenced_by"
     ```
 
-    Prints `E_workflow Workflow UPW`, `E_analysis ELNAnalysis UPL`, and
-    `E_sample LabSample UPL`: a workflow, a lab analysis, and a sample, from two other
-    projects, all use the relaxation.
+    Prints `E_workflow Workflow UPW`, `E_analysis ELNAnalysis UPL`,
+    `E_sample LabSample UPL`, and `E_sample3 LabSample UPL`: a workflow, a lab analysis,
+    and two samples, from two other projects, all use the relaxation.
 
 === "References to one section"
 
@@ -258,7 +258,7 @@ entry that uses it, with one search:
     --8<-- "tests/snippets/data/test_archive_objects.py:nav_section_referenced_by"
     ```
 
-    Prints `['E_workflow', 'E_analysis', 'E_sample']` for the relaxed structure and
+    Prints `['E_workflow', 'E_analysis', 'E_sample', 'E_sample3']` for the relaxed structure and
     `['E_workflow']` for the input structure.
 
 === "What an entry refers to"

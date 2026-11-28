@@ -378,6 +378,16 @@ flowchart LR
 | `project.datasets` and `dataset.projects` are terms aggregations (`datasets.dataset_id`, `upload_id`) over the entries | `EntryQuery.datasets/projects` |
 | The fake server indexes `entry_references` from every reference string in `data` and `workflow2` (ID, mainfile, and cross-project forms) | `tests/snippets/data/conftest.py` (`_index_references`) |
 
+### Walkthrough fixtures
+
+`docs/user/data/explore.md` starts from the lab ID of `sample_03.archive.yaml` (entry
+`E_sample3`, a `LabSample` that references `E_relax`), and `xrd_03.archive.yaml` (entry
+`E_xrd3`, an `XRDScan` with `Peak` subsections) references the sample. The schema in
+`schema.archive.yaml`, `archive_E_schema.json`, and `lab_schema_package.json` defines
+`LabSample` (with `lab_id`), `XRDScan`, and `Peak`, matching `fixtures/lab_schemas.py`.
+Adding entries to `UPL` changes counts and lists in other pages' examples; update their
+"Prints" text with the test expectations.
+
 ### Data guide structure and examples
 
 The user guide follows the Identity guide's structure: an overview with a summary and

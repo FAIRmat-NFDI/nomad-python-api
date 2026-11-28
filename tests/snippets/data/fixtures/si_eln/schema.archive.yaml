@@ -8,6 +8,9 @@ definitions:
       quantities:
         sample_id:
           type: str
+        lab_id:
+          type: str
+          description: The ID on the sample's label.
         mass:
           type: np.float64
           unit: mg
@@ -17,3 +20,31 @@ definitions:
         simulation:
           type: runschema.system.System
           description: The simulated structure this sample is compared with.
+    - name: XRDScan
+      description: An X-ray diffraction scan of a sample.
+      base_sections:
+        - nomad.datamodel.data.EntryData
+      quantities:
+        sample:
+          type: '#/definitions/section_definitions/0'
+          description: The sample that was measured.
+        method:
+          type:
+            type_kind: enum
+            type_data: [XRD, GIXRD]
+        measured_at:
+          type: Datetime
+      sub_sections:
+        peaks:
+          repeats: true
+          section: '#/definitions/section_definitions/2'
+    - name: Peak
+      description: One fitted diffraction peak.
+      quantities:
+        position:
+          type: np.float64
+          unit: degree
+          description: Diffraction angle 2θ.
+        intensity:
+          type: np.float64
+          description: Relative to the strongest peak.

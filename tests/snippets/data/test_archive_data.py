@@ -174,8 +174,10 @@ def test_schema_package(client, capsys):
         print(section.name, [(q.name, q.unit) for q in section.quantities.values()])
     # --8<-- [end:archive_schema_package]
     assert lines(capsys) == ["Lab samples from upload UPL",
-                             "LabSample [('sample_id', None), ('mass', 'milligram'), ('anneal_T', 'kelvin'), "
-                             "('simulation', None)]"]
+                             "LabSample [('sample_id', None), ('lab_id', None), ('mass', 'milligram'), ('anneal_T', 'kelvin'), "
+                             "('simulation', None)]",
+                             "XRDScan [('sample', None), ('method', None), ('measured_at', None)]",
+                             "Peak [('position', 'degree'), ('intensity', None)]"]
 
 
 def test_schema_package_record(client, capsys):

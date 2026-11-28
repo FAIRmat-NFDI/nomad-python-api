@@ -1,18 +1,123 @@
 {
-  "metadata": {"entry_id": "E_schema", "upload_id": "UPL", "mainfile": "schema.archive.yaml",
-               "parser_name": "parsers/archive", "entry_type": "Schema"},
+  "metadata": {
+    "entry_id": "E_schema",
+    "upload_id": "UPL",
+    "mainfile": "schema.archive.yaml",
+    "parser_name": "parsers/archive",
+    "entry_type": "Schema"
+  },
   "definitions": {
     "name": "Lab samples",
     "section_definitions": [
       {
         "name": "LabSample",
-        "base_sections": ["nomad.datamodel.data.EntryData"],
+        "base_sections": [
+          "nomad.datamodel.data.EntryData"
+        ],
         "quantities": [
-          {"name": "sample_id", "type": {"type_kind": "python", "type_data": "str"}},
-          {"name": "mass", "type": {"type_kind": "numpy", "type_data": "float64"}, "unit": "milligram"},
-          {"name": "anneal_T", "type": {"type_kind": "numpy", "type_data": "float64"}, "unit": "kelvin"},
-          {"name": "simulation", "type": {"type_kind": "reference", "type_data": "runschema.system.System"},
-           "description": "The simulated structure this sample is compared with."}
+          {
+            "name": "sample_id",
+            "type": {
+              "type_kind": "python",
+              "type_data": "str"
+            }
+          },
+          {
+            "name": "lab_id",
+            "type": {
+              "type_kind": "python",
+              "type_data": "str"
+            },
+            "description": "The ID on the sample's label."
+          },
+          {
+            "name": "mass",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "milligram"
+          },
+          {
+            "name": "anneal_T",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "kelvin"
+          },
+          {
+            "name": "simulation",
+            "type": {
+              "type_kind": "reference",
+              "type_data": "runschema.system.System"
+            },
+            "description": "The simulated structure this sample is compared with."
+          }
+        ]
+      },
+      {
+        "name": "XRDScan",
+        "base_sections": [
+          "nomad.datamodel.data.EntryData"
+        ],
+        "description": "An X-ray diffraction scan of a sample.",
+        "quantities": [
+          {
+            "name": "sample",
+            "type": {
+              "type_kind": "reference",
+              "type_data": "#/definitions/section_definitions/0"
+            },
+            "description": "The sample that was measured."
+          },
+          {
+            "name": "method",
+            "type": {
+              "type_kind": "enum",
+              "type_data": [
+                "XRD",
+                "GIXRD"
+              ]
+            }
+          },
+          {
+            "name": "measured_at",
+            "type": {
+              "type_kind": "custom",
+              "type_data": "nomad.metainfo.data_type.Datetime"
+            }
+          }
+        ],
+        "sub_sections": [
+          {
+            "name": "peaks",
+            "sub_section": "#/definitions/section_definitions/2",
+            "repeats": true
+          }
+        ]
+      },
+      {
+        "name": "Peak",
+        "description": "One fitted diffraction peak.",
+        "quantities": [
+          {
+            "name": "position",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "degree",
+            "description": "Diffraction angle 2θ."
+          },
+          {
+            "name": "intensity",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "description": "Relative to the strongest peak."
+          }
         ]
       }
     ]

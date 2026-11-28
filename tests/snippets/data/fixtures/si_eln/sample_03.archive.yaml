@@ -1,0 +1,8 @@
+# The sample with the label HU-hd-20261126-W-03, a LabSample from schema.archive.yaml.
+data:
+  m_def: '../upload/raw/schema.archive.yaml#/definitions/section_definitions/0'
+  sample_id: Si-W-03
+  lab_id: HU-hd-20261126-W-03
+  mass: 11.8      # mg
+  anneal_T: 1223.15
+  simulation: '../uploads/UP1/archive/E_relax#/run/0/system/1'

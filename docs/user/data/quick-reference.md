@@ -71,6 +71,7 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 
 | Task | Object | Operation | Page |
 | --- | --- | --- | --- |
+| Find by lab ID and explore | `Entries(client=client).filter(F.results.eln.lab_ids == …).first()`, `type(entry.data)`, `entry.data.m_definition` | `entries.query()` | [Explore](explore.md) |
 | Read ELN data | `entry.data.sample_identifiers.lab_id`, `process.steps[0].duration.to(u.min)` | `entries.get_archive()` | [Lab data](eln.md) |
 | Read custom data | `entry.data.mass.mg` (typed from the project's schema) | `entries.get_archive()` | [Read](custom-schemas.md#read) |
 | Your classes | `class LabSample(CustomSection, data.EntryData): mass: Annotated[Quantity, unit("mg")]` | — | [schemas.py](custom-schemas.md#schemas-py) |

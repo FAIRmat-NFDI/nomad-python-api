@@ -164,8 +164,8 @@ serves them by the 40-character ID of a section definition.
     --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package"
     ```
 
-    Prints `Lab samples from upload UPL` and the `LabSample` quantities with their
-    units, as SDK definitions.
+    Prints `Lab samples from upload UPL` and the quantities of `LabSample`, `XRDScan`, and
+    `Peak` with their units, as SDK definitions.
 
 === "Where it is defined"
 

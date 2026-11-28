@@ -132,7 +132,8 @@ def test_kinds(client, capsys):
         print(f"{entry.id:11} {type(data).__name__:12} {kind}")
     # --8<-- [end:eln_kinds]
     assert lines(capsys) == ["E_analysis  ELNAnalysis  activity", "E_anneal    ELNProcess   activity",
-                             "E_sample    LabSample    other", "E_wafer     ELNSample    entity"]
+                             "E_sample    LabSample    other", "E_sample3   LabSample    other",
+                             "E_wafer     ELNSample    entity", "E_xrd3      XRDScan      other"]
 
 
 def test_find_by_lab_id(client, capsys):

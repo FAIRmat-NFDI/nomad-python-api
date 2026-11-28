@@ -109,7 +109,7 @@ units the schema defines (here `mass` in mg) and come back as quantities.
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_project_schemas"
     ```
 
-    Prints `['LabSample']`, then `True` and the `m_def` that data in `UPL` uses for it.
+    Prints `['LabSample', 'XRDScan', 'Peak']`, then `True` and the `m_def` that data in `UPL` uses for it.
 
 === "The files behind the entries"
 
@@ -165,7 +165,7 @@ The class name is the section name; pass `name="..."` to use another one.
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_of_type"
     ```
 
-    Prints `E_sample Si-W-01 12.5 mg`. `of_type()` takes your class like any
+    Prints `E_sample Si-W-01 12.5 mg` and `E_sample3 Si-W-03 11.8 mg`. `of_type()` takes your class like any
     [typed class](typed-data.md).
 
 === "Without your class"
@@ -174,7 +174,7 @@ The class name is the section name; pass `name="..."` to use another one.
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_find"
     ```
 
-    Prints `Si-W-01 12.5 mg`. Custom data is typed from the project's schema even
+    Prints `Si-W-01 12.5 mg` and `Si-W-03 11.8 mg`. Custom data is typed from the project's schema even
     without a `schemas.py`.
 
 ### When the schema changes { #drift }

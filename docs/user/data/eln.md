@@ -137,11 +137,13 @@ The example prints each entry with its class and kind:
 E_analysis  ELNAnalysis  activity
 E_anneal    ELNProcess   activity
 E_sample    LabSample    other
+E_sample3   LabSample    other
 E_wafer     ELNSample    entity
+E_xrd3      XRDScan      other
 ```
 
-`E_sample` uses the project's custom schema, a `LabSample` that is neither an entity
-nor an activity; see [Custom schemas](custom-schemas.md). The schema file itself is an
+`E_sample`, `E_sample3`, and `E_xrd3` use the project's custom schema, whose sections are
+neither entities nor activities; see [Custom schemas](custom-schemas.md). The schema file itself is an
 entry without `data`, so the loop skips it. `prefetch("data")` reads the `data` sections of a
 page of entries in one request.
 

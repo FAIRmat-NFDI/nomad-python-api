@@ -134,7 +134,7 @@ def test_sort_limit(client, capsys):
     print(ids(newest))
     # --8<-- [end:search_sort]
     assert lines(capsys) == ["<EntryQuery owner=visible, 1 conditions, sorted by entry_create_time descending, limit 2>",
-                             "['E_wafer', 'E_sample']"]
+                             "['E_xrd3', 'E_wafer']"]
 
 
 def test_lowest_highest(client, capsys):
@@ -204,8 +204,8 @@ def test_counts(client, capsys):
     print(silicon.count())
     print(Entries(client=client).count_by(F.entry_type))
     # --8<-- [end:search_counts]
-    assert lines(capsys) == ["3", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'GeometryOptimization': 1, "
-                             "'LabSample': 1, 'Schema': 1, 'SinglePoint': 1, 'Workflow': 1}"]
+    assert lines(capsys) == ["3", "{'LabSample': 2, 'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'GeometryOptimization': 1, "
+                             "'Schema': 1, 'SinglePoint': 1, 'Workflow': 1, 'XRDScan': 1}"]
 
 
 # ── beyond the search index ────────────────────────────────────────────────────
@@ -237,7 +237,7 @@ def test_project_scope(client, capsys):
     print(ids(lab.entries.of_type(basesections.Entity)))
     print(lab.entries.count_by(F.entry_type))
     # --8<-- [end:search_project]
-    assert lines(capsys) == ["['E_wafer']", "{'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'LabSample': 1, 'Schema': 1}"]
+    assert lines(capsys) == ["['E_wafer']", "{'LabSample': 2, 'ELNAnalysis': 1, 'ELNProcess': 1, 'ELNSample': 1, 'Schema': 1, 'XRDScan': 1}"]
 
 
 def test_owner(client, capsys):

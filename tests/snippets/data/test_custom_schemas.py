@@ -80,7 +80,7 @@ def test_read_definition(setup, capsys):
         print(f"  {q.name:10} {q.type:9} {q.unit or '-'}")
     # --8<-- [end:custom_definition]
     assert lines(capsys) == ["LabSample | ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
-                             "  sample_id  str       -", "  mass       float     milligram",
+                             "  sample_id  str       -", "  lab_id     str       -", "  mass       float     milligram",
                              "  anneal_T   float     kelvin", "  simulation reference -"]
 
 
@@ -102,7 +102,7 @@ def test_project_schemas(setup, capsys):
     LabSample = lab.schemas["LabSample"]       # the class NOMAD's definition describes
     print(isinstance(sample.data, LabSample), lab.schemas.reference("LabSample"))
     # --8<-- [end:custom_project_schemas]
-    assert lines(capsys) == ["['LabSample']",
+    assert lines(capsys) == ["['LabSample', 'XRDScan', 'Peak']",
                              "True ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0"]
 
 
@@ -115,8 +115,9 @@ def test_files(setup, capsys):
     # --8<-- [end:custom_files]
     assert lines(capsys) == [
         "analysis_02.archive.yaml   E_analysis  ELNAnalysis", "anneal_02.archive.yaml     E_anneal    ELNProcess",
-        "sample_01.archive.yaml     E_sample    LabSample", "schema.archive.yaml        E_schema    Schema",
-        "wafer_02.archive.yaml      E_wafer     ELNSample"]
+        "sample_01.archive.yaml     E_sample    LabSample", "sample_03.archive.yaml     E_sample3   LabSample",
+        "schema.archive.yaml        E_schema    Schema", "wafer_02.archive.yaml      E_wafer     ELNSample",
+        "xrd_03.archive.yaml        E_xrd3      XRDScan"]
 
 
 # ── your schemas.py ────────────────────────────────────────────────────────────
@@ -140,7 +141,7 @@ def test_of_type(setup, schemas_file, capsys):
     for entry in Entries(client=client).of_type(LabSample):
         print(entry.id, entry.data.sample_id, f"{entry.data.mass.mg:.1f} mg")
     # --8<-- [end:custom_of_type]
-    assert lines(capsys) == ["E_sample Si-W-01 12.5 mg"]
+    assert lines(capsys) == ["E_sample Si-W-01 12.5 mg", "E_sample3 Si-W-03 11.8 mg"]
 
 
 def test_drift(setup, capsys):
@@ -286,7 +287,7 @@ def test_find_samples(setup, capsys):
     for entry in Entries(client=client).filter(F.entry_type == "LabSample"):
         print(entry.data.sample_id, f"{entry.data.mass.mg:.1f} mg")
     # --8<-- [end:custom_find]
-    assert lines(capsys) == ["Si-W-01 12.5 mg"]
+    assert lines(capsys) == ["Si-W-01 12.5 mg", "Si-W-03 11.8 mg"]
 
 
 def test_schema_package(setup, capsys):
@@ -296,4 +297,4 @@ def test_schema_package(setup, capsys):
     for quantity in package.section_definitions[0].quantities.values():
         print(f"{quantity.name:10} {quantity.unit or '-'}")
     # --8<-- [end:custom_package]
-    assert lines(capsys) == ["sample_id  -", "mass       milligram", "anneal_T   kelvin", "simulation -"]
+    assert lines(capsys) == ["sample_id  -", "lab_id     -", "mass       milligram", "anneal_T   kelvin", "simulation -"]
