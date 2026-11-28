@@ -120,14 +120,15 @@ units the schema defines (here `mass` in mg) and come back as quantities.
     Prints every file with its entry and type; the schema file is an entry of type
     `Schema`.
 
-=== "The stored schema package"
+=== "The stored schema packages"
 
     ```python
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_package"
     ```
 
-    Prints each quantity with its unit. NOMAD also serves processed schemas by the ID of
-    a section definition; see [Look up a schema package](archive.md#schema-package).
+    Prints `Lab samples | schema.archive.yaml | ['LabSample', 'XRDScan', 'Peak']` and
+    `True`: the package found by a definition ID gives the same class. See
+    [Look up a schema package](archive.md#schema-package).
 
 === "describe()"
 
@@ -233,7 +234,7 @@ scripts use.
 processes it into an entry, which the call returns. The data is built by calling a
 class with keyword arguments.
 
-=== "Publish a schema"
+=== "Publish from schemas.py"
 
     ```python
     --8<-- "tests/snippets/data/test_custom_schemas.py:custom_publish"
@@ -358,6 +359,34 @@ elsewhere:
     `['E_UP2_film_05']`: the film is a `LabSample`, the scan set its method in
     `GrazingXRDScan.normalize()` after `XRDScan.normalize()` counted its peaks, and the
     search finds the new class.
+
+## Upload a schema file { #upload-schema }
+
+A schema is a raw file: a `*.archive.yaml` or `*.archive.json` file with `definitions`,
+such as `schema.archive.yaml` above. Upload it like any other file, with the data that
+uses it or later; NOMAD processes it into a `Schema` entry, exactly as when you drop it
+into the web interface.
+
+=== "With a new project"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_upload_files"
+    ```
+
+    Prints `['LabSample', 'XRDScan', 'Peak']`, then `sample_01.archive.yaml LabSample` and
+    `schema.archive.yaml Schema`: the sample is typed from the schema uploaded with it.
+
+=== "Into an existing project"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_add_schema_file"
+    ```
+
+    Prints the sections and the `m_def` that data in this project uses for `LabSample`.
+
+`project.schemas` adds what a file upload cannot: it lists and builds the classes of a
+project's schemas, `publish()` writes your `schemas.py` classes as such a file, and the
+SDK forgets its cached classes when a schema changes.
 
 ## Change and save ELN data { #edit }
 

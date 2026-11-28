@@ -41,6 +41,9 @@ CREATED = {"UP1": "2026-11-18T09:00:00+00:00", "UPW": "2026-11-19T09:00:00+00:00
            "UPL": "2026-11-20T09:00:00+00:00"}
 PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="utf-8"))
 INFO = json.loads((FIXTURES / "deployment" / "info.json").read_text(encoding="utf-8"))
+# Central's /schemas replies for a few built-in classes (shortened real documents).
+SCHEMAS = {path.stem: json.loads(path.read_text(encoding="utf-8"))
+           for path in (Path(__file__).parents[2] / "unit" / "fixtures" / "jsonschema").glob("*.json")}
 
 # A lab's Oasis with its own plugin (hu_lab): one project, served by a second fake deployment.
 OASIS = FIXTURES / "hu_oasis"
@@ -175,6 +178,40 @@ def _strings(value, path):
             yield from _strings(item, f"{path}/{index}")
 
 
+_YAML_TYPES = {"str": ("python", "str"), "int": ("python", "int"), "bool": ("python", "bool"),
+               "float": ("python", "float"), "np.float64": ("numpy", "float64"), "np.int64": ("numpy", "int64"),
+               "Datetime": ("custom", "nomad.metainfo.data_type.Datetime")}
+
+
+def _processed_definitions(definitions):
+    """NOMAD's processing turns a YAML schema into its JSON form: lists with names, typed ``type`` objects."""
+    def quantity(name, spec):
+        kind = spec.get("type")
+        if isinstance(kind, dict):
+            typed = kind
+        elif kind in _YAML_TYPES:
+            typed = dict(zip(("type_kind", "type_data"), _YAML_TYPES[kind]))
+        else:
+            typed = {"type_kind": "reference", "type_data": kind}
+        out = {"name": name, "type": typed}
+        out.update({k: spec[k] for k in ("unit", "shape", "description") if k in spec})
+        return out
+
+    sections = []
+    for section in definitions.get("section_definitions", []):
+        out = {k: v for k, v in section.items() if k not in ("quantities", "sub_sections")}
+        quantities = section.get("quantities") or {}
+        out["quantities"] = [quantity(n, q) for n, q in quantities.items()] if isinstance(quantities, dict) \
+            else quantities
+        subs = section.get("sub_sections") or {}
+        if subs:
+            out["sub_sections"] = [{"name": n, "sub_section": sub.get("section") or sub.get("sub_section"),
+                                    "repeats": bool(sub.get("repeats"))} for n, sub in subs.items()] \
+                if isinstance(subs, dict) else subs
+        sections.append(out)
+    return {**definitions, "section_definitions": sections}
+
+
 def _sort_key(value):
     return (value is None, value)
 
@@ -185,7 +222,7 @@ class FakeNomad:
         projects = PROJECTS if projects is None else projects
         self.created = CREATED if created is None else created
         self.info = INFO if info is None else info
-        self.schemas = {} if schemas is None else schemas
+        self.schemas = SCHEMAS if schemas is None else schemas
         archives = ARCHIVES if projects is PROJECTS else _archives(projects)
         self.uploads, self.entries = {}, {}
         self.archives = copy.deepcopy(archives)
@@ -257,13 +294,23 @@ class FakeNomad:
         return m_def.rsplit(".", 1)[-1] or "EntryData"
 
     def _parse_archive_files(self, upload_id):
-        """Processing of *.archive.json files: schemas become Schema entries, data becomes data entries."""
+        """Processing of *.archive.json/.yaml files: schemas become Schema entries, data becomes data entries."""
+        import yaml
+
         folder = self.server / upload_id
-        files = sorted(folder.rglob("*.archive.json"), key=lambda p: "definitions" not in p.read_text("utf-8"))
+        files = sorted([*folder.rglob("*.archive.json"), *folder.rglob("*.archive.yaml")],
+                       key=lambda p: ("definitions" not in p.read_text("utf-8"), p.as_posix()))
         for path in files:
             mainfile = path.relative_to(folder).as_posix()
-            document = json.loads(path.read_text(encoding="utf-8"))
             existing = self._mainfile_entry(upload_id, mainfile)
+            if path.suffix == ".yaml":
+                if existing:
+                    continue                    # the example projects' YAML entries come processed
+                document = yaml.safe_load(path.read_text(encoding="utf-8"))
+                if "definitions" in document:
+                    document["definitions"] = _processed_definitions(document["definitions"])
+            else:
+                document = json.loads(path.read_text(encoding="utf-8"))
             entry_id = existing["entry_id"] if existing else f"E_{upload_id}_{path.name.split('.')[0]}"
             entry_type = "Schema" if "definitions" in document else self._entry_type(upload_id, document["data"])
             archive = {"metadata": {"entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile,

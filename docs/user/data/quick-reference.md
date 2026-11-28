@@ -78,6 +78,9 @@ Every parameter that names a project, entry, or dataset also accepts the object,
 | Read custom data | `entry.data.mass.mg` (typed from the project's schema) | `entries.get_archive()` | [Read](custom-schemas.md#read) |
 | Your classes | `class LabSample(CustomSection, data.EntryData): mass: Annotated[Quantity, unit("mg")]` | — | [schemas.py](custom-schemas.md#schemas-py) |
 | Publish a schema | `project.schemas.publish(LabSample, …)` | `raw.upload_files()` | [Create](custom-schemas.md#create) |
+| Upload a schema file | `Project.create(client=client, name=…, files=["schema.archive.yaml", …])`, `project.files.upload_files(files=[…])` | `uploads.create()`, `raw.upload_files()` | [Upload a schema](custom-schemas.md#upload-schema) |
+| A stored schema package | `SchemaPackage("9f1e…", client=client).sections`, `project.schemas.packages` | `metainfo.get_package()` | [Schema package](archive.md#schema-package) |
+| An installed definition | `Schema(eln.ELNSample, client=client).json_schema()` | `metainfo.get_schema()` | [Schema](archive.md#schema) |
 | Derived values before upload | `def normalize(self): self.n_peaks = len(self.peaks)` | — | [normalize()](custom-schemas.md#normalize) |
 | Extend a section in another module | `class AnnealedSample(LabSample): anneal_time: …` | — | [Inherit](custom-schemas.md#inherit) |
 | Plugin sections of an Oasis | `deployment.schema_packages["hu_lab"].sections()`, `.to_python("hu_lab_schemas.py")` | `metainfo.get_schema()` | [Oasis plugins](plugins.md) |

@@ -9,7 +9,7 @@ from nomad_python_api import NomadClient, units
 from nomad_python_api._core._typed import archive_required, metadata_required, order_value, query_value
 from nomad_python_api.data import A, Entries, Entry, F, Selection
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.metainfo import SchemaPackage
+from nomad_python_api.metainfo import PackageDefinitionResponse
 from nomad_python_api.models import results
 
 ARCHIVE = {"run": [{"program": {"name": "VASP"}, "calculation": [
@@ -159,7 +159,7 @@ def test_units_as_objects():
 
 
 def test_schema_package_definitions():
-    package = SchemaPackage(data={"name": "Lab", "section_definitions": [{"name": "S", "quantities": [
+    package = PackageDefinitionResponse(data={"name": "Lab", "section_definitions": [{"name": "S", "quantities": [
         {"name": "mass", "type": {"type_kind": "numpy", "type_data": "float64"}, "unit": "milligram"}]}]})
     (section,) = package.section_definitions
     assert package.name == "Lab" and section.name == "S"

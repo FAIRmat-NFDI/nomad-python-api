@@ -156,16 +156,38 @@ when you read it.
 ## Look up a schema package { #schema-package }
 
 NOMAD stores the schema packages that come from projects, such as custom schemas, and
-serves them by the 40-character ID of a section definition.
+serves them by the 40-character ID of one of their section definitions.
 
-=== "Sections and units"
+=== "SchemaPackage(...)"
 
     ```python
-    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package"
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package_object"
     ```
 
-    Prints `Lab samples from upload UPL` and the quantities of `LabSample`, `XRDScan`, and
-    `Peak` with their units, as SDK definitions.
+    Prints:
+
+    ```text
+    Lab samples (schema package)
+      project        UPL
+      file           schema.archive.yaml
+      definition ID  9f1e2d3c4b5a69788776655443322110ffeeddcc
+      Sections (3)
+        LabSample  EntryData       5 quantities
+        XRDScan    EntryData       5 quantities  An X-ray diffraction scan of a sample.
+        Peak       ArchiveSection  3 quantities  One fitted diffraction peak.
+    <SchemaPackage 'Lab samples' in <Project UPL>>
+    ```
+
+    One request (`metainfo:read`), read once.
+
+=== "Use its classes"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package_use"
+    ```
+
+    Prints `['E_sample', 'E_sample3']` and the quantities `LabSample` defines. The classes
+    are the ones the SDK reads the package's data with.
 
 === "Where it is defined"
 
@@ -173,7 +195,42 @@ serves them by the 40-character ID of a section definition.
     --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package_record"
     ```
 
-    Prints `<Entry E_schema> in <Project UPL>`.
+    Prints `<Entry E_schema schema.archive.yaml> in <Project UPL> schema.archive.yaml`,
+    then the IDs of the package's three section definitions.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_package"
+    ```
+
+    Prints `Lab samples from upload UPL` and the quantities of `LabSample`, `XRDScan`, and
+    `Peak` with their units: `client.metainfo.get_package()` returns NOMAD's
+    `PackageDefinitionResponse`.
+
+## Look up an installed definition { #schema }
+
+`Schema` is one section definition installed on the deployment: built into NOMAD, or
+added by a plugin ([Oasis plugins](plugins.md)).
+
+=== "Schema(...)"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema"
+    ```
+
+    Prints `<Schema nomad.datamodel.metainfo.eln.ELNSample> True`, then `True` and the
+    definition's ID: `section` is the SDK's class; the ID needs one request
+    (`schemas:read`).
+
+=== "REST JSON"
+
+    ```python
+    --8<-- "tests/snippets/data/test_archive_data.py:archive_schema_rest_json"
+    ```
+
+    Prints `ELNSample` with its two bases, then its own properties and the sections in
+    `$defs`: NOMAD's JSON Schema (`GET /schemas/{name}`).
 
 !!! note "Response size"
     Archive reads accept up to 32 MiB per response by default (`max_response_bytes`).

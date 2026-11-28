@@ -13,7 +13,7 @@ from .._core._pipeline import RequestPipeline
 from .._scopes import Scope
 from ..exceptions import DefinitionNotFoundError, HttpResponseError, InvalidResponseError, SchemaNotFoundError
 
-__all__ = ["MetainfoOperations", "SchemaPackage"]
+__all__ = ["MetainfoOperations", "PackageDefinitionResponse"]
 
 _DEFINITION_ID = re.compile(r"[a-f0-9]{40}")
 _SCHEMA_ID = re.compile(r"[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+(?:@[a-f0-9]{40})?")
@@ -24,7 +24,7 @@ _SCHEMA = Operation(OperationInfo("metainfo.get_schema", "Get the JSON Schema of
 _SCHEMA_BYTES = 32 * 1024 * 1024
 
 
-class SchemaPackage(BaseModel):
+class PackageDefinitionResponse(BaseModel):
     """A stored schema package (``PackageDefinitionResponse``), e.g. a custom schema from an upload."""
 
     model_config = ConfigDict(frozen=True, extra="ignore", hide_input_in_errors=True)
@@ -99,7 +99,7 @@ class MetainfoOperations:
             raise InvalidResponseError("metainfo.get_schema returned an invalid response.")
         return data
 
-    def get_package(self, definition_id: str) -> SchemaPackage:
+    def get_package(self, definition_id: str) -> PackageDefinitionResponse:
         """``GET /metainfo/{definition_id}``: the package that contains a section definition.
 
         ``definition_id`` is the 40-character hexadecimal ID of a section definition,
@@ -116,7 +116,7 @@ class MetainfoOperations:
             failure = DefinitionNotFoundError(error.operation, 404)
         else:
             try:
-                return SchemaPackage.model_validate(data)
+                return PackageDefinitionResponse.model_validate(data)
             except ValidationError:
                 failure = InvalidResponseError("metainfo.get_package returned an invalid response.")
         raise failure

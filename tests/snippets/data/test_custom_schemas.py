@@ -305,11 +305,14 @@ def test_find_samples(setup, capsys):
 def test_schema_package(setup, capsys):
     client, sample, u = setup
     # --8<-- [start:custom_package]
-    package = client.metainfo.get_package(definition_id="9f1e2d3c4b5a69788776655443322110ffeeddcc")
-    for quantity in package.section_definitions[0].quantities.values():
-        print(f"{quantity.name:10} {quantity.unit or '-'}")
+    from nomad_python_api.data import SchemaPackage
+
+    for package in Project("UPL", client=client).schemas.packages:
+        print(package.name, "|", package.path, "|", [cls.__name__ for cls in package.sections])
+    package = SchemaPackage("9f1e2d3c4b5a69788776655443322110ffeeddcc", client=client)
+    print(package.section("LabSample") is Project("UPL", client=client).schemas["LabSample"])
     # --8<-- [end:custom_package]
-    assert lines(capsys) == ["sample_id  -", "lab_id     -", "mass       milligram", "anneal_T   kelvin", "simulation -"]
+    assert lines(capsys) == ["Lab samples | schema.archive.yaml | ['LabSample', 'XRDScan', 'Peak']", "True"]
 
 
 # ── normalize() and inheritance ────────────────────────────────────────────────
@@ -431,4 +434,43 @@ def test_inherit_use(setup, my_lab_file, capsys):
         'True <Quantity 30.0 min> <Quantity 4.2 mg>',
         'GIXRD 1 Si-F-05',
         "['E_UP2_film_05']",
+    ]
+
+
+# ── schema files uploaded as raw files ────────────────────────────────────────
+@pytest.fixture
+def schema_files(setup):
+    """The project UPL's schema and sample files, in the working folder."""
+    import shutil
+
+    for name in ("schema.archive.yaml", "sample_01.archive.yaml"):
+        shutil.copy(FIXTURES / "si_eln" / name, name)
+    return setup
+
+
+def test_upload_schema_file(schema_files, capsys):
+    client, sample, u = schema_files
+    # --8<-- [start:custom_upload_files]
+    project = Project.create(client=client, name="Si wafers, batch 6",
+                             files=["schema.archive.yaml", "sample_01.archive.yaml"])
+    print(project.schemas.names())
+    for entry in project.entries:
+        print(entry.mainfile, type(entry.data).__name__ if entry.metadata.entry_type != "Schema" else "Schema")
+    # --8<-- [end:custom_upload_files]
+    assert lines(capsys) == [
+        "['LabSample', 'XRDScan', 'Peak']",
+        'sample_01.archive.yaml LabSample',
+        'schema.archive.yaml Schema',
+    ]
+
+
+def test_add_schema_file(schema_files, capsys):
+    client, sample, u = schema_files
+    # --8<-- [start:custom_add_schema_file]
+    project = Project.create(client=client, name="Si wafers, batch 7")
+    project.files.upload_files(files=["schema.archive.yaml"])          # the same as uploading in the GUI
+    print(project.schemas.names(), project.schemas.reference("LabSample"))
+    # --8<-- [end:custom_add_schema_file]
+    assert lines(capsys) == [
+        "['LabSample', 'XRDScan', 'Peak'] ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
     ]

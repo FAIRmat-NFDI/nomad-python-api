@@ -39,7 +39,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
     | [`EntryOperations`](#entry-operations) | Operation group | `client.entries`: the `/entries` REST operations |
     | [Entry models](#entry-models) | Pydantic models | Query pages, metadata, archives, and entry raw files |
     | [`DatasetOperations`](#dataset-operations), [`Dataset`](#dataset-model) | Operation group, Pydantic model | `client.datasets`: the `/datasets` REST operations |
-    | [`MetainfoOperations`](#metainfo-operations), `SchemaPackage` | Operation group, Pydantic model | `client.metainfo`: stored schema packages |
+    | [`MetainfoOperations`](#metainfo-operations), `PackageDefinitionResponse` | Operation group, Pydantic model | `client.metainfo`: stored schema packages and installed definitions |
     | [`PagedList`, `BodyPagedList`](#lazy-listings) | Iterables | Lazy listings that fetch pages while you iterate |
     | [`units.Quantity`](#units-reference) | Class | A stored value with its schema unit |
 
@@ -387,6 +387,20 @@ Supported annotations: `str`, `int`, `float`, `bool`, `datetime`, `Literal[...]`
 | `entry.unsaved_changes` | Pending changes by archive path |
 | `entry.save_changes(*, wait=True, timeout=600)` | Rewrites the `.archive.json` mainfile with the changes (`uploads:write`); other mainfiles raise `ValueError` |
 
+### SchemaPackage and Schema { #schema-objects }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `SchemaPackage(definition_id, *, client)` | The stored package that contains a section definition; one object per ID and client | — |
+| `package.name`, `project`, `entry`, `path` | The package name, the project and `Schema` entry of its file, the file path | `metainfo:read` (once) |
+| `package.sections`, `package.section(name)` | The package's section classes, as used for its data | `entries:read` |
+| `package.definition_ids`, `package.record` | NOMAD's section definition IDs; the `PackageDefinitionResponse` | `metainfo:read` |
+| `package.describe()` | The sections with bases and sizes | as above |
+| `Schema(name or class, *, client)` | An installed section definition (built-in or plugin); one object per name and client. Sections of a project's schema files raise `ValueError` | — |
+| `schema.section` | The typed class: generated, or read from the deployment for plugins; `SchemaNotFoundError` if none | `schemas:read` for plugins |
+| `schema.json_schema(*, unit_value=False, section_subtypes=False, property_subtypes=False)` | NOMAD's JSON Schema, read once per option set | `schemas:read` |
+| `schema.definition_id`, `schema.describe(...)` | The definition's ID (from `$id`); the class's description | `schemas:read` / — |
+
 ### ProjectSchemas { #project-schemas }
 
 `project.schemas` lists the custom schemas defined in a project (its `Schema` entries).
@@ -394,6 +408,7 @@ Supported annotations: `str`, `int`, `float`, `bool`, `datetime`, `Literal[...]`
 | Member | Description |
 | --- | --- |
 | iterate, `names()` | The section classes; their names |
+| `packages` | The project's schema files as `SchemaPackage` objects |
 | `schemas[name or cls]` | The class built from the project's definition; `KeyError` if absent |
 | `reference(name or cls)` | The `m_def` data in this project uses |
 | `publish(*classes, file_name="schemas.archive.json", package_name=None, folder="", wait=True, timeout=600)` | Writes the classes as NOMAD definitions and returns the built classes |
@@ -678,10 +693,10 @@ Access schema lookups through `client.metainfo`.
 
 | Method | Parameters | Returns | Scope |
 | --- | --- | --- | --- |
-| `get_package(definition_id)` | The 40-character hexadecimal ID of a section definition. | `SchemaPackage` | `metainfo:read` |
+| `get_package(definition_id)` | The 40-character hexadecimal ID of a section definition. | `PackageDefinitionResponse` | `metainfo:read` |
 | `get_schema(schema_id, *, format="jsonschema", unit_value=False, section_subtypes=False, property_subtypes=False)` | A full class name, optionally with `@<definition_id>`. | The JSON Schema as a `dict` (`$id`, `title`, `allOf`, `properties`, `$defs`) | `schemas:read` |
 
-`SchemaPackage` has `entry_id` and `upload_id` (where the package is defined),
+`PackageDefinitionResponse` has `entry_id` and `upload_id` (where the package is defined),
 `snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, and `data`, the
 package in NOMAD's JSON representation. `DefinitionNotFoundError` is raised when no
 stored package contains the definition; `SchemaNotFoundError` when the deployment has no

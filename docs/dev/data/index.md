@@ -383,6 +383,15 @@ flowchart LR
 | `/info` replies are accepted up to 16 MiB (Central's is about 270 KB, above the 256 KiB default) | `info/__init__.py` |
 | The generated classes do not know reference targets yet: the 2.0.1 snapshot records references as `{"type": "reference"}`; re-exporting it with targets needs the codegen environment | `tools/codegen` |
 
+### Schema objects
+
+| Rule | Where |
+| --- | --- |
+| `SchemaPackage` reads `GET /metainfo/{id}` once; its `sections` come from the schema file's definitions through `SchemaRegistry`, so they are the classes data is read with. `project.schemas.packages` builds ID-less packages from the project's schema files | `data/_packages.py` |
+| `Schema` names one installed definition: `section` prefers the generated class (no request), else the plugin registry; `json_schema()` caches per option set | `data/_packages.py` |
+| The REST model is NOMAD's `PackageDefinitionResponse` (it was `SchemaPackage`; renamed without an alias, as the SDK is unreleased) | `metainfo/__init__.py` |
+| The fake server processes uploaded `*.archive.yaml` files like NOMAD: schema definitions become the JSON form (`type_kind`/`type_data`, named lists); the example projects' YAML entries keep their curated archives | `tests/snippets/data/conftest.py` (`_processed_definitions`) |
+
 ### Plugin sections and local normalize()
 
 | Rule | Where |

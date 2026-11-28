@@ -166,6 +166,41 @@ def test_download_many(client, capsys):
 
 
 # ── schema packages ────────────────────────────────────────────────────────────
+def test_schema_package_object(client, capsys):
+    # --8<-- [start:archive_schema_package_object]
+    from nomad_python_api.data import SchemaPackage
+
+    package = SchemaPackage("9f1e2d3c4b5a69788776655443322110ffeeddcc", client=client)
+    print(package.describe())
+    print(package)
+    # --8<-- [end:archive_schema_package_object]
+    assert lines(capsys) == [
+        'Lab samples (schema package)',
+        '  project        UPL',
+        '  file           schema.archive.yaml',
+        '  definition ID  9f1e2d3c4b5a69788776655443322110ffeeddcc',
+        '  Sections (3)',
+        '    LabSample  EntryData       5 quantities',
+        '    XRDScan    EntryData       5 quantities  An X-ray diffraction scan of a sample.',
+        '    Peak       ArchiveSection  3 quantities  One fitted diffraction peak.',
+        "<SchemaPackage 'Lab samples' in <Project UPL>>",
+    ]
+
+
+def test_schema_package_use(client, capsys):
+    # --8<-- [start:archive_schema_package_use]
+    from nomad_python_api.data import Entries, SchemaPackage
+
+    LabSample = SchemaPackage("9f1e2d3c4b5a69788776655443322110ffeeddcc", client=client).section("LabSample")
+    print([entry.id for entry in Entries(client=client).of_type(LabSample)])
+    print(LabSample.describe(inherited=False).names)
+    # --8<-- [end:archive_schema_package_use]
+    assert lines(capsys) == [
+        "['E_sample', 'E_sample3']",
+        "['sample_id', 'lab_id', 'mass', 'anneal_T', 'simulation']",
+    ]
+
+
 def test_schema_package(client, capsys):
     # --8<-- [start:archive_schema_package]
     package = client.metainfo.get_package(definition_id="9f1e2d3c4b5a69788776655443322110ffeeddcc")
@@ -183,10 +218,43 @@ def test_schema_package(client, capsys):
 
 def test_schema_package_record(client, capsys):
     # --8<-- [start:archive_schema_package_record]
-    from nomad_python_api.data import Project
+    from nomad_python_api.data import SchemaPackage
 
-    package = client.metainfo.get_package(definition_id="9f1e2d3c4b5a69788776655443322110ffeeddcc")
-    defined_in = Entry(package.entry_id, client=client)
-    print(defined_in, "in", Project(package.upload_id, client=client))
+    package = SchemaPackage("9f1e2d3c4b5a69788776655443322110ffeeddcc", client=client)
+    print(package.entry, "in", package.project, package.path)
+    print(package.definition_ids)
     # --8<-- [end:archive_schema_package_record]
-    assert lines(capsys) == ["<Entry E_schema> in <Project UPL>"]
+    assert lines(capsys) == [
+        '<Entry E_schema schema.archive.yaml> in <Project UPL> schema.archive.yaml',
+        "('9f1e2d3c4b5a69788776655443322110ffeeddcc', '3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a09', '7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b')",
+    ]
+
+
+def test_schema(client, capsys):
+    # --8<-- [start:archive_schema]
+    from nomad_python_api.data import Schema
+    from nomad_python_api.models import eln
+
+    schema = Schema(eln.ELNSample, client=client)
+    print(schema, schema is Schema("nomad.datamodel.metainfo.eln.ELNSample", client=client))
+    print(schema.section is eln.ELNSample, schema.definition_id)
+    # --8<-- [end:archive_schema]
+    assert lines(capsys) == [
+        '<Schema nomad.datamodel.metainfo.eln.ELNSample> True',
+        'True 44490fe969e6a313dc3d9c4ee6c578cb8013af9f',
+    ]
+
+
+def test_schema_rest_json(client, capsys):
+    # --8<-- [start:archive_schema_rest_json]
+    from nomad_python_api.data import Schema
+    from nomad_python_api.models import eln
+
+    document = Schema(eln.ELNSample, client=client).json_schema()      # GET /schemas/{name}
+    print(document["title"], [base["$ref"].rsplit("/", 1)[-1].split("@")[0] for base in document["allOf"]])
+    print(list(document["properties"]), list(document["$defs"]))
+    # --8<-- [end:archive_schema_rest_json]
+    assert lines(capsys) == [
+        "ELNSample ['nomad.datamodel.metainfo.basesections.v1.CompositeSystem', 'nomad.datamodel.data.EntryData']",
+        "['tags', 'sample_identifiers'] ['nomad.datamodel.metainfo.basesections.v1.ReadableIdentifiers']",
+    ]

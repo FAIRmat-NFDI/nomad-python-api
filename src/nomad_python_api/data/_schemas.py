@@ -31,6 +31,7 @@ from ..models._definitions import (QuantityDefinition, SectionDefinition, SubSec
 if TYPE_CHECKING:
     from ._archive import Section
     from ._objects import Entry, Data, Project
+    from ._packages import SchemaPackage
 
 _ID = r"[A-Za-z0-9_-]+"
 CUSTOM_REF = re.compile(rf"^(?:\.\./upload|\.\./uploads/(?P<upload>{_ID}))/raw/(?P<path>[^#]+)#(?P<fragment>.*)$")
@@ -229,6 +230,15 @@ class ProjectSchemas:
 
     def names(self) -> list[str]:
         return [name for package in self._packages() for name in package.names()]
+
+    @property
+    def packages(self) -> list[SchemaPackage]:
+        """The project's schema files as `SchemaPackage` objects (one search, plus each file's definitions)."""
+        from ._packages import SchemaPackage
+
+        data = self._project._data
+        return [SchemaPackage._make(data, upload_id=self._project.id, path=package.path)
+                for package in self._packages()]
 
     def __getitem__(self, name: str | type) -> type:
         wanted = _name_of(name)
