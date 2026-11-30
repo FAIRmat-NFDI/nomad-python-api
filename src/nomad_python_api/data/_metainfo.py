@@ -1,0 +1,242 @@
+"""Private reflection helpers for installed native NOMAD Metainfo classes.
+
+The SDK never imports a module named by server data.  Known Central schema
+packages are initialized explicitly and Oasis classes become available after
+their installed plugin package has registered them with NOMAD Metainfo.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import datetime
+from functools import lru_cache
+from typing import Any
+
+import numpy as np
+from nomad.metainfo import MEnum, MSection, Package
+from nomad.metainfo import Quantity as QuantityDefinition
+from nomad.metainfo import Section as SectionDefinition
+from nomad.metainfo import SubSection as SubSectionDefinition
+
+from .._describe import Description, Row
+from ..units import registry
+
+_SHORT_NAME_ROOTS = ("runschema", "simulationworkflowschema", "nomad_simulations")
+_SUPPORTED_MODULE_ROOTS = ("nomad.datamodel", *_SHORT_NAME_ROOTS)
+
+
+def _initialize_supported_packages() -> None:
+    """Register the schema packages shipped by the SDK's ``data`` extra."""
+    import nomad.datamodel  # noqa: F401
+    from runschema import load_module
+    from simulationworkflowschema import load_modules
+
+    load_module()
+    load_modules()
+
+    # The new simulation package exposes its Metainfo through its NOMAD entry
+    # point rather than importing schema modules from the distribution root.
+    from nomad_simulations.schema_packages import nomad_simulations_plugin
+
+    nomad_simulations_plugin.load()
+
+
+@lru_cache(maxsize=1)
+def _initialize_once() -> None:
+    _initialize_supported_packages()
+
+
+def _registry_signature() -> tuple[tuple[int, int], ...]:
+    return tuple(
+        sorted((id(package), len(package.section_definitions)) for package in Package.registry.values())
+    )
+
+
+@lru_cache(maxsize=8)
+def _registered_classes(signature: tuple[tuple[int, int], ...]) -> dict[str, type[MSection]]:
+    del signature
+    classes: dict[str, type[MSection]] = {}
+    ambiguous: set[str] = set()
+    for package in Package.registry.values():
+        for definition in package.section_definitions:
+            cls = definition.section_cls
+            if not isinstance(cls, type) or not issubclass(cls, MSection):
+                continue
+            names = {definition.qualified_name(), f"{cls.__module__}.{cls.__name__}"}
+            root = cls.__module__.partition(".")[0]
+            if root in _SHORT_NAME_ROOTS:
+                names.add(f"{root}.{cls.__name__}")
+            for name in names:
+                previous = classes.get(name)
+                if previous is not None and previous is not cls:
+                    ambiguous.add(name)
+                else:
+                    classes[name] = cls
+
+    # A few abstract/core definitions (notably EntryData and Activity) are
+    # intentionally absent from Package.registry in NOMAD 2.0.1. Inspect only
+    # modules that the SDK initialized from its pinned, trusted data extra.
+    # This does not import anything and never follows a server-provided name.
+    for module_name, module in tuple(sys.modules.items()):
+        if module is None or not any(
+            module_name == root or module_name.startswith(root + ".")
+            for root in _SUPPORTED_MODULE_ROOTS
+        ):
+            continue
+        for cls in vars(module).values():
+            if (
+                not isinstance(cls, type)
+                or not issubclass(cls, MSection)
+                or cls.__module__ != module_name
+            ):
+                continue
+            definition = getattr(cls, "m_def", None)
+            if not isinstance(definition, SectionDefinition):
+                continue
+            names = {definition.qualified_name(), f"{cls.__module__}.{cls.__name__}"}
+            root = cls.__module__.partition(".")[0]
+            if root in _SHORT_NAME_ROOTS:
+                names.add(f"{root}.{cls.__name__}")
+            for name in names:
+                previous = classes.get(name)
+                if previous is not None and previous is not cls:
+                    ambiguous.add(name)
+                else:
+                    classes[name] = cls
+    for name in ambiguous:
+        classes.pop(name, None)
+
+    # simulationworkflowschema intentionally publishes stable short m_def names
+    # such as ``simulationworkflowschema.SinglePoint``. Its loader places the
+    # authoritative class behind each public root attribute, which disambiguates
+    # same-named helper definitions in submodules.
+    workflow_module = sys.modules.get("simulationworkflowschema")
+    if workflow_module is not None:
+        for name in getattr(workflow_module, "__all__", ()):
+            cls = getattr(workflow_module, name, None)
+            if isinstance(cls, type) and issubclass(cls, MSection):
+                classes[f"simulationworkflowschema.{name}"] = cls
+    return classes
+
+
+def section_class(name: str | None) -> type[MSection] | None:
+    """Return an already registered native class without importing from ``name``."""
+    if not isinstance(name, str) or not name:
+        return None
+    _initialize_once()
+    return _registered_classes(_registry_signature()).get(name)
+
+
+def definition_of(name: str | None) -> SectionDefinition | None:
+    cls = section_class(name)
+    return cls.m_def if cls is not None else None
+
+
+def convert_value(definition: QuantityDefinition | None, value: Any) -> Any:
+    """Present a REST search value according to an upstream quantity definition."""
+    if definition is None or value is None:
+        return value
+    if definition.unit is not None:
+        magnitude = np.asarray(value) if isinstance(value, list) else value
+        return registry.Quantity(magnitude, definition.unit)
+    kind = type(definition.type).__name__.lower()
+    if "datetime" in kind and isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return value
+    return value
+
+
+def quantity_values(definition: QuantityDefinition) -> tuple[str, ...]:
+    return tuple(str(value) for value in definition.type) if isinstance(definition.type, MEnum) else ()
+
+
+def quantity_kind(definition: QuantityDefinition | None) -> str:
+    if definition is None:
+        return "value"
+    kind = type(definition.type).__name__.removeprefix("M").lower()
+    return f"{kind}{' [' + str(definition.unit) + ']' if definition.unit is not None else ''}"
+
+
+def sub_definition(subsection: SubSectionDefinition) -> SectionDefinition | None:
+    target = subsection.sub_section
+    try:
+        return target.m_resolved()
+    except AttributeError:
+        return target if isinstance(target, SectionDefinition) else None
+
+
+def sub_kind(subsection: SubSectionDefinition | None) -> str:
+    if subsection is None:
+        return "section"
+    target = sub_definition(subsection)
+    label = target.name if target is not None else "section"
+    return f"list[{label}]" if subsection.repeats else label
+
+
+def base_names(definition: SectionDefinition) -> list[str]:
+    return [base.qualified_name() for base in definition.base_sections]
+
+
+def describe_quantity(
+    definition: QuantityDefinition, *, title: str | None = None, kind: str = "quantity"
+) -> Description:
+    facts = [("type", type(definition.type).__name__)]
+    if definition.unit is not None:
+        facts.append(("unit", str(definition.unit)))
+    if definition.shape:
+        facts.append(("shape", str(list(definition.shape))))
+    values = quantity_values(definition)
+    if values:
+        facts.append(("values", ", ".join(values)))
+    return Description(title or definition.name, kind, text=definition.description or "", facts=tuple(facts))
+
+
+def describe_section(
+    definition: SectionDefinition,
+    *,
+    inherited: bool = True,
+    depth: int = 0,
+    title: str | None = None,
+    kind: str = "section definition",
+    facts: tuple[tuple[str, str], ...] = (),
+) -> Description:
+    quantities = definition.all_quantities if inherited else {q.name: q for q in definition.quantities}
+    subsections = definition.all_sub_sections if inherited else {s.name: s for s in definition.sub_sections}
+    qrows = tuple(Row(name, quantity_kind(item), text=item.description or "") for name, item in quantities.items())
+    srows = tuple(Row(name, sub_kind(item)) for name, item in subsections.items())
+    groups = tuple(group for group in (("Quantities", qrows), ("Subsections", srows)) if group[1])
+    inherited_facts = (("extends", ", ".join(base_names(definition))),) if definition.base_sections else ()
+    children = ()
+    if depth:
+        children = tuple(
+            describe_section(target, depth=depth - 1)
+            for sub in subsections.values()
+            if (target := sub_definition(sub)) is not None
+        )
+    return Description(
+        title or definition.name,
+        kind,
+        text=definition.description or "",
+        facts=(*inherited_facts, *facts),
+        groups=groups,
+        children=children,
+    )
+
+
+__all__ = [
+    "QuantityDefinition",
+    "SectionDefinition",
+    "SubSectionDefinition",
+    "base_names",
+    "convert_value",
+    "definition_of",
+    "describe_quantity",
+    "describe_section",
+    "quantity_kind",
+    "quantity_values",
+    "section_class",
+    "sub_definition",
+    "sub_kind",
+]

@@ -203,7 +203,7 @@ class RequestPipeline:
         elif content is not None:
             body = {"content": _deadline_chunks(content, deadline)}
         def read(response: httpx.Response, name: str) -> bytes:
-            return self._read_bounded(response, name, max_response_bytes)
+            return self._read_bounded(response, name, max_response_bytes, deadline)
 
         content_bytes = self._call(operation, path_parameters, query, body, read, deadline)
         if content_bytes is None:
@@ -247,9 +247,17 @@ class RequestPipeline:
 
         return self._call(operation, path_parameters, query, {"json": json_body}, consume, deadline) or 0
 
-    def _read_bounded(self, response: httpx.Response, name: str, limit: int = _MAX_RESPONSE_BYTES) -> bytes:
+    def _read_bounded(
+        self,
+        response: httpx.Response,
+        name: str,
+        limit: int = _MAX_RESPONSE_BYTES,
+        deadline: _Deadline | None = None,
+    ) -> bytes:
         content = bytearray()
         for chunk in response.iter_bytes(chunk_size=_CHUNK):
+            if deadline is not None:
+                deadline.check()
             if len(content) + len(chunk) > limit:
                 raise InvalidResponseError(f"{name} response exceeded the size limit.")
             content.extend(chunk)

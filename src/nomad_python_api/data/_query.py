@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Any
 import pint
 
 from .. import units
-from ..models._definitions import QuantityDefinition, SectionDefinition, convert_value, section_class
+from ._metainfo import (QuantityDefinition, SectionDefinition, convert_value,
+                        quantity_values, section_class, sub_definition)
 
 if TYPE_CHECKING:
     from .._client import NomadClient
@@ -33,7 +34,7 @@ _ALWAYS = ("entry_id", "upload_id", "mainfile")
 
 def _definition(name: str) -> SectionDefinition | None:
     cls = section_class(name)
-    return cls._m_definition if cls is not None else None
+    return cls.m_def if cls is not None else None
 
 
 # ── fields ─────────────────────────────────────────────────────────────────────
@@ -60,8 +61,8 @@ class Field:
         """
         if self._path:
             raise TypeError("Start plugin fields from F: F.of(XPSMeasurement).regions.peaks.position.")
-        definition = getattr(section, "_m_definition", None) if isinstance(section, type) else None
-        name = definition.qualified_name if definition is not None else None
+        definition = getattr(section, "m_def", None) if isinstance(section, type) else None
+        name = definition.qualified_name() if definition is not None else None
         if name is None or name.startswith(("custom:", "../")):
             raise TypeError("F.of() takes a section class with a full class name, such as one from an "
                             "Oasis plugin (deployment.schema_packages[...].section(...)).")
@@ -92,15 +93,14 @@ class Field:
             if metadata is None:
                 return None
             children: dict[str, Any] = dict(metadata.all_quantities)
-            children.update({k: _definition(v.section) for k, v in metadata.all_sub_sections.items()})
+            children.update({k: sub_definition(v) for k, v in metadata.all_sub_sections.items()})
             children["results"] = results
             return children
         if isinstance(self._node, SectionDefinition):
-            from ..models._definitions import definition_of
+            from ._metainfo import definition_of
 
             children = dict(self._node.all_quantities)
-            children.update({k: _definition(v.section) or definition_of(v.section)
-                             for k, v in self._node.all_sub_sections.items()})
+            children.update({k: sub_definition(v) for k, v in self._node.all_sub_sections.items()})
             return children
         return None
 
@@ -113,7 +113,7 @@ class Field:
         """What this field holds: for a quantity its type, unit, and allowed values; for a section
         the searchable fields below it. ``F.describe()`` lists the top-level metadata fields."""
         from .._describe import Description, Row, quantity_kind
-        from ..models._definitions import describe_quantity, describe_section
+        from ._metainfo import describe_quantity, describe_section
 
         node = self._node
         if isinstance(node, QuantityDefinition):
@@ -170,14 +170,15 @@ class Field:
     def _value(self, value: Any) -> Any:
         quantity = self._quantity()
         if isinstance(value, (units.Quantity, pint.Quantity)):
-            pint_value = value.as_pint() if isinstance(value, units.Quantity) else value
+            pint_value = value
             if quantity is not None and quantity.unit:
                 return float(pint_value.to(quantity.unit).magnitude)
             return float(pint_value.to_base_units().magnitude)
         if isinstance(value, datetime):
             return value.isoformat()
-        if quantity is not None and quantity.values and isinstance(value, str) and value not in quantity.values:
-            close = difflib.get_close_matches(value, list(quantity.values), n=3)
+        allowed = quantity_values(quantity) if quantity is not None else ()
+        if allowed and isinstance(value, str) and value not in allowed:
+            close = difflib.get_close_matches(value, list(allowed), n=3)
             hint = f" Did you mean {', '.join(close)}?" if close else ""
             raise ValueError(f"{value!r} is not an allowed value of {self.path}.{hint}")
         return value
@@ -236,7 +237,7 @@ class Field:
     def __repr__(self) -> str:
         node = self._node
         if isinstance(node, QuantityDefinition):
-            detail = f" ({node.type}{', ' + node.unit if node.unit else ''})"
+            detail = f" ({node.type}{', ' + str(node.unit) if node.unit else ''})"
         elif isinstance(node, SectionDefinition):
             detail = f" (section {node.name})"
         else:
@@ -337,25 +338,24 @@ class EntryQuery:
     def of_type(self, definition: type | str | SectionDefinition) -> EntryQuery:
         """Keep entries that contain a section of this definition or of a subclass of it.
 
-        Accepts a class from ``nomad_python_api.models``, a definition, or a name as in
+        Accepts a native NOMAD class, a definition, or a name as in
         ``m_def``. NOMAD matches base definitions too, so ``of_type(basesections.Activity)``
         finds every process, measurement, and analysis.
         """
         if isinstance(definition, SectionDefinition):
-            name = definition.qualified_name
+            name = definition.qualified_name()
         elif isinstance(definition, type):
-            found = vars(definition).get("_m_definition") or getattr(definition, "_m_definition", None)
+            found = getattr(definition, "m_def", None)
             if found is None:
-                raise TypeError("Pass a class from nomad_python_api.models, a definition, or a definition name.")
-            name = found.qualified_name
+                raise TypeError("Pass a native NOMAD class, a definition, or a definition name.")
+            name = found.qualified_name()
         elif isinstance(definition, str):
             cls = section_class(definition)
-            name = cls._m_definition.qualified_name if cls is not None else definition
+            name = cls.m_def.qualified_name() if cls is not None else definition
         else:
-            raise TypeError("Pass a class from nomad_python_api.models, a definition, or a definition name.")
+            raise TypeError("Pass a native NOMAD class, a definition, or a definition name.")
         if name.startswith("custom:") or "/raw/" in name:     # custom schemas: by section name
-            label = definition.name if isinstance(definition, SectionDefinition) else (
-                (vars(definition).get("_m_definition") or definition._m_definition).name)
+            label = definition.name if isinstance(definition, SectionDefinition) else definition.m_def.name
             return self._copy(conditions=self._conditions + ({"entry_type": label},))
         return self._copy(conditions=self._conditions + ({"section_defs.definition_qualified_name": name},))
 
@@ -503,12 +503,17 @@ class EntryQuery:
             raise ValueError("Load whole archives entry by entry (entry.prefetch('*')); for many entries, "
                              "name the sections, such as prefetch('results') or prefetch(A.run.calculation).")
         required, full, partial = prefetch_plan(sections)
+        if partial:
+            raise ValueError(
+                "Native connected archives prefetch complete top-level branches only. "
+                "Use entry.archive.project(...) for a detached narrow projection."
+            )
         count = 0
         for record in self._data._client.entries.iter_archives(
                 owner=self._owner, query=self.query, required=required, page_size=self._page_size):
             entry = self._data._entry(record.entry_id)
             entry._upload_id = record.upload_id
-            entry.archive._store(record.archive, full, partial=partial)
+            entry.archive._store(record.archive, wanted=set(full), complete=False)
             if all(predicate(entry) for predicate in self._predicates):
                 if self._maximum is not None and count >= self._maximum:
                     return
@@ -558,12 +563,21 @@ class Table:
     def to_dicts(self) -> list[dict[str, Any]]:
         return [dict(zip(self.columns, row)) for row in self.rows]
 
-    def to_csv(self, destination: str | PathLike[str]) -> Path:
-        path = Path(destination)
-        with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
+    def to_csv(self, destination: str | PathLike[str], *, replace_existing: bool = False) -> Path:
+        """Write UTF-8 CSV atomically; refuse an existing file unless replacement is explicit."""
+        from .._core._files import write_file
+
+        def export(write):
+            class TextSink:
+                def write(self, text: str) -> int:
+                    return write(text.encode("utf-8"))
+
+            writer = csv.writer(TextSink(), lineterminator="\r\n")
             writer.writerow(self.columns)
-            writer.writerows([[_text(v) for v in row] for row in self.rows])
+            for row in self.rows:
+                writer.writerow([_text(value) for value in row])
+
+        path, _ = write_file(destination, export, replace_existing=replace_existing)
         return path
 
     def to_pandas(self):
@@ -587,7 +601,7 @@ def _text(value: Any) -> str:
     if isinstance(value, float):
         return f"{value:.6g}"
     if isinstance(value, units.Quantity):
-        return f"{value.magnitude:.6g} {value.unit:~}" if isinstance(value.magnitude, float) else str(value)
+        return f"{value.magnitude:.6g} {value.units:~}" if isinstance(value.magnitude, float) else str(value)
     if isinstance(value, datetime):
         return value.isoformat()
     if isinstance(value, list):

@@ -160,6 +160,17 @@ def test_upload_deadline_stops_reading(pipeline, nomad_http, monkeypatch):
                       content=iter([b"a", b"b"]))
 
 
+def test_json_deadline_stops_a_progressing_response(pipeline, nomad_http, monkeypatch):
+    monkeypatch.setattr(_pipeline, "monotonic", _clock(2))
+    nomad_http.respond = lambda request: httpx.Response(
+        200,
+        stream=_Chunks(b'{"part":', b'"value"}'),
+        request=request,
+    )
+    with pytest.raises(TransportError, match="overall time limit"):
+        pipeline.send(UPLOAD, path_parameters={"upload_id": "U", "path": "f"}, overall_timeout=5)
+
+
 def test_send_rejects_several_bodies(pipeline):
     with pytest.raises(ValueError, match="not several"):
         pipeline.send(UPLOAD, path_parameters={"upload_id": "U", "path": "f"},

@@ -35,10 +35,12 @@ def test_walkthrough(nomad_data, capsys):
         print(entry, "|", entry.metadata.entry_type)
         # --8<-- [end:gs_entries]
         # --8<-- [start:gs_values]
+        from nomad_python_api import units as u
+
         final = entry.run[0].calculation[-1]
-        atoms = final.system_ref.resolve().atoms
-        print(f"E = {final.energy.total.value.eV:.4f} eV")
-        print("relaxed a1 =", atoms.lattice_vectors.angstrom[0], "Å")
+        atoms = final.system_ref.m_proxy_resolve().atoms
+        print(f"E = {final.energy.total.value.to(u.eV).magnitude:.4f} eV")
+        print("relaxed a1 =", atoms.lattice_vectors.to(u.angstrom).magnitude[0].tolist(), "Å")
         print("converged:", entry.workflow2.results.is_converged_geometry)
         # --8<-- [end:gs_values]
         # --8<-- [start:gs_edit]
@@ -48,7 +50,7 @@ def test_walkthrough(nomad_data, capsys):
         print(project.name, "|", entry.metadata.comment)
         # --8<-- [end:gs_edit]
         # --8<-- [start:gs_reference]
-        print(final.m_reference)
+        print(f"nomad:/uploads/{project.id}/archive/{entry.id}#{final.m_path()}")
         # --8<-- [end:gs_reference]
         # --8<-- [start:gs_publish]
         project.publish(embargo_months=6, confirm=True)

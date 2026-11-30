@@ -111,6 +111,14 @@ def test_project_entries_chain_back_to_project(client, nomad_http, server):
     assert all("/entries/E1" not in r.url.path for r in nomad_http.requests)
 
 
+def test_project_entry_lookup_does_not_fabricate_membership(client, server):
+    project = client.data.project("UP1")
+    foreign = client.data.entry("FOREIGN")
+    foreign._upload_id = "UP2"
+    with pytest.raises(KeyError, match="does not belong"):
+        project.entries["FOREIGN"]
+
+
 def test_reprocess_waits(client, server):
     project = client.data.project("UP1").reprocess()
     assert project.metadata.process_status == "SUCCESS"

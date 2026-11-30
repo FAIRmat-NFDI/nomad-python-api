@@ -22,6 +22,9 @@ The examples use entry `E_relax` of project `UP1` from
 
 ## Before you start { #setup }
 
+Short IDs in the examples are CI fixtures; NOMAD generates real resource IDs. See
+[Identifiers, names, and paths](identifiers.md).
+
 Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
 your deployment.
 
@@ -183,12 +186,13 @@ definitions. See [Search entries and build tables](search.md) for every conditio
 === "describe()"
 
     ```python
-    --8<-- "tests/snippets/data/test_discover.py:describe_metadata"
+    definition = entry.metadata.results.material.m_def
+    print(definition.qualified_name())
+    print(sorted(definition.all_quantities))
     ```
 
-    Prints every metadata field the entry has, with its type, value, and NOMAD's
-    description; `entry.describe()` summarizes the entry. See
-    [Describe data](discover.md#data).
+    Native `m_def` provides the authoritative quantities, subsections, descriptions,
+    and inheritance. See [Discover a deployment](discover.md).
 
 === "REST JSON"
 

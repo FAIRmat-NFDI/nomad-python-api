@@ -1,6 +1,0 @@
-# Inputs of the metainfo export (tools/codegen/export_metainfo.py). Install into a separate
-# environment; never into the SDK's own environment. All four distributions are Apache-2.0.
-nomad-lab==2.0.1
-nomad-schema-plugin-run==1.0.5
-nomad-schema-plugin-simulation-workflow==1.0.12
-nomad-simulations==0.10.0

@@ -19,6 +19,7 @@ __all__ = [
     "HttpResponseError",
     "IdentityWriteOutcomeUnknownError",
     "InvalidResponseError",
+    "MissingOptionalDependencyError",
     "NomadError",
     "OwnershipTransferNotFoundError",
     "OwnershipTransferNotPendingError",
@@ -45,6 +46,18 @@ __all__ = [
 
 class NomadError(Exception):
     """Base class for SDK request failures."""
+
+
+class MissingOptionalDependencyError(NomadError, ImportError):
+    """An optional SDK feature was used without installing its dependencies."""
+
+    def __init__(self, feature: str, extra: str) -> None:
+        self.feature = feature
+        self.extra = extra
+        super().__init__(
+            f"{feature} requires the optional {extra!r} dependencies. "
+            f"Install them with: pip install \"nomad-python-api[{extra}]\""
+        )
 
 
 class ScopeNotAllowedError(NomadError):

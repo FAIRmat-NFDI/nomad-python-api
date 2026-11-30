@@ -9,7 +9,7 @@ from nomad_python_api import NomadClient
 from nomad_python_api.data import Schema, SchemaPackage
 from nomad_python_api.exceptions import SchemaNotFoundError
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.models import eln
+from nomad.datamodel.metainfo import eln
 
 ELN = json.loads((Path(__file__).parent / "fixtures" / "jsonschema" / "nomad.datamodel.metainfo.eln.ELNSample.json")
                  .read_text(encoding="utf-8"))

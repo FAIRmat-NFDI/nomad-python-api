@@ -21,6 +21,9 @@ The examples use entry `E_relax` of project `UP1` from
 
 ## Before you start { #setup }
 
+Short IDs in the examples are CI fixtures; NOMAD generates real resource IDs. See
+[Identifiers, names, and paths](identifiers.md).
+
 Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
 your deployment.
 

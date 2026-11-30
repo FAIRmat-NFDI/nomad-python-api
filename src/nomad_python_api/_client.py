@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from os import PathLike
 from types import TracebackType
+from typing import TYPE_CHECKING
 from httpx import Client as HttpClient
 
 from ._core._pipeline import RequestPipeline
@@ -12,13 +13,15 @@ from ._scopes import Scope
 from .identity import BearerTokenCredential, BrowserCredential, PasswordCredential
 from .identity._operations import IdentityOperations
 from .ownership import OwnershipTransferOperations
-from .data import Data
 from .datasets import DatasetOperations
 from .entries import EntryOperations
 from .info import InfoOperations
 from .metainfo import MetainfoOperations
 from .raw import RawOperations
 from .uploads import UploadOperations
+
+if TYPE_CHECKING:
+    from .data import Data
 
 class NomadClient:
     """Use a bearer credential to call a NOMAD deployment.
@@ -63,7 +66,7 @@ class NomadClient:
         self._datasets = DatasetOperations(self._pipeline)
         self._metainfo = MetainfoOperations(self._pipeline)
         self._info = InfoOperations(self._pipeline)
-        self._data = Data._make(self)
+        self._data: Data | None = None
 
     @property
     def identity(self) -> IdentityOperations:
@@ -77,7 +80,17 @@ class NomadClient:
 
     @property
     def data(self) -> Data:
-        """Connected data objects: projects, entries, and their metadata."""
+        """Connected typed data objects (requires ``nomad-python-api[data]``)."""
+        if self._data is None:
+            try:
+                from nomad import metainfo as _nomad_metainfo  # noqa: F401
+            except ImportError as exc:
+                from .exceptions import MissingOptionalDependencyError
+
+                raise MissingOptionalDependencyError("client.data", "data") from exc
+            from .data import Data
+
+            self._data = Data._make(self)
         return self._data
 
     @property

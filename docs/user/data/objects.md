@@ -30,6 +30,9 @@ The examples use project `UP1` ("Si PBE relaxation") with one entry, `E_relax`, 
 
 ## Before you start { #setup }
 
+Short IDs in the examples are readable CI fixtures. NOMAD generates real project and
+entry IDs; see [Identifiers, names, and paths](identifiers.md).
+
 Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
 your deployment.
 
@@ -75,10 +78,10 @@ chaining from the client. Both give **the same object**:
 | Constructor | Chained | Gives |
 | --- | --- | --- |
 | `Data(client=client)` | `client.data` | All data objects of the client |
-| `Project("UP1", client=client)` | `client.data.project("UP1")` | A project |
+| `Project(project_id, client=client)` | `client.data.project(project_id)` | A project |
 | `Project.create(client=client, name=…, files=…)` | `client.data.create_project(name=…, files=…)` | A new project |
 | `Project.list(client=client)` | `client.data.projects()` | Your projects |
-| `Entry("E_relax", client=client)` | `client.data.entry("E_relax")` | An entry |
+| `Entry(entry_id, client=client)` | `client.data.entry(entry_id)` | An entry |
 | `Entries(client=client)`, `Entries(client=client, owner="public")` | `client.data.entries`, `client.data.search(owner="public")` | A search |
 | `Dataset("DS1", client=client)`, `Dataset.create(client=client, name=…)` | `client.data.datasets["DS1"]`, `client.data.datasets.create(…)` | A dataset |
 | `Datasets(client=client)` | `client.data.datasets` | Your datasets |
@@ -108,9 +111,9 @@ flowchart LR
 | Object | What it represents | Get it from |
 | --- | --- | --- |
 | `Data` | All data objects of one client | `Data(client=client)`, `client.data` |
-| `Project` | A NOMAD project, called *upload* in the REST API | `Project("UP1", client=client)`, `Project.list(client=client)`, `Project.create(client=client, ...)`, `entry.project` |
+| `Project` | A NOMAD project, called *upload* in the REST API | `Project(project_id, client=client)`, `Project.list(client=client)`, `Project.create(client=client, ...)`, `entry.project` |
 | `RawDir`, `RawFile` | A folder or file in a project | `project["relax/POSCAR"]`, `project.files`, `entry.folder`; see [Raw files](raw-files.md) |
-| `Entry` | One result NOMAD parsed from a mainfile | `Entry("E_relax", client=client)`, `project.entries`, `file.entry`, `Entries(client=client)`, a reference |
+| `Entry` | One result NOMAD parsed from a mainfile | `Entry(entry_id, client=client)`, `project.entries`, `file.entry`, `Entries(client=client)`, a reference |
 | `EntryMetadata` | The entry's searchable summary; a few fields can be edited | `entry.metadata` |
 | `Section`, `SectionList` | Parts of the entry's archive; see [Navigate archive data](archive-objects.md) | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data`, a reference |
 
@@ -119,9 +122,9 @@ Three rules hold for all objects:
 - **Lazy.** Creating an object sends no request. The first use of a property that needs
   data, such as `project.name` or `entry.metadata`, reads it once. `refresh()` reads it
   again. Printing an object never sends a request.
-- **One object per ID.** Within one client, `Project("UP1", client=client)` always
+- **One object per ID.** Within one client, `Project(project_id, client=client)` always
   returns the same project object, wherever you got it from: `entry.project is project`
-  and `Project("UP1", client=client) is client.data.project("UP1")` are `True`.
+  and `Project(project_id, client=client) is client.data.project(project_id)` are `True`.
 - **Keys, not credentials.** An object holds its IDs and belongs to the client that
   made it. To use it with another client, pass it to that client (see
   [Use an object with another client](#rebind)). Objects cannot be pickled; send their

@@ -8,7 +8,7 @@ from nomad_python_api import NomadClient, Scope
 from nomad_python_api.data import A, Entry, F, StructureFormat, WrapMode
 from nomad_python_api.entries._operations import system_path
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.models import eln
+from nomad.datamodel.metainfo import eln
 
 ATOMS = {"labels": ["Si"], "positions": [[0, 0, 0]], "lattice_vectors": [[1e-10, 0, 0], [0, 1e-10, 0], [0, 0, 1e-10]]}
 
@@ -63,14 +63,11 @@ def test_get_and_download_system(client, server, tmp_path):
     assert client.entries.get_operation_info("get_system").required_scopes == {Scope.SYSTEMS_READ}
 
 
-def test_download_exists_only_on_systems(client, server, tmp_path):
+def test_native_system_paths_feed_sdk_download_operations(client, server, tmp_path):
     run = Entry("E1", client=client).run[0]
-    assert run.system[0].download(format="xyz") == b"1\nSi\n"
-    assert run.system[0].download(destination=tmp_path / "s.cif") == tmp_path / "s.cif"
-    with pytest.raises(AttributeError, match="has no 'download'"):
-        run.calculation[0].download
-    with pytest.raises(AttributeError):
-        eln.ELNSample(name="x").download
+    path = run.system[0].m_path()
+    assert client.entries.get_system("E1", path=path, format="xyz") == b"1\nSi\n"
+    assert client.entries.download_system("E1", path=path, destination=tmp_path / "s.cif") == tmp_path / "s.cif"
 
 
 def test_suggestions(client, server):

@@ -170,14 +170,18 @@ class SchemaPlugin(EntryPoint):
             raise KeyError(f"{self.name} has no section {name!r} that the deployment serves or entries use.")
         return cls
 
-    def to_python(self, path: str | None = None, *, sections: list[type] | None = None) -> str:
+    def to_python(
+        self,
+        path: str | None = None,
+        *,
+        sections: list[type] | None = None,
+        replace_existing: bool = False,
+    ) -> str:
         """A ``schemas.py`` with a ``CustomSection`` class for each class of the package (and the ones they need).
 
         Written to ``path`` when given; returned as text. Import it to get editor
         completion and the drift check; the SDK uses your classes for this package's data.
         """
-        from pathlib import Path
-
         from ._plugins import python_source
 
         title = (f"schemas.py for the {self.name} schema package ({self.module}).\n\n"
@@ -185,7 +189,9 @@ class SchemaPlugin(EntryPoint):
         text = python_source(sections if sections is not None else self.sections(), title=title,
                              resolve=self._deployment._data._plugins.lookup)
         if path is not None:
-            Path(path).write_text(text, encoding="utf-8")
+            from .._core._files import write_file
+
+            write_file(path, lambda write: write(text.encode("utf-8")), replace_existing=replace_existing)
         return text
 
     def describe(self) -> Description:

@@ -5,7 +5,7 @@ import zipfile
 import pytest
 
 from nomad_python_api.data import Data, Dataset, Datasets, Entries, Entry, F, Project
-from nomad_python_api.models import simulationworkflowschema
+from simulationworkflowschema.single_point import SinglePoint
 
 pytestmark = pytest.mark.snippet
 
@@ -157,11 +157,11 @@ def test_dataset_entries(setup, capsys):
     client, project = setup
     Dataset.create(client=client, name="Si PBE benchmark")
     # --8<-- [start:admin_dataset_entries]
-    from nomad_python_api.models import simulationworkflowschema
+    from simulationworkflowschema.single_point import SinglePoint
 
     dataset = Dataset("DS1", client=client)
     dataset.add_entries(Entry("E_relax", client=client))                    # Entry objects or IDs
-    dataset.add_entries(query=Entries(client=client).of_type(simulationworkflowschema.SinglePoint))
+    dataset.add_entries(query=Entries(client=client).of_type(SinglePoint))
     print([entry.id for entry in dataset.entries])                       # a query: filter, to_table, …
     print(dataset.entries.to_table(F.entry_type))
     dataset.remove_entries("E_dos")

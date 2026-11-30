@@ -4,9 +4,10 @@ Read from https://nomad.example.org/nomad-oasis/api/v1 by the NOMAD Python SDK; 
 
 from typing import Annotated, Literal
 
-from nomad_python_api.models import basesections, data
 from nomad_python_api.schema import CustomSection, unit
 from nomad_python_api.units import Quantity
+from nomad.datamodel import data
+from nomad.datamodel.metainfo.basesections import v1 as basesections
 
 
 class Peak(CustomSection, data.ArchiveSection, name="hu_lab.schema_packages.xps.Peak"):

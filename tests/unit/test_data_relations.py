@@ -65,8 +65,12 @@ def test_referenced_by_is_a_search(client, server):
 
 def test_section_referenced_by_adds_the_path(client, server):
     system = Entry("E1", client=client).run[0].system[1]
-    assert system.referenced_by().query == {"and": [{"entry_references.target_entry_id": "E1"},
-                                                   {"entry_references.target_path": "/run/0/system/1"}]}
+    assert Entry("E1", client=client).referenced_by(path=system.m_path()).query == {
+        "and": [
+            {"entry_references.target_entry_id": "E1"},
+            {"entry_references.target_path": "/run/0/system/1"},
+        ]
+    }
 
 
 def test_refers_to_deduplicates_and_skips_itself(client, server):

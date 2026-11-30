@@ -10,9 +10,10 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from nomad_python_api import units as u
-from nomad_python_api.models import data, runschema
 from nomad_python_api.schema import CustomSection, Ref, unit
 from nomad_python_api.units import Quantity
+from nomad.datamodel import data
+from runschema.system import System
 
 CU_K_ALPHA = 1.5406 * u.angstrom               # the lab diffractometer's X-ray wavelength
 
@@ -23,7 +24,7 @@ class LabSample(CustomSection, data.EntryData):
     sample_id: str
     mass: Annotated[Quantity, unit("mg")]
     anneal_T: Annotated[Quantity, unit("kelvin")]
-    simulation: Ref[runschema.System]          # a structure computed in another project
+    simulation: Ref[System]                    # a structure computed in another project
 
 
 class Peak(CustomSection):

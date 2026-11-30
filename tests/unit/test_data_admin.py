@@ -11,13 +11,13 @@ from nomad_python_api.identity._user import User
 
 WORKFLOWS = {
     "W0": {"workflow2": {"m_def": "nomad.datamodel.metainfo.workflow.Workflow", "name": "root", "tasks": [
-        {"name": "first", "task": "../upload/archive/W1#/workflow2"},
-        {"name": "shared", "task": "../upload/archive/W2#/workflow2"},
-        {"name": "lost", "task": "../upload/archive/MISSING#/workflow2"},
+        {"name": "first", "section": "../upload/archive/W1#/workflow2"},
+        {"name": "shared", "section": "../upload/archive/W2#/workflow2"},
+        {"name": "lost", "section": "../upload/archive/MISSING#/workflow2"},
         {"name": "manual step"}]}},
     "W1": {"workflow2": {"m_def": "nomad.datamodel.metainfo.workflow.Workflow", "name": "middle", "tasks": [
-        {"name": "back", "task": "../upload/archive/W0#/workflow2"},
-        {"name": "again", "task": "../upload/archive/W2#/workflow2"}]}},
+        {"name": "back", "section": "../upload/archive/W0#/workflow2"},
+        {"name": "again", "section": "../upload/archive/W2#/workflow2"}]}},
     "W2": {"workflow2": {"m_def": "simulationworkflowschema.SinglePoint", "name": "leaf"}},
 }
 
@@ -139,4 +139,8 @@ def test_graph_depth_and_validation(client, server):
     assert [n.state for n in shallow.walk()[1:]] == ["truncated", "truncated", "truncated", "ok"]
     with pytest.raises(ValueError):
         client.data.entry("W0").workflow_graph(max_depth=-1)
+    bounded = client.data.entry("W0").workflow_graph(max_nodes=2)
+    assert len(bounded.walk()) == 2 and bounded.truncated
+    with pytest.raises(ValueError, match="max_nodes"):
+        client.data.entry("W0").workflow_graph(max_nodes=0)
     assert "flowchart LR" in graph.to_mermaid()

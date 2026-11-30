@@ -8,7 +8,7 @@ import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client
 from nomad_python_api import NomadClient, units
 from nomad_python_api.data import Condition, F, Table, field
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.models import basesections
+from nomad.datamodel.metainfo.basesections import v1 as basesections
 
 HITS = [{"entry_id": f"E{i}", "upload_id": "UP1", "mainfile": f"m{i}", "entry_type": "SinglePoint",
          "results": {"properties": {"electronic": {"band_gap": [{"value": 1.6e-19 * i}]}}}} for i in range(1, 4)]
@@ -119,7 +119,7 @@ def test_local_predicates_and_picks(client, server):
 def test_of_type_forms(client):
     by_class = client.data.entries.of_type(basesections.Activity).query
     assert by_class == {"section_defs.definition_qualified_name": "nomad.datamodel.metainfo.basesections.v1.Activity"}
-    assert client.data.entries.of_type(basesections.Activity._m_definition).query == by_class
+    assert client.data.entries.of_type(basesections.Activity.m_def).query == by_class
     assert client.data.entries.of_type("nomad.datamodel.metainfo.basesections.v1.Activity").query == by_class
     assert client.data.entries.of_type("my.custom.Thing").query == {
         "section_defs.definition_qualified_name": "my.custom.Thing"}
@@ -140,6 +140,9 @@ def test_table_exports(tmp_path, monkeypatch):
     table = Table(["a", "b"], [(1, 2.5), (None, [1.0, 2.0])])
     assert table.to_dicts() == [{"a": 1, "b": 2.5}, {"a": None, "b": [1.0, 2.0]}]
     assert table.to_csv(tmp_path / "t.csv").read_text().splitlines() == ["a,b", "1,2.5", ",\"[1, 2]\""]
+    with pytest.raises(FileExistsError):
+        table.to_csv(tmp_path / "t.csv")
+    table.to_csv(tmp_path / "t.csv", replace_existing=True)
     import builtins
 
     real_import = builtins.__import__

@@ -15,7 +15,7 @@ STRINGY = {
     r"query=\{": "a query dict; use F conditions",
     r"required=\{": "a required dict; use A paths or a list of F fields",
     r"metadata=\{": "a metadata edit dict; use the object methods (rename, add_member, metadata.x = …)",
-    r"of_type\([\"']": "a definition name; pass the class from nomad_python_api.models",
+    r"of_type\([\"']": "a definition name; pass the class from its native NOMAD schema package",
     r"entry_type=[\"']": "an entry type string; use of_type(Class)",
     r"\]\[[\"']": "chained string subscripts; use attributes",
     r"(?:archive|metadata|data|hit|record|result|package|values)\[[\"']": "a string subscript; use attributes",

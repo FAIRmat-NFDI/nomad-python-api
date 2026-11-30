@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from nomad.metainfo import MProxy
+
 from ..exceptions import AuthorizationError, EntryNotFoundError, RawFileNotFoundError
 
 if TYPE_CHECKING:
@@ -43,6 +45,7 @@ class WorkflowGraph:
     root: WorkflowNode
     nodes: dict[str, WorkflowNode]
     requests: int = 0
+    truncated: bool = False
 
     def walk(self) -> list[WorkflowNode]:
         """Every node, depth first, as printed."""
@@ -89,7 +92,8 @@ class WorkflowGraph:
         return "\n".join(dict.fromkeys(lines))
 
     def __repr__(self) -> str:
-        return f"<WorkflowGraph {self.root.name!r}: {len(self.walk())} nodes, {len(self.problems)} not followed>"
+        suffix = ", truncated" if self.truncated else ""
+        return f"<WorkflowGraph {self.root.name!r}: {len(self.walk())} nodes, {len(self.problems)} not followed{suffix}>"
 
 
 def _quote(text: str) -> str:
@@ -102,56 +106,72 @@ def _kind(section: Section) -> str:
 
 
 def _key(section: Section) -> str:
-    return f"{section.m_entry.id}:{section.m_path()}"
+    return f"{_entry(section).id}:{section.m_path()}"
+
+
+def _entry(section: Section) -> Entry:
+    context = section.m_root().m_context
+    entry = getattr(context, "_entry", None)
+    if entry is None:
+        raise ValueError("The native workflow section is not bound to an SDK entry.")
+    return entry
 
 
 def _links(section: Section, name: str) -> list[tuple[str, str]]:
     links = []
     for item in getattr(section, name, None) or []:
-        reference = item.section if "section" in item else None
+        reference = getattr(item, "section", None)
         if reference is not None:
-            links.append((item.name or name[:-1], _describe(reference, section.m_entry)))
+            links.append((item.name or name[:-1], _describe(reference, _entry(section))))
     return links
 
 
 def _describe(reference: ArchiveReference, entry: Entry) -> str:
     """``<entry id or mainfile>:<path>`` for a reference, without reading the target."""
-    from ._archive import _TARGET
-
-    target, _, fragment = str(reference).partition("#")
-    match = _TARGET.match(target) if target else None
-    where = entry.id if not target else (match["entry"] or match["mainfile"]) if match else target
+    text = getattr(reference, "m_proxy_value", str(reference))
+    target, _, fragment = text.partition("#")
+    where = entry.id if not target else target.rstrip("/").rsplit("/", 1)[-1]
     return f"{where}:{fragment}"
 
 
-def build(entry: Entry, *, max_depth: int = 10) -> WorkflowGraph:
+def build(entry: Entry, *, max_depth: int = 10, max_nodes: int = 1_000) -> WorkflowGraph:
     """The workflow graph below ``entry.workflow2``; referenced entries load one level at a time."""
     if type(max_depth) is not int or max_depth < 0:
         raise ValueError("max_depth must be a nonnegative whole number.")
+    if type(max_nodes) is not int or max_nodes < 1:
+        raise ValueError("max_nodes must be a positive whole number.")
     data = entry._data
     root_section = entry.workflow2
     root = _node(root_section, depth=0)
     nodes = {root.key: root}
     graph = WorkflowGraph(root, nodes)
+    node_count = 1
     frontier: list[tuple[WorkflowNode, Section, frozenset[str]]] = [(root, root_section, frozenset({root.key}))]
     while frontier:
         # Find every task target of this level, then read their workflow2 sections together.
         pending: list[tuple[WorkflowNode, Any, Entry | None, Exception | None, frozenset[str]]] = []
         for parent, section, ancestors in frontier:
             for task in getattr(section, "tasks", None) or []:
-                reference = task.task if "task" in task else None
+                if node_count + len(pending) >= max_nodes:
+                    graph.truncated = True
+                    break
+                reference = getattr(task, "section", None)
                 if reference is None:
                     pending.append((parent, task, None, None, ancestors))
                     continue
                 try:
-                    target_entry = reference._target_entry(str(reference).partition("#")[0]) \
-                        if str(reference).partition("#")[0] else section.m_entry
+                    text = getattr(reference, "m_proxy_value", str(reference))
+                    target = text.partition("#")[0]
+                    target_entry = data.entry(target.rstrip("/").rsplit("/", 1)[-1]) if target else _entry(section)
                     pending.append((parent, task, target_entry, None, ancestors))
                 except _UNREADABLE as error:
                     pending.append((parent, task, None, error, ancestors))
+            if graph.truncated:
+                break
         graph.requests += _prefetch([t for p, _, t, _, _ in pending if t is not None and p.depth < max_depth])
         frontier = []
         for parent, task, target_entry, error, ancestors in pending:
+            node_count += 1
             depth = parent.depth + 1
             name = task.name or "task"
             if target_entry is None:
@@ -164,7 +184,8 @@ def build(entry: Entry, *, max_depth: int = 10) -> WorkflowGraph:
                                                     depth, "truncated"))
                 continue
             try:
-                resolved = task.task.resolve()
+                reference = task.section
+                resolved = reference.m_proxy_resolve() if isinstance(reference, MProxy) else reference
             except _UNREADABLE:
                 parent.children.append(WorkflowNode(f"{target_entry.id}:?", name, "?", target_entry.id, depth,
                                                     "inaccessible"))
@@ -173,7 +194,7 @@ def build(entry: Entry, *, max_depth: int = 10) -> WorkflowGraph:
             if key in ancestors or key in nodes:
                 state = "cycle" if key in ancestors else "repeated"
                 parent.children.append(WorkflowNode(f"{key}#{state}", resolved.name or name, _kind(resolved),
-                                                    resolved.m_entry.id, depth, state, resolved))
+                                                    _entry(resolved).id, depth, state, resolved))
                 continue
             node = _node(resolved, depth=depth, name=name)
             nodes[key] = node
@@ -183,13 +204,14 @@ def build(entry: Entry, *, max_depth: int = 10) -> WorkflowGraph:
 
 
 def _node(section: Section, *, depth: int, name: str | None = None) -> WorkflowNode:
-    return WorkflowNode(_key(section), section.name or name or "workflow", _kind(section), section.m_entry.id, depth,
+    return WorkflowNode(_key(section), section.name or name or "workflow", _kind(section), _entry(section).id, depth,
                         "ok", section, inputs=_links(section, "inputs"), outputs=_links(section, "outputs"))
 
 
 def _prefetch(entries: list[Entry]) -> int:
     """Read ``workflow2`` of the entries that do not have it yet, in one archive query."""
-    missing = {e.id: e for e in entries if "workflow2" not in e.archive._values and "workflow2" not in e.archive._absent}
+    missing = {e.id: e for e in entries if "workflow2" not in e.archive._loaded and
+               "workflow2" not in e.archive._absent}
     if not missing:
         return 0
     data = next(iter(missing.values()))._data
@@ -199,5 +221,5 @@ def _prefetch(entries: list[Entry]) -> int:
         target = missing.get(record.entry_id)
         if target is not None:
             target._upload_id = record.upload_id
-            target.archive._store(record.archive, ["workflow2"])
+            target.archive._store(record.archive, wanted={"workflow2"}, complete=False)
     return 1

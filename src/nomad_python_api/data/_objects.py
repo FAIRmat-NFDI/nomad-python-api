@@ -473,8 +473,16 @@ class ProjectEntries:
 
     def __getitem__(self, entry_id: str) -> Entry:
         entry = self._project._data.entry(entry_id)
-        entry._upload_id = self._project.id
-        return entry
+        if entry._upload_id is not None:
+            if entry._upload_id == self._project.id:
+                return entry
+            raise KeyError(f"Entry {entry.id} does not belong to project {self._project.id}.")
+        from ._query import F
+
+        found = self.query.filter(F.entry_id == entry.id).first()
+        if found is None:
+            raise KeyError(f"Entry {entry.id} does not belong to project {self._project.id}.")
+        return found
 
     def __len__(self) -> int:
         page = next(self._project._data._client.uploads.list_entries(self._project.id, page_size=1).pages())
@@ -560,8 +568,10 @@ class Entry(_Bound):
     # ── changes to data ─────────────────────────────────────────────────────
     @property
     def unsaved_changes(self) -> dict[str, Any]:
-        """Changes made to ``entry.data`` that ``save_changes()`` will write, by archive path."""
-        return {"/" + "/".join(str(p) for p in path): value for path, value in self._changes.items()}
+        """The native data section when it has changed since loading, otherwise empty."""
+        if self._archive is not None and self._archive.changed("data"):
+            return {"/data": self.data.m_to_dict(with_meta=True)}
+        return {}
 
     def save_changes(self, *, wait: bool = True, timeout: float = 600) -> Entry:
         """Write changes to ``entry.data`` into the entry's ``.archive.json`` file; NOMAD reprocesses it."""
@@ -595,7 +605,7 @@ class Entry(_Bound):
         return self.archive.workflow2
 
     @property
-    def data(self) -> Section:
+    def data(self) -> Section | dict[str, Any]:
         """``archive.data``: schema-defined data, such as ELN entries and custom schemas."""
         return self.archive.data
 
@@ -606,17 +616,23 @@ class Entry(_Bound):
 
         return datasets_of(self)
 
-    def referenced_by(self, *, owner: str = "visible") -> EntryQuery:
+    def referenced_by(self, *, path: str | None = None, owner: str = "visible") -> EntryQuery:
         """The entries whose archives reference this entry, as a query (one search).
 
         NOMAD indexes every reference an archive makes (``entry_references``), so
         this finds, for example, every analysis or workflow that uses a sample or a
-        calculation, also in other projects. ``owner`` limits whose entries are searched.
+        calculation, also in other projects. Pass an archive ``path`` to match one
+        section within this entry. ``owner`` limits whose entries are searched.
         """
         from ._query import Entries, F
 
         query = Entries(client=self._data._client, owner=owner)
-        return query.filter(F.entry_references.target_entry_id == self.id)
+        target = F.entry_references.target_entry_id == self.id
+        if path is not None:
+            if not isinstance(path, str) or not path.startswith("/"):
+                raise ValueError("path must be an absolute archive path such as '/run/0/system/1'.")
+            target = target & (F.entry_references.target_path == path)
+        return query.filter(target)
 
     def refers_to(self) -> list[Entry]:
         """The other entries this entry's archive references, in order (from its metadata).
@@ -639,7 +655,7 @@ class Entry(_Bound):
         describes the data itself.
         """
         from .._describe import Description, Row, preview
-        from ..models._definitions import definition_of
+        from ._metainfo import definition_of
 
         metadata = self.metadata
         values = metadata._values
@@ -661,16 +677,17 @@ class Entry(_Bound):
                        if group[1])
         return Description(self.id, "entry", facts=tuple(fact for fact in facts if fact[1]), groups=groups)
 
-    def workflow_graph(self, *, max_depth: int = 10) -> WorkflowGraph:
-        """The tasks below ``workflow2``, followed across entries and projects, one request per level."""
+    def workflow_graph(self, *, max_depth: int = 10, max_nodes: int = 1_000) -> WorkflowGraph:
+        """The bounded task graph below ``workflow2``, followed across entries and projects."""
         from ._workflow import build
 
-        return build(self, max_depth=max_depth)
+        return build(self, max_depth=max_depth, max_nodes=max_nodes)
 
     def prefetch(self, *sections: Any) -> Entry:
-        """Read archive data now, in one request: top-level names (``"run"``), branches
-        (``A.run.calculation.energy``), or ``"*"`` for everything. Reading a part that
-        was not loaded later loads the rest of its top-level section once."""
+        """Read complete top-level archive branches now, or ``"*"`` for everything.
+
+        Use :meth:`ArchiveRoot.project` for a detached narrow projection.
+        """
         self.archive.m_load(*sections)
         return self
 
@@ -725,19 +742,21 @@ class Entry(_Bound):
 
 def _typed_metadata(entry: Entry, name: str, value: Any) -> Any:
     """Sections for nested metadata (``results``, ``optimade``, …), converted quantities otherwise."""
-    from ..models._definitions import convert_value, section_class
-    from ._archive import SectionList, _section
+    from ._metainfo import convert_value, section_class, sub_definition
+    from ._archive import _section
 
     metadata = section_class("nomad.datamodel.datamodel.EntryMetadata")
-    definition = metadata._m_definition if metadata is not None else None
+    definition = metadata.m_def if metadata is not None else None
     hint = "nomad.datamodel.results.Results" if name == "results" else (
-        definition.all_sub_sections[name].section if definition and name in definition.all_sub_sections else None)
+        sub_definition(definition.all_sub_sections[name]).qualified_name()
+        if definition and name in definition.all_sub_sections and sub_definition(definition.all_sub_sections[name])
+        else None)
     if isinstance(value, dict):
         return _section(entry, (name,), value, hint)
     if isinstance(value, list) and value and all(isinstance(item, dict) for item in value):
-        return SectionList(entry, (name,), value, hint)
+        return [_section(entry, (name, index), item, hint) for index, item in enumerate(value)]
     quantity = definition.all_quantities.get(name) if definition else None
-    if quantity is not None and (quantity.unit or quantity.type == "datetime"):
+    if quantity is not None:
         return convert_value(quantity, value)
     return value
 
@@ -793,19 +812,21 @@ class EntryMetadata:
         ``depth=1`` also describes the nested sections, such as ``results``.
         """
         from .._describe import Description, Row, preview, quantity_kind
-        from ..models._definitions import section_class, sub_kind
+        from ._metainfo import section_class, sub_kind
         from ._archive import Section, SectionList, describe_data
 
         cls = section_class("nomad.datamodel.datamodel.EntryMetadata")
-        definition = cls._m_definition if cls is not None else None
+        definition = cls.m_def if cls is not None else None
         rows, children = [], []
         for name in self._values:
             value = getattr(self, name)
             quantity = definition.all_quantities.get(name) if definition else None
             sub = definition.all_sub_sections.get(name) if definition else None
-            if isinstance(value, (Section, SectionList)):
+            if isinstance(value, Section) or (isinstance(value, list) and value and isinstance(value[0], Section)):
                 kind = sub_kind(sub) if sub else type(value).__name__
-                names = value.m_keys() if isinstance(value, Section) else [f"{len(value)} section{'' if len(value) == 1 else 's'}"]
+                names = list(value.m_to_dict()) if isinstance(value, Section) else [
+                    f"{len(value)} section{'' if len(value) == 1 else 's'}"
+                ]
                 rows.append(Row(name, kind, ", ".join(n for n in names if n != "m_def")))
                 if depth and isinstance(value, Section):
                     children.append(describe_data(value, depth=depth - 1))

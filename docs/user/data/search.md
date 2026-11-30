@@ -31,6 +31,9 @@ DOS calculation and workflow (`UPW`), and the lab entries (`UPL`).
 
 ## Before you start { #setup }
 
+Short IDs in the examples are CI fixtures; NOMAD generates real resource IDs. See
+[Identifiers, names, and paths](identifiers.md).
+
 ```python
 --8<-- "tests/snippets/data/test_search.py:search_setup"
 ```

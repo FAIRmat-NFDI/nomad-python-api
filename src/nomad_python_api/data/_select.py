@@ -13,7 +13,8 @@ from functools import lru_cache
 from typing import Any
 
 from .._core._typed import merge_required
-from ..models._definitions import QuantityDefinition, SectionDefinition, section_class
+from ._metainfo import (QuantityDefinition, SectionDefinition, section_class,
+                        sub_definition)
 
 _ROOT = "nomad.datamodel.datamodel.EntryArchive"
 _ENTRY_DATA = "nomad.datamodel.data.EntryData"
@@ -21,22 +22,24 @@ _ENTRY_DATA = "nomad.datamodel.data.EntryData"
 
 def _definition(name: str) -> SectionDefinition | None:
     cls = section_class(name)
-    return cls._m_definition if cls is not None else None
+    return cls.m_def if cls is not None else None
 
 
 @lru_cache(maxsize=4096)
 def _subclasses(qualified: str) -> tuple[SectionDefinition, ...]:
-    """Every generated definition that extends this one (including itself)."""
-    from ..models._generated._index import INDEX
-
+    """Every installed native definition that extends this one (including itself)."""
     base = section_class(qualified)
     if base is None:
         return ()
-    found = {}
-    for alias in INDEX:
-        cls = section_class(alias)
-        if cls is not None and issubclass(cls, base):
-            found[cls._m_definition.qualified_name] = cls._m_definition
+    found: dict[str, SectionDefinition] = {}
+    pending = [base.m_def]
+    while pending:
+        definition = pending.pop()
+        name = definition.qualified_name()
+        if name in found:
+            continue
+        found[name] = definition
+        pending.extend(definition.inheriting_sections)
     return tuple(found.values())
 
 
@@ -51,14 +54,14 @@ def _lookup(candidates: tuple[SectionDefinition, ...], name: str) -> tuple[Any, 
     sections: dict[str, SectionDefinition] = {}
     repeats = False
     for definition in candidates:
-        for each in _subclasses(definition.qualified_name) or (definition,):
+        for each in _subclasses(definition.qualified_name()) or (definition,):
             if name in each.all_quantities and quantity is None:
                 quantity = each.all_quantities[name]
             sub = each.all_sub_sections.get(name)
             if sub is not None:
-                target = _definition(sub.section)
+                target = sub_definition(sub)
                 if target is not None:
-                    sections[target.qualified_name] = target
+                    sections[target.qualified_name()] = target
                 repeats = repeats or sub.repeats
     if sections:
         return tuple(sections.values()), repeats
@@ -124,7 +127,7 @@ class ArchivePath:
         the description lists the others under ``may also be``.
         """
         from .._describe import Description
-        from ..models._definitions import describe_quantity, describe_section
+        from ._metainfo import describe_quantity, describe_section
 
         title = self.path or "EntryArchive"
         if isinstance(self._node, QuantityDefinition):
@@ -133,7 +136,7 @@ class ArchivePath:
         if not candidates:
             return Description(title, "archive path", text="NOMAD's definitions do not describe this path.")
         first = candidates[0]
-        others = sorted({d.name for c in candidates for d in (_subclasses(c.qualified_name) or (c,))} - {first.name})
+        others = sorted({d.name for c in candidates for d in (_subclasses(c.qualified_name()) or (c,))} - {first.name})
         facts = ()
         if others:
             shown = ", ".join(others[:8]) + (f", … ({len(others)} in all)" if len(others) > 8 else "")
@@ -196,7 +199,7 @@ def _nested(steps: tuple[tuple[str, int | None], ...], *, indices: bool = True) 
 
 def _is_data(definition: SectionDefinition) -> bool:
     data = section_class(_ENTRY_DATA)
-    return definition.cls is not None and data is not None and issubclass(definition.cls, data)
+    return definition.section_cls is not None and data is not None and issubclass(definition.section_cls, data)
 
 
 def prefetch_plan(items: tuple[Any, ...]) -> tuple[Any, list[str], set[str]]:

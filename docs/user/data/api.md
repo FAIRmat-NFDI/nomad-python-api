@@ -26,7 +26,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
 
     | Type | Kind | Purpose |
     | --- | --- | --- |
-    | [`Data`](#data), [`Project`](#project), [`Entry`](#entry), [`Entries`](#entry-query), [`EntryMetadata`](#entry-metadata) | Data objects | Constructors (`Project("UP1", client=client)`) or `client.data` |
+    | [`Data`](#data), [`Project`](#project), [`Entry`](#entry), [`Entries`](#entry-query), [`EntryMetadata`](#entry-metadata) | Data objects | Constructors (`Project(project_id, client=client)`) or `client.data` |
     | [`RawDir`](#raw-dir), [`RawFile`](#raw-file) | Data objects | Folders and files in a project |
     | [`Reference`](#reference) | Dataclass | A portable `nomad:` reference |
     | [`Section`](#section), [`SectionList`](#section-list), [`ArchiveRoot`](#archive-root), [`ArchiveReference`](#archive-reference) | Data objects | An entry's archive data |
@@ -203,32 +203,27 @@ Read an entry's archive as connected sections; see
 | --- | --- | --- |
 | `entry.archive` | The [`ArchiveRoot`](#archive-root); top-level sections load on first use | `entries:read` |
 | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
-| `entry.prefetch(*items)` | Reads in one request: top-level names (`"run"`), branches ([`A.run.calculation`](#archive-paths)), or `"*"`. A partly loaded section reads the rest of itself once when a name outside the branch is read. Returns the entry | `entries:read` |
+| `entry.prefetch(*items)` | Reads complete top-level branches (`"run"`, `"results"`) or `"*"` into the connected native archive. Use `entry.archive.project(A.… )` for a detached narrow projection. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
-| `entry.referenced_by(*, owner="visible")`, `section.referenced_by(...)` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry (or that section's path); uses NOMAD's `entry_references` index | `entries:read` |
+| `entry.referenced_by(*, path=None, owner="visible")` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry, optionally at one absolute archive path | `entries:read` |
 | `entry.refers_to()` | The entries this entry's archive references (from its metadata; targets read on use) | `entries:read` |
 | `Data(client=client).resolve("nomad:/uploads/…/archive/…#/path")` | The section, list, or value at that path | `entries:read` |
 
 ### Section { #section }
 
-Quantities and subsections are attributes (`section.energy`) and keys
-(`section["energy"]`). `name in section` checks presence.
+Archive descendants are native NOMAD `MSection` objects. Quantities and subsections
+are attributes (`section.energy`); exact behavior follows the installed Metainfo class.
 
 | Helper | Returns |
 | --- | --- |
-| `m_keys()` | Names present in the section, in archive order |
 | `m_path()` | The path, such as `/run/0/calculation/1` |
-| `m_parent` | The containing `Section`; `None` for the archive |
-| `m_entry` | The `Entry` |
-| `m_resolve(path)` | What lies at a relative path, or an absolute one starting with `/`; negative indices allowed |
-| `m_reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>#/path"` |
-| `m_to_dict()` | A plain copy of the stored data (values in their definitions' units) |
-| `m_definition` | The [`SectionDefinition`](#models), or `None` for unknown definitions |
+| `m_parent` | The containing native section; `None` for the native archive root |
+| `m_resolve(path)` | Native relative-path resolution |
+| `m_to_dict(with_meta=False)` | A plain representation of the section |
+| `m_def` | The canonical native NOMAD `Section` definition |
 
-Values are returned as `Section`, `SectionList`, `units.Quantity` (for quantities
-with a known unit), `ArchiveReference`, or the plain stored value. A missing name
-raises `AttributeError` (or `KeyError` for keys) that lists the names present.
-Sections compare equal when they are the same path of the same entry.
+Values are native `MSection`, `MSubSectionList`, Pint `Quantity`, `MProxy`, or plain
+values. An unavailable Oasis plugin section is exposed as an explicit mapping.
 
 ### SectionList { #section-list }
 
@@ -245,7 +240,8 @@ remembered as absent: `name in entry.archive` is `False` and attribute access ra
 
 ### ArchiveReference { #archive-reference }
 
-A `str` subclass holding the stored reference text. `resolve()` returns its target:
+The native NOMAD `MProxy`. `m_proxy_value` is the stored text and
+`m_proxy_resolve()` returns its target through the SDK context:
 
 | Text | Resolves within |
 | --- | --- |
@@ -260,23 +256,23 @@ Pickling an `ArchiveReference` gives a plain `str`.
 
 ## Typed models { #models .api-reference-section }
 
-`nomad_python_api.models` has one class per NOMAD section definition (892 from NOMAD
-2.0.1 and the bundled simulation schema plugins). Archive sections are instances of
-these classes; see [Typed data](typed-data.md).
+Model classes come directly from `nomad-lab` and its schema-plugin packages; see
+[Native typed data](typed-data.md). `nomad-python-api` orchestrates REST operations
+and returns those native objects rather than owning another model hierarchy.
 
-| Member | Description |
+| Native member | Description |
 | --- | --- |
-| `models.<module>` | Generated modules, loaded on first use: `datamodel`, `data`, `results`, `basesections`, `basesections_v2`, `eln`, `workflow`, `metainfo_common`, `simulation_legacy`, `runschema`, `simulationworkflowschema`, `nomad_simulations`, `metainfo` |
-| `models.get(name)` | The class for a name as written in `m_def` (qualified name, Python path, or short plugin form), or `None` |
-| `models.nomad_version()` | The NOMAD release the classes were generated from |
-| `cls._m_definition`, `section.m_definition` | A `SectionDefinition` |
+| `nomad.datamodel.EntryArchive` | Root archive class from `nomad-lab` |
+| `nomad.datamodel.results` | Core result classes |
+| `nomad.datamodel.metainfo.*` | Core ELN, base-section, and workflow classes |
+| `runschema.*` | Simulation run-schema classes |
+| `simulationworkflowschema.*` | Simulation workflow classes |
+| `nomad_simulations.*` | Newer simulation schema classes |
+| `cls.m_def`, `section.m_def` | The native NOMAD `Section` definition |
 
-`SectionDefinition` has `qualified_name`, `name`, `description`, `quantities` and
-`sub_sections` (own members), and `all_quantities` and `all_sub_sections` (including
-inherited ones). `QuantityDefinition` has `name`, `type` (`str`, `int`, `float`, `bool`,
-`datetime`, `enum`, `reference`, `json`, or `other`), `unit`, `shape`, `values` (for
-enums), and `description`. `SubSectionDefinition` has `name`, `section` (the qualified
-name), and `repeats`.
+Native definitions provide `qualified_name()`, `name`, `description`, `quantities`,
+`sub_sections`, `all_quantities`, `all_sub_sections`, bases, annotations, units,
+shapes, and type metadata.
 
 For a section of a known definition, a name the definition has but the archive leaves
 out reads as `None` (an empty `SectionList` if it repeats); a name it does not have
@@ -322,7 +318,8 @@ next to NOMAD's REST shapes:
 
 | Member | Description | Scope |
 | --- | --- | --- |
-| `system.download(*, format="cif", wrap_mode="original", destination=None)` | On systems in `run.system` and `results.material.topology` only: the structure file as bytes, or written to `destination` (returns the path). `format` is a `StructureFormat` (`CIF`, `XYZ`, `PDB`), `wrap_mode` a `WrapMode` (`ORIGINAL`, `WRAP`, `UNWRAP`) | `systems:read` |
+| `client.entries.get_system(entry, *, path, format="cif", wrap_mode="original")` | Structure bytes for a native system path | `systems:read` |
+| `client.entries.download_system(entry, *, path, destination, format=None, wrap_mode="original")` | Atomically writes the structure and returns the path | `systems:read` |
 
 ### Fields { #fields }
 
@@ -350,7 +347,7 @@ new query and send nothing.
 | Method | Description |
 | --- | --- |
 | `filter(*conditions, **equals)` | Adds conditions; keywords are equality on top-level fields |
-| `of_type(definition)` | Entries with a section of this definition or a subclass: a `models` class, a `SectionDefinition`, or a name |
+| `of_type(definition)` | Entries with a section of this definition or a subclass: a native NOMAD/plugin class, a `SectionDefinition`, or a name |
 | `where(predicate)` | A local filter run on each `Entry` after the search |
 | `sort_by(field, *, descending=False)`, `limit(n)`, `page_size(n)` | Order, maximum, request page size (default 50) |
 | iterate, `first()` | `Entry` objects |
@@ -366,7 +363,8 @@ new query and send nothing.
 ### Table { #table }
 
 `columns`, `rows`, `len()`, iteration over rows, `column(name)`, `to_dicts()`,
-`to_csv(path)`, and `to_pandas()` (needs pandas). Printing a table gives aligned text.
+`to_csv(path, *, replace_existing=False)`, and `to_pandas()` (needs pandas). CSV writes
+are atomic and refuse to replace an existing file unless requested. Printing a table gives aligned text.
 
 ## Custom schemas { #custom-schemas .api-reference-section }
 
@@ -376,16 +374,12 @@ See [Custom schemas and ELN data](custom-schemas.md).
 
 | Member | Description |
 | --- | --- |
-| `CustomSection` | Base of your section classes. Class keywords: `name` (section name; default the class name; for a plugin section its full class name, such as `"hu_lab.schema_packages.xps.XPSMeasurement"`), `strict` (default `True`: mismatches raise `SchemaMismatchError`; `False` warns). Subclasses inherit quantities, subsections, and `normalize()` |
-| `CustomSection.normalize(self)` | Override to fill derived values; runs locally on every section, subsections first, before `create_entry()` and `save_changes()` upload the data |
-| `normalize(section)` | Runs `normalize()` on a section and everything below it |
-| `unit(name)` | Marks a quantity's unit: `Annotated[Quantity, unit("mg")]` |
-| `Ref[cls]` | A reference quantity to sections of `cls` |
-| `registered(name)` | The class registered for a section name, or `None` |
+| `MSection`, `Section`, `Quantity`, `SubSection`, `Reference` | Re-exports of NOMAD's native Metainfo building blocks |
+| `normalize(section, archive=None, logger=None)` | Explicitly invokes the native section normalizer |
+| `unit(name)` | Parses a unit with NOMAD's Pint registry |
 
-Supported annotations: `str`, `int`, `float`, `bool`, `datetime`, `Literal[...]`,
-`Annotated[Quantity | float, unit(...)]`, `Ref[...]`, a section class (subsection),
-`list[...]` of these, and `X | None`.
+Define local/plugin classes with NOMAD's normal `m_def = Section(...)`, `Quantity(...)`,
+and `SubSection(...)` declarations. The SDK has no separate annotation schema language.
 
 ### Building and changing data { #data-changes }
 
@@ -423,8 +417,9 @@ Supported annotations: `str`, `int`, `float`, `bool`, `datetime`, `Literal[...]`
 | `reference(name or cls)` | The `m_def` data in this project uses |
 | `publish(*classes, file_name="schemas.archive.json", package_name=None, folder="", wait=True, timeout=600)` | Writes the classes as NOMAD definitions and returns the built classes |
 
-`SchemaMismatchError` (in `nomad_python_api.exceptions`) lists every difference between
-a class and NOMAD's schema in `problems`.
+`SchemaMismatchError` (in `nomad_python_api.exceptions`) lists incompatible declared
+names, value types, shapes, units, enums, references, and subsection cardinality in
+`problems`. A local class may intentionally declare only the fields its script uses.
 
 ## Administration { #administration .api-reference-section }
 
@@ -454,8 +449,9 @@ See [Administer projects and datasets](admin.md).
 
 ### Workflow graphs { #workflow-graph }
 
-`entry.workflow_graph(*, max_depth=10)` returns a `WorkflowGraph`: `root`, `nodes`,
-`walk()`, `problems`, `requests` (archive requests made), `to_mermaid()`, and a tree as
+`entry.workflow_graph(*, max_depth=10, max_nodes=1000)` returns a bounded `WorkflowGraph`: `root`, `nodes`,
+`walk()`, `problems`, `requests` (archive requests made), `truncated` (the node bound was
+reached), `to_mermaid()`, and a tree as
 `str()`. Each `WorkflowNode` has `key`, `name`, `kind`, `entry_id`, `depth`, `state`
 (`ok`, `truncated`, `inaccessible`, `cycle`, `repeated`), `section`, `children`, `inputs`,
 and `outputs` (`(name, "entry:path")` pairs).
@@ -664,7 +660,7 @@ To add entries to an existing dataset, edit the entries:
 | `info` | The typed `/info` reply ([`DeploymentInfo`](#info-operations)) |
 | `parsers` | A catalog of `Parser`: `name`, `full_name`, `id`, `description`, `plugin`, `built_in`, `aliases`, `mainfile_name_re`, `mainfile_mime_re`, `mainfile_contents_re`, `matches(path, *, contents=None)`; `parsers.for_file(path, *, contents=None)` |
 | `plugins` | A catalog of `Plugin`: `name`, `version`, `description`, `homepage`, `documentation`, `repository`, `entry_points` |
-| `schema_packages` | A catalog of `SchemaPlugin`: `name`, `id`, `module`, `description`, `plugin`; `sections(*, size=100)` (the package's classes that entries use, typed; one search), `section(name)` (one class by name or full name), `to_python(path=None, *, sections=None)` (a `schemas.py` for them), `describe()` (with entry counts) |
+| `schema_packages` | A catalog of deployment schema-plugin metadata. Exact Python types require the matching plugin wheel installed locally |
 | `apps`, `normalizers` | Catalogs of `App` (`path`, `label`, `category`) and `Normalizer` |
 | `codes` | `{code name: homepage}` |
 | `search_quantities(*, app="entries", dynamic=None, text=None, page_size=100)` | A catalog of `SearchQuantity` (`name`, `description`, `dtype`, `unit`, `dynamic`, `aggregatable`, `schema`) that an app searches; `dynamic=True` keeps those plugins' schemas define (`apps:read`) |
@@ -678,10 +674,8 @@ alias, and raises `KeyError` with suggestions; `get()`, `names`, `find(text)`, `
 
 | Call | Describes |
 | --- | --- |
-| `SectionClass.describe(*, inherited=True, depth=0)` | A class's definition: bases (`extends`), quantities, subsections |
-| `section.describe(*, inherited=True, depth=0)`, `section.m_describe(...)` | A section's values with units, its subsections, and its empty members |
-| `section_list.describe(*, inherited=True, depth=0)` | The items of a repeating subsection |
-| `definition.describe()` | A `SectionDefinition` or `QuantityDefinition` |
+| `SectionClass.m_def` | Native definition: bases, quantities, subsections, annotations |
+| `section.m_def`, `section.m_to_dict(with_meta=False)` | Native definition and stored values |
 | `entry.describe()`, `entry.metadata.describe(*, depth=0)`, `project.describe()`, `dataset.describe()` | The object |
 | `F.describe(*, depth=0)`, `F.<field>.describe(...)`, `A.<path>.describe(*, depth=0)` | Search fields and archive paths |
 
@@ -720,9 +714,10 @@ Access schema lookups through `client.metainfo`.
 `snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, and `data`, the
 package in NOMAD's JSON representation. `DefinitionNotFoundError` is raised when no
 stored package contains the definition; `SchemaNotFoundError` when the deployment has no
-installed class of that name. Data whose `m_def` names a class the SDK has no generated
-class for is typed from `get_schema()`, once per class and client; see
-[Oasis plugins](plugins.md).
+installed class of that name. Data whose `m_def` names an installed class uses that
+exact native class. When the plugin package is unavailable, the SDK preserves an
+explicit mapping; `get_schema()` remains available for metadata inspection but never
+produces or executes class code. See [Oasis plugins](plugins.md).
 
 ## Units { #units-reference .api-reference-section }
 
@@ -732,7 +727,7 @@ Import with `from nomad_python_api import units as u`.
 | --- | --- |
 | `u.eV`, `u.angstrom`, `u.kelvin`, … | Unit objects from the pint registry; combine with `*` and `/` |
 | `u.unit(value)` | A unit from a unit object or an expression such as `"eV / angstrom"` |
-| `u.Quantity(magnitude, unit)` | A value with its unit. Unit attributes (`q.eV`) convert within the same dimension; `to(unit)` returns a `Quantity`; `magnitude`, `unit`, `dimensionality`; comparisons and arithmetic with other quantities; for arrays `len(q)`, `q[i]` and `q[a:b]` (with the unit), and iteration |
+| `u.Quantity(magnitude, unit)` | A native NOMAD/Pint quantity. `to(unit)` converts; use `magnitude`, `units`, and `dimensionality`; comparisons and arithmetic require compatible units and the same registry |
 
 See [Units and quantities](units.md).
 

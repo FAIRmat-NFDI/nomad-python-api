@@ -3,7 +3,9 @@
 import pytest
 
 from nomad_python_api.data import Entries, Entry, F, Project
-from nomad_python_api.models import basesections, data, workflow
+from nomad.datamodel import data
+from nomad.datamodel.metainfo import workflow
+from nomad.datamodel.metainfo.basesections import v1 as basesections
 
 pytestmark = pytest.mark.snippet
 
@@ -74,7 +76,7 @@ def test_field_checks(client, capsys):
         print(error)
     # --8<-- [end:search_field_checks]
     assert lines(capsys) == [
-        "<Field results.properties.electronic.band_gap.value (float, joule)>",
+        "<Field results.properties.electronic.band_gap.value (m_float64(float64), joule)>",
         "results.material has no searchable field 'chemical_formula_hil'. "
         "Did you mean chemical_formula_hill, chemical_formula_iupac, chemical_formula_reduced?",
         "'DTF' is not an allowed value of results.method.method_name. Did you mean DFT?",
@@ -113,11 +115,13 @@ def test_conditions(client, capsys):
 def test_of_type(client, capsys):
     client, F, u = client
     # --8<-- [start:search_of_type]
-    from nomad_python_api.models import basesections, eln, simulationworkflowschema, workflow
+    from nomad.datamodel.metainfo import eln, workflow
+    from nomad.datamodel.metainfo.basesections import v1 as basesections
+    from simulationworkflowschema.single_point import SinglePoint
 
     print(ids(Entries(client=client).of_type(basesections.Activity)))            # every activity
     print(ids(Entries(client=client).of_type(eln.ELNSample)))                    # exactly this kind
-    print(ids(Entries(client=client).of_type(simulationworkflowschema.SinglePoint)))
+    print(ids(Entries(client=client).of_type(SinglePoint)))
     print(ids(Entries(client=client).of_type(workflow.Workflow)))   # by name
     # --8<-- [end:search_of_type]
     assert lines(capsys) == ["['E_analysis', 'E_anneal']", "['E_wafer']", "['E_dos']",
@@ -158,7 +162,7 @@ def test_get_values(client, capsys):
     print([[f"{gap:.3f}" for gap in entry_gaps] for entry_gaps in in_ev])
     print(Entries(client=client).filter(F.upload_id == "UPL").get_values(F.upload_create_time)[0])   # a datetime
     # --8<-- [end:search_values]
-    assert lines(capsys) == ["[[<Quantity 9.6e-20 J>]]", "[['0.599']]", "2026-11-20 09:00:00+00:00"]
+    assert lines(capsys) == ["[[Quantity(9.6e-20, \"joule\")]]", "[['0.599']]", "2026-11-20 09:00:00+00:00"]
 
 
 def test_table(client, capsys):
@@ -224,7 +228,8 @@ def test_prefetch(client, nomad_data, capsys):
     # --8<-- [start:search_prefetch]
     vasp = Entries(client=client).filter(F.results.method.simulation.program_name == "VASP")
     for entry in vasp.prefetch("run"):                        # one archive request per page
-        print(entry.id, f"{entry.run[0].calculation[-1].energy.total.value.eV:.4f} eV")
+        energy = entry.run[0].calculation[-1].energy.total.value.to(u.eV).magnitude
+        print(entry.id, f"{energy:.4f} eV")
     # --8<-- [end:search_prefetch]
     assert lines(capsys) == ["E_relax -10.8003 eV", "E_dos -10.8012 eV"]
     assert sum(path == "/entries/archive/query" for _, path in nomad_data.requests) == 1

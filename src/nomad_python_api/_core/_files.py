@@ -50,8 +50,16 @@ def _move_without_replacing(temporary: str, path: Path) -> None:
     except FileExistsError:
         raise FileExistsError(f"{path} exists. Pass replace_existing=True to replace it.") from None
     except OSError:
-        if path.exists():
+        try:
+            reservation = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
             raise FileExistsError(f"{path} exists. Pass replace_existing=True to replace it.") from None
-        os.replace(temporary, path)
+        os.close(reservation)
+        try:
+            os.replace(temporary, path)
+        except BaseException:
+            with suppress(FileNotFoundError):
+                os.unlink(path)
+            raise
         return
     os.unlink(temporary)

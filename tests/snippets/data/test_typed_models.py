@@ -1,133 +1,79 @@
-"""CI-tested examples for "Typed data: NOMAD's data model"."""
+"""Executable examples showing that SDK data is native NOMAD data."""
 
-import pytest
-
-from nomad_python_api import units as u
-from nomad_python_api.data import Entry
-
-pytestmark = pytest.mark.snippet
+from nomad.metainfo import MSection
 
 
-def lines(capsys):
-    return capsys.readouterr().out.splitlines()
+def test_model_package_ownership():
+    # --8<-- [start:model_packages]
+    from nomad.datamodel import EntryArchive
+    from nomad.datamodel.metainfo.eln import ELNSample
+    from nomad_simulations.schema_packages.general import Simulation
+    from runschema.calculation import Calculation
+    from simulationworkflowschema.single_point import SinglePoint
+
+    model_types = (EntryArchive, ELNSample, Calculation, SinglePoint, Simulation)
+    assert all(model_type.m_def is not None for model_type in model_types)
+    # --8<-- [end:model_packages]
 
 
-@pytest.fixture
-def client(nomad_data, capsys):
-    # --8<-- [start:typed_setup]
-    import os
-
-    from nomad_python_api import NomadClient
-    from nomad_python_api import units as u
-    from nomad_python_api.data import Entry
-    from nomad_python_api.identity import BearerTokenCredential
-
-    client = NomadClient(credential=BearerTokenCredential(os.environ["NOMAD_PAT"]))
-    # --8<-- [end:typed_setup]
-    with client:
-        yield client
-    capsys.readouterr()
-
-
-def test_classes(client, capsys):
+def test_native_archive_classes(client, capsys):
     # --8<-- [start:typed_classes]
-    entry = Entry("E_relax", client=client)
-    for section in (entry.run[0], entry.run[0].system[-1].atoms, entry.workflow2, entry.results.material):
-        print(f"{type(section).__name__:22} {section.m_definition.qualified_name}")
+    from nomad.datamodel import EntryArchive
+    from runschema.run import Run
+
+    entry = client.data.entry("E_relax")
+    entry.prefetch("run")
+
+    print(isinstance(entry.archive.native, EntryArchive))
+    print(isinstance(entry.run[0], Run))
+    print(entry.run[0].m_def.qualified_name())
     # --8<-- [end:typed_classes]
-    assert lines(capsys) == [
-        "Run                    runschema.run.Run",
-        "Atoms                  runschema.system.Atoms",
-        "GeometryOptimization   simulationworkflowschema.geometry_optimization.GeometryOptimization",
-        "Material               nomad.datamodel.results.Material",
-    ]
+
+    assert capsys.readouterr().out.splitlines() == ["True", "True", "runschema.run.Run"]
 
 
-def test_isinstance(client, capsys):
-    # --8<-- [start:typed_isinstance]
-    from nomad_python_api.models import basesections, eln, simulationworkflowschema, workflow
+def test_direct_imports_are_exact(client):
+    # --8<-- [start:typed_import]
+    from runschema.calculation import Calculation
 
-    analysis = Entry("E_analysis", client=client).data
-    print(isinstance(analysis, eln.ELNAnalysis))           # exactly this definition
-    print(isinstance(analysis, basesections.Analysis))     # its base section
-    print(isinstance(analysis, basesections.Activity))     # every activity: analyses, processes, …
-    print(isinstance(analysis, basesections.Entity))       # samples and instruments are entities
-    relax = Entry("E_relax", client=client).workflow2
-    print(isinstance(relax, simulationworkflowschema.GeometryOptimization), isinstance(relax, workflow.Workflow))
-    # --8<-- [end:typed_isinstance]
-    assert lines(capsys) == ["True", "True", "True", "False", "True True"]
+    calculation = client.data.entry("E_relax").run[0].calculation[-1]
+    assert type(calculation) is Calculation
+    assert calculation.m_def is Calculation.m_def
+    # --8<-- [end:typed_import]
 
 
-def test_inheritance(client, capsys):
-    # --8<-- [start:typed_mro]
-    from nomad_python_api.models import eln
-
-    print([cls.__name__ for cls in eln.ELNSample.__mro__[:6]])
-    # --8<-- [end:typed_mro]
-    assert lines(capsys) == ["['ELNSample', 'CompositeSystem', 'System', 'Entity', 'BaseSection', 'EntryData']"]
-
-
-def test_definition(client, capsys):
+def test_native_units_and_definitions(client, capsys):
     # --8<-- [start:typed_definition]
-    atoms = Entry("E_relax", client=client).run[0].system[-1].atoms
-    for name in ("labels", "positions", "lattice_vectors", "periodic"):
-        q = atoms.m_definition.all_quantities[name]
-        print(f"{name:16} {q.type:6} {q.unit or '-':8} shape={q.shape}")
+    from nomad_python_api import units as u
+
+    calculation = client.data.entry("E_relax").run[0].calculation[-1]
+    energy = calculation.energy.total.value
+    definition = type(calculation).m_def
+
+    print(energy.to(u.eV))
+    print(definition.all_sub_sections["energy"].sub_section.name)
+    print(definition.all_quantities["n_scf_iterations"].type)
     # --8<-- [end:typed_definition]
-    assert lines(capsys) == [
-        "labels           str    -        shape=('n_atoms',)",
-        "positions        float  meter    shape=('n_atoms', 3)",
-        "lattice_vectors  float  meter    shape=(3, 3)",
-        "periodic         bool   -        shape=(3,)",
-    ]
+
+    output = capsys.readouterr().out
+    assert "electron_volt" in output and "Energy" in output
 
 
-def test_describe(client, capsys):
-    # --8<-- [start:typed_describe]
-    identifiers = Entry("E_wafer", client=client).data.sample_identifiers
-    print(identifiers.m_definition.description)
-    print("institute:", identifiers.m_definition.all_quantities["institute"].description)
-    # --8<-- [end:typed_describe]
-    out = lines(capsys)
-    assert out[0].startswith("A base section that can be used to generate readable IDs.")
-    assert out[1] == "institute: Alias/short name of the home institute of the owner, i.e. *HZB*."
-
-
-def test_unset_values(client, capsys):
+def test_unset_native_values_are_none(client):
     # --8<-- [start:typed_unset]
-    calculation = Entry("E_relax", client=client).run[0].calculation[-1]
-    print(calculation.stress)                 # a subsection the schema defines, not in this archive
-    print(calculation.energy.fermi)           # a quantity the schema defines, not set
-    print(len(calculation.eigenvalues))       # a repeating subsection: an empty list
+    run = client.data.entry("E_relax").run[0]
+    assert run.time_run is None
     # --8<-- [end:typed_unset]
-    assert lines(capsys) == ["None", "None", "0"]
 
 
-def test_types(client, capsys):
-    # --8<-- [start:typed_values]
-    process = Entry("E_anneal", client=client).data
-    print(type(process.datetime).__name__, process.datetime.isoformat())       # datetime
-    print(process.end_time - process.datetime)                                 # timedelta
-    print([f"{step.duration.to(u.min).magnitude:.0f} min" for step in process.steps])   # seconds → minutes
-    # --8<-- [end:typed_values]
-    assert lines(capsys) == ["datetime 2026-11-21T08:00:00+00:00", "2:30:00", "['10 min', '60 min', '80 min']"]
+def test_unknown_schema_is_mapping_or_native(client):
+    # --8<-- [start:typed_unknown]
+    value = client.data.entry("E_sample").data
 
+    if isinstance(value, MSection):
+        print(value.m_def.qualified_name())
+    else:
+        print(value["sample_id"])
+    # --8<-- [end:typed_unknown]
 
-def test_get_class(client, capsys):
-    # --8<-- [start:typed_get]
-    from nomad_python_api import models
-
-    cls = models.get("simulationworkflowschema.GeometryOptimization")    # the name archives use in m_def
-    print(cls.__name__, cls.__module__.rsplit(".", 1)[-1], models.nomad_version())
-    # --8<-- [end:typed_get]
-    assert lines(capsys) == ["GeometryOptimization simulationworkflowschema 2.0.1"]
-
-
-def test_unknown_definitions(client, capsys):
-    # --8<-- [start:typed_custom]
-    data = Entry("E_sample", client=client).data        # a custom schema from a YAML file in the project
-    print(type(data).__name__, data.m_def)           # a class built from the project's schema
-    print(data.mass, [cls.__name__ for cls in type(data).__mro__[1:3]])
-    # --8<-- [end:typed_custom]
-    assert lines(capsys) == ["LabSample ../upload/raw/schema.archive.yaml#/definitions/section_definitions/0",
-                             "<Quantity 12.5 mg> ['EntryData', 'ArchiveSection']"]
+    assert isinstance(value, (MSection, dict))

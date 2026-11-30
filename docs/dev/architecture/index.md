@@ -15,7 +15,7 @@ flowchart LR
         Client --> DataOps["Data operation groups<br/>uploads · raw · entries · datasets · metainfo"]
         Client --> Objects["client.data objects<br/>projects · files · entries · archive · queries"]
         Objects --> DataOps
-        Objects -.-> Models["Typed models<br/>(generated from NOMAD)"]
+        Objects -.-> Models["Native NOMAD models<br/>(optional data extra)"]
         Group --> Pipeline["Shared request pipeline"]
         DataOps --> Pipeline
         Pipeline --> Pool["Client-owned HTTPS pool"]
@@ -37,8 +37,7 @@ The client application and the chosen deployment are separate trust boundaries. 
 | `nomad_python_api/identity/` | Bearer credential, identity operations, account model, and public identity exports. |
 | `nomad_python_api/uploads/`, `raw/`, `entries/`, `datasets/`, `metainfo/`, `ownership/` | REST-aligned data and ownership operation groups with typed models and errors. |
 | `nomad_python_api/data/` | Data objects: projects, files, entries, archive sections, queries, datasets, workflow graphs, custom schemas. |
-| `nomad_python_api/models/`, `schema.py`, `units.py` | Typed classes generated from NOMAD's definitions, declarations for a user's `schemas.py`, and unit-aware quantities. |
-| `tools/codegen/` | The two-step generator of `models/_generated` and its committed NOMAD snapshot. |
+| `nomad_python_api/models/`, `schema.py`, `units.py` | Facades over native `nomad-lab`, Metainfo, plugin, and Pint objects from the optional `data` extra. |
 | `nomad_python_api/_core/` | Deployment URL validation, shared operation records, local scope policy, and HTTP response handling. |
 | `nomad_python_api/_scopes.py` and `exceptions.py` | Shared scope names and the exception types callers use across features. |
 | `tests/unit/` and `tests/snippets/` | Offline behavior and OpenAPI contract tests, and the runnable examples used in the user docs (the data examples run against a stateful fake of NOMAD's data routes). |

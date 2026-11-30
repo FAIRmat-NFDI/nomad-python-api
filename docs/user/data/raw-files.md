@@ -24,6 +24,9 @@ UP1
 
 ## Before you start { #setup }
 
+Short IDs in the examples are readable CI fixtures. NOMAD generates real project and
+entry IDs; see [Identifiers, names, and paths](identifiers.md).
+
 Every example on this page runs after these lines. Set `NOMAD_PAT` to a token from
 your deployment.
 
@@ -31,7 +34,7 @@ your deployment.
 --8<-- "tests/snippets/data/test_raw_files.py:files_setup"
 ```
 
-`Project("UP1", client=client)` sends no request. Close the client with `client.close()`
+`Project(project_id, client=client)` sends no request. Close the client with `client.close()`
 when you are done, or use `with NomadClient(...) as client:`.
 
 Most examples show several tabs. The tabs are **equivalent ways** to do the same

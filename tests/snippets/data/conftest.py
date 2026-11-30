@@ -54,6 +54,16 @@ OASIS_INFO = json.loads((OASIS / "info.json").read_text(encoding="utf-8"))
 OASIS_SCHEMAS = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (OASIS / "schemas").glob("*.json")}
 
 
+@pytest.fixture
+def client(nomad_data):
+    """Authenticated client shared by concise data-guide examples."""
+    from nomad_python_api import NomadClient
+    from nomad_python_api.identity import BearerTokenCredential
+
+    with NomadClient(credential=BearerTokenCredential("example-pat")) as value:
+        yield value
+
+
 def _archives(projects):
     return {path.stem.removeprefix("archive_"): json.loads(path.read_text(encoding="utf-8"))
             for _, folder, _ in projects.values() for path in folder.glob("archive_*.json")}
@@ -116,7 +126,7 @@ def _matches(entry, query):
 
 def _plugin_names(name, schemas):
     """A plugin class and all the definitions it extends, from its JSON Schema (as NOMAD indexes them)."""
-    from nomad_python_api import models
+    from nomad_python_api.data._metainfo import section_class
 
     found, todo = set(), [name]
     while todo:
@@ -124,7 +134,7 @@ def _plugin_names(name, schemas):
         if current in found:
             continue
         found.add(current)
-        cls = models.get(current)
+        cls = section_class(current)
         if cls is not None:
             found |= {k._m_definition.qualified_name for k in cls.__mro__ if "_m_definition" in vars(k)}
             continue
@@ -136,22 +146,26 @@ def _plugin_names(name, schemas):
 
 def _section_defs(archive, schemas=None):
     """NOMAD indexes every definition an archive uses, with its base definitions."""
-    from nomad_python_api import models
+    from nomad_python_api.data._metainfo import section_class
 
     names, direct = set(), set()
     for key in ("data", "workflow2"):
         m_def = (archive.get(key) or {}).get("m_def")
-        if schemas and isinstance(m_def, str) and models.get(m_def) is None and (
+        if schemas and isinstance(m_def, str) and section_class(m_def) is None and (
                 m_def in schemas or any(m_def in d.get("$defs", {}) for d in schemas.values())):
             names |= _plugin_names(m_def, schemas)
             direct.add(m_def)
             continue
-        cls = models.get(m_def) if isinstance(m_def, str) else None
+        cls = section_class(m_def) if isinstance(m_def, str) else None
         if cls is None and key == "data" and archive.get("data"):
-            cls = models.get("nomad.datamodel.data.EntryData")       # custom schemas extend EntryData
+            cls = section_class("nomad.datamodel.data.EntryData")   # custom schemas extend EntryData
         if cls is not None:
-            names |= {k._m_definition.qualified_name for k in cls.__mro__ if "_m_definition" in vars(k)}
-            direct.add(cls._m_definition.qualified_name)
+            names |= {
+                k.m_def.qualified_name()
+                for k in cls.__mro__
+                if "m_def" in vars(k) and getattr(k.m_def, "qualified_name", None)
+            }
+            direct.add(cls.m_def.qualified_name())
     if archive.get("run"):
         names.add("runschema.run.Run")
         direct.add("runschema.run.Run")
@@ -221,9 +235,9 @@ _DTYPES = {"float": "float", "int": "int", "str": "string", "bool": "boolean", "
 
 def _plugin_spec(name, schemas):
     """The JSON Schema of a plugin class (one without a generated class) the deployment serves, or None."""
-    from nomad_python_api import models
+    from nomad_python_api.data._metainfo import section_class
 
-    if models.get(name) is not None:
+    if section_class(name) is not None:
         return None
     return schemas.get(name) or next((d["$defs"][name] for d in schemas.values() if name in d.get("$defs", {})), None)
 

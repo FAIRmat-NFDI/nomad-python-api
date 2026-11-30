@@ -10,7 +10,7 @@ from nomad_python_api._core._typed import archive_required, metadata_required, o
 from nomad_python_api.data import A, Entries, Entry, F, Selection
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.metainfo import PackageDefinitionResponse
-from nomad_python_api.models import results
+from nomad.datamodel import results
 
 ARCHIVE = {"run": [{"program": {"name": "VASP"}, "calculation": [
     {"energy": {"total": {"value": -1.6e-19}}, "n_scf_iterations": 5},
@@ -119,30 +119,32 @@ def test_operations_take_typed_inputs(client, server):
     assert server[-1][1]["query"] == {"upload_id": "UP1"}
 
 
-def test_partial_loading_completes_on_demand(client, server):
-    entry = Entry("E1", client=client).prefetch(A.run.calculation.energy)
+def test_narrow_projection_is_detached_from_connected_archive(client, server):
+    entry = Entry("E1", client=client)
+    with pytest.raises(ValueError, match="detached narrow projection"):
+        entry.prefetch(A.run.calculation.energy)
+
+    projected = entry.archive.project(A.run.calculation.energy)
     assert server[-1][1]["required"] == {"run": {"calculation": {"energy": "*"}}}
-    calculation = entry.run[0].calculation[-1]
-    assert calculation.energy.total.value.unit == units.unit("joule")
-    assert len([b for b in server if b[0].endswith("/archive/query")]) == 1      # still one request
-    assert entry.run[0].program.name == "VASP"                                    # not loaded: loads run once
+    assert projected.run[0].calculation[-1].energy.total.value.units == units.unit("joule")
+
+    assert entry.run[0].program.name == "VASP"
     assert server[-1][1]["required"] == {"run": "*"}
-    assert calculation.n_scf_iterations == 3                                      # same object sees it
-    assert len([b for b in server if b[0].endswith("/archive/query")]) == 2
-    entry.prefetch("run")                                                         # already complete
-    assert len([b for b in server if b[0].endswith("/archive/query")]) == 2
 
 
-def test_partial_loading_with_indices_loads_whole_lists(client, server):
-    entry = Entry("E1", client=client).prefetch(A.run[0].calculation[-1].energy)
+def test_projection_with_indices_loads_whole_lists(client, server):
+    projected = Entry("E1", client=client).archive.project(A.run[0].calculation[-1].energy)
     assert server[-1][1]["required"] == {"run": {"calculation": {"energy": "*"}}}   # indices dropped
-    assert entry.run[0].calculation[-1].energy.total.value.magnitude == -1.7e-19
+    assert projected.run[0].calculation[-1].energy.total.value.magnitude == -1.7e-19
 
 
 def test_query_prefetch_takes_paths(client, server):
-    for entry in Entries(client=client).prefetch(A.results.material):
+    with pytest.raises(ValueError, match="complete top-level branches"):
+        next(Entries(client=client).prefetch(A.results.material))
+
+    for entry in Entries(client=client).prefetch(A.results):
         assert entry.results.material.chemical_formula_hill == "Si2"
-    assert server[-1][1]["required"] == {"results": {"material": "*"}}
+    assert server[-1][1]["required"] == {"results": "*"}
 
 
 def test_typed_metadata(client, server):
@@ -163,4 +165,6 @@ def test_schema_package_definitions():
         {"name": "mass", "type": {"type_kind": "numpy", "type_data": "float64"}, "unit": "milligram"}]}]})
     (section,) = package.section_definitions
     assert package.name == "Lab" and section.name == "S"
-    assert (section.quantities["mass"].type, section.quantities["mass"].unit) == ("float", "milligram")
+    mass = section.all_quantities["mass"]
+    assert str(mass.unit) == "milligram"
+    assert "float64" in str(mass.type)

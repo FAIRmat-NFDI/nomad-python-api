@@ -10,3 +10,6 @@ site/
 .pytest-tmp*/
 .wheel-smoke*/
 .pytest-review*/
+/.pytest-*/
+/.base-smoke/
+/.data-smoke/

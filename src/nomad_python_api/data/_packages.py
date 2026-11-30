@@ -121,8 +121,8 @@ class SchemaPackage(_Bound):
             facts.append(("definition ID", self.id))
         rows = []
         for cls in self.sections:
-            definition = cls._m_definition
-            bases = [b._m_definition.name for b in cls.__bases__ if "_m_definition" in vars(b)]
+            definition = cls.m_def
+            bases = [b.m_def.name for b in cls.__bases__ if hasattr(b, "m_def")]
             rows.append(Row(cls.__name__, ", ".join(bases), f"{len(definition.quantities)} quantities",
                             definition.description))
         return Description(self.name, "schema package", facts=tuple(facts), groups=(("Sections", tuple(rows)),))
@@ -158,7 +158,7 @@ class Schema(_Bound):
     @property
     def section(self) -> type:
         """The typed class for this definition."""
-        from ..models._definitions import section_class
+        from ._metainfo import section_class
 
         cls = section_class(self.name) or self._data._plugins.lookup(self.name)
         if cls is None:
@@ -185,7 +185,9 @@ class Schema(_Bound):
         return split_schema_url(str(self.json_schema().get("$id") or ""))[1]
 
     def describe(self, *, inherited: bool = True, depth: int = 0) -> Description:
-        return self.section.describe(inherited=inherited, depth=depth)
+        from ._metainfo import describe_section
+
+        return describe_section(self.section.m_def, inherited=inherited, depth=depth)
 
     def __repr__(self) -> str:
         return f"<Schema {self.name}>"
@@ -195,10 +197,10 @@ def _qualified_name(target: object) -> str:
     if isinstance(target, Schema):
         return target.name
     if isinstance(target, type):
-        definition = vars(target).get("_m_definition") or getattr(target, "_m_definition", None)
+        definition = getattr(target, "m_def", None)
         if definition is None:
             raise TypeError(f"{target.__name__} is not a section class.")
-        name = definition.qualified_name
+        name = definition.qualified_name()
     elif isinstance(target, str):
         name = target.split("@", 1)[0]
     else:
