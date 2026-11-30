@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Peak",
+  "description": "One fitted component of a core-level region.",
+  "type": "object",
+  "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak@e0ea25b230eb54aa70b8bdfae779db8a0cb923ce",
+  "allOf": [
+    {
+      "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/nomad.datamodel.data.ArchiveSection@2eb208368b76202ab075cda549d5a48777a6a131",
+      "description": "ArchiveSection : base section"
+    }
+  ],
+  "properties": {
+    "label": {
+      "description": "The chemical state the component is assigned to.",
+      "nomad_type": "str",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.label@861b96cfcd164d1af92ea34f425c68d0aa562260",
+      "type": "string"
+    },
+    "position": {
+      "description": "Binding energy of the peak maximum.",
+      "nomad_type": "float64",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.position@30c88cbfae2f3184a5e5faf19c4056f1ece2f05c",
+      "type": "number",
+      "unit": "electron_volt"
+    },
+    "fwhm": {
+      "description": "Full width at half maximum.",
+      "nomad_type": "float64",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.fwhm@50eff81339489098326210b5aebef2c086cf7940",
+      "type": "number",
+      "unit": "electron_volt"
+    },
+    "area": {
+      "description": "Integrated area after background subtraction, in counts times eV.",
+      "nomad_type": "float64",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.area@2ad3d9c557cfa83473089a0647854993cbcbc4f1",
+      "type": "number"
+    }
+  },
+  "$defs": {}
+}

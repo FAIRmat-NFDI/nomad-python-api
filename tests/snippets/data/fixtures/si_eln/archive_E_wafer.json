@@ -1,0 +1,16 @@
+{
+  "metadata": {"entry_id": "E_wafer", "upload_id": "UPL", "mainfile": "wafer_02.archive.yaml",
+               "parser_name": "parsers/archive", "entry_type": "ELNSample"},
+  "results": {"material": {"elements": ["Si"], "n_elements": 1}, "eln": {"sections": ["ELNSample"], "lab_ids": ["HU-hd-20261120-W-02"]}},
+  "data": {
+    "m_def": "nomad.datamodel.metainfo.eln.ELNSample",
+    "name": "Si wafer W-02",
+    "datetime": "2026-11-20T09:30:00+00:00",
+    "lab_id": "HU-hd-20261120-W-02",
+    "description": "Float-zone Si(100) wafer, 10 x 10 mm, one side polished.",
+    "tags": ["wafer", "float-zone"],
+    "sample_identifiers": {"owner": "hd", "institute": "HU Berlin", "short_name": "W-02",
+                           "datetime": "2026-11-20T09:30:00+00:00", "lab_id": "HU-hd-20261120-W-02"},
+    "elemental_composition": [{"element": "Si", "atomic_fraction": 1.0, "mass_fraction": 1.0}]
+  }
+}

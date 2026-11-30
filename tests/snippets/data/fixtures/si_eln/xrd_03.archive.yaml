@@ -1,0 +1,10 @@
+# An XRD scan of sample W-03 (Cu Kα), with three fitted Si peaks.
+data:
+  m_def: '../upload/raw/schema.archive.yaml#/definitions/section_definitions/1'
+  sample: '../upload/archive/mainfile/sample_03.archive.yaml#data'
+  method: XRD
+  measured_at: '2026-11-26T15:10:00+00:00'
+  peaks:
+    - {position: 28.44, intensity: 1.0}     # Si(111), degrees 2θ
+    - {position: 47.30, intensity: 0.55}    # Si(220)
+    - {position: 56.12, intensity: 0.30}    # Si(311)

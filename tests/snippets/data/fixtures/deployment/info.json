@@ -1,0 +1,206 @@
+{
+  "version": "2.0.1",
+  "deployment": "nomad-prod",
+  "oasis": false,
+  "parsers": [
+    "archive",
+    "tabular",
+    "electronicparsers:vasp_parser_entry_point",
+    "electronicparsers:quantumespresso_parser_entry_point",
+    "nomad_external_eln_integrations.parsers:eln_parser_entry_point",
+    "vasp",
+    "quantumespresso"
+  ],
+  "metainfo_packages": [
+    "general",
+    "common",
+    "public",
+    "runschema",
+    "simulationworkflowschema"
+  ],
+  "codes": [
+    {
+      "code_name": "VASP",
+      "code_homepage": "https://www.vasp.at/"
+    }
+  ],
+  "normalizers": [
+    "MetainfoNormalizer",
+    "SystemNormalizer",
+    "ResultsNormalizer"
+  ],
+  "plugin_entry_points": [
+    {
+      "id": "electronicparsers:vasp_parser_entry_point",
+      "id_url_safe": "electronicparsers-vasp_parser_entry_point",
+      "entry_point_type": "parser",
+      "name": "parsers/vasp",
+      "description": "NOMAD parser for VASP.",
+      "plugin_package": "electronicparsers",
+      "execution_order": 0,
+      "level": 0,
+      "matching_order": 0,
+      "aliases": [
+        "parsers/vasp"
+      ],
+      "mainfile_contents_re": "^\\s*<\\?xml version=\"1\\.0\" encoding=\"ISO-8859-1\"\\?>\\s*?\\s*<modeling>?\\s*<generator>?\\s*<i name=\"program\" type=\"string\">\\s*vasp\\s*</i>?|^\\svasp[\\.\\d]+.+?(?:\\(build|complex)[\\s\\S]+?executed on",
+      "mainfile_name_re": ".*[^/]*xml[^/]*",
+      "mainfile_mime_re": "(application/.*)|(text/.*)",
+      "mainfile_alternative": true,
+      "supported_compressions": [
+        "gz",
+        "bz2",
+        "xz"
+      ]
+    },
+    {
+      "id": "electronicparsers:quantumespresso_parser_entry_point",
+      "id_url_safe": "electronicparsers-quantumespresso_parser_entry_point",
+      "entry_point_type": "parser",
+      "name": "parsers/quantumespresso",
+      "description": "NOMAD parser for QUANTUMESPRESSO.",
+      "plugin_package": "electronicparsers",
+      "execution_order": 2,
+      "level": 2,
+      "matching_order": 0,
+      "aliases": [
+        "parsers/quantumespresso"
+      ],
+      "mainfile_contents_re": "(Program PWSCF.*starts)|(Current dimensions of program PWSCF are)",
+      "mainfile_name_re": ".*",
+      "mainfile_mime_re": ".*",
+      "mainfile_alternative": false,
+      "supported_compressions": [
+        "gz",
+        "bz2",
+        "xz"
+      ]
+    },
+    {
+      "id": "nomad_external_eln_integrations.parsers:eln_parser_entry_point",
+      "id_url_safe": "nomad_external_eln_integrations.parsers-eln_parser_entry_point",
+      "entry_point_type": "parser",
+      "name": "parsers/eln",
+      "description": "Generic NOMAD parser for consortium .eln (RO-Crate) files.",
+      "plugin_package": "nomad_external_eln_integrations",
+      "execution_order": 0,
+      "level": 0,
+      "matching_order": 0,
+      "aliases": [
+        "parsers/eln"
+      ],
+      "mainfile_name_re": ".*ro-crate-metadata.json$",
+      "mainfile_mime_re": "text/plain|application/json|text/html",
+      "mainfile_alternative": false,
+      "supported_compressions": []
+    },
+    {
+      "id": "runschema:run_schema_entry_point",
+      "id_url_safe": "runschema-run_schema_entry_point",
+      "entry_point_type": "schema_package",
+      "name": "RunSchema",
+      "description": "Schema for the nomad run section.",
+      "plugin_package": "runschema"
+    },
+    {
+      "id": "simulationworkflowschema:simulationworkflow_schema_entry_point",
+      "id_url_safe": "simulationworkflowschema-simulationworkflow_schema_entry_point",
+      "entry_point_type": "schema_package",
+      "name": "SimulationWorkflowSchema",
+      "description": "Schema for the nomad simulation workflows.",
+      "plugin_package": "simulationworkflowschema"
+    },
+    {
+      "id": "nomad_simulations.schema_packages:nomad_simulations_plugin",
+      "id_url_safe": "nomad_simulations.schema_packages-nomad_simulations_plugin",
+      "entry_point_type": "schema_package",
+      "name": "NOMADSimulations",
+      "description": "A NOMAD plugin for FAIR schemas for simulation data.",
+      "plugin_package": "nomad_simulations"
+    },
+    {
+      "id": "apps/1_all/1_entries",
+      "id_url_safe": "apps%2F1_all%2F1_entries",
+      "entry_point_type": "app",
+      "app": {
+        "label": "Entries",
+        "path": "entries",
+        "resource": "entries",
+        "category": "All",
+        "description": "Search entries across all domains"
+      }
+    },
+    {
+      "id": "dosnormalizer:dos_normalizer_entry_point",
+      "id_url_safe": "dosnormalizer-dos_normalizer_entry_point",
+      "entry_point_type": "normalizer",
+      "name": "DosNormalizer",
+      "description": "Normalizer for the DOS data.",
+      "plugin_package": "dosnormalizer"
+    }
+  ],
+  "plugin_packages": [
+    {
+      "name": "electronicparsers",
+      "description": "Collection of NOMAD parsers for electronic structure codes.",
+      "version": "1.1.1",
+      "homepage": "https://github.com/nomad-coe/electronic-parsers",
+      "entry_points": [
+        "electronicparsers:quantumespresso_parser_entry_point",
+        "electronicparsers:vasp_parser_entry_point"
+      ]
+    },
+    {
+      "name": "nomad_external_eln_integrations",
+      "description": "3rd Party Integration packages",
+      "version": "0.1.0",
+      "repository": "https://github.com/FAIRmat-NFDI/nomad-external-eln-integrations",
+      "entry_points": [
+        "nomad_external_eln_integrations.parsers:eln_parser_entry_point"
+      ]
+    },
+    {
+      "name": "runschema",
+      "description": "Run schema plugin for NOMAD.",
+      "version": "1.0.5",
+      "homepage": "https://github.com/nomad-coe/nomad-schema-plugin-run.git",
+      "entry_points": [
+        "runschema:run_schema_entry_point"
+      ]
+    },
+    {
+      "name": "simulationworkflowschema",
+      "description": "Simulation workflow schema plugin for NOMAD.",
+      "version": "1.0.12",
+      "homepage": "https://github.com/nomad-coe/nomad-schema-plugin-simulation-workflow",
+      "entry_points": [
+        "simulationworkflowschema:simulationworkflow_schema_entry_point"
+      ]
+    },
+    {
+      "name": "nomad_simulations",
+      "description": "A NOMAD plugin for FAIR schemas for simulation data.",
+      "version": "0.10.0",
+      "homepage": "https://github.com/fairmat-nfdi/nomad-simulations",
+      "documentation": "https://fairmat-nfdi.github.io/nomad-simulations/",
+      "entry_points": [
+        "nomad_simulations.schema_packages:nomad_simulations_plugin"
+      ]
+    },
+    {
+      "name": "dosnormalizer",
+      "description": "DOS normalizer plugin for NOMAD.",
+      "version": "1.0.7",
+      "homepage": "https://github.com/nomad-coe/nomad-normalizer-plugin-dos",
+      "entry_points": [
+        "dosnormalizer:dos_normalizer_entry_point"
+      ]
+    }
+  ],
+  "statistics": {
+    "n_entries": 11,
+    "n_uploads": 3
+  },
+  "collect_time": "2026-11-28T01:00:00Z",
+  "git": {}
+}

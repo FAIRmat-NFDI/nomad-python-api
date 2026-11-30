@@ -1,0 +1,254 @@
+"""Network-bound archives backed by NOMAD's native Metainfo objects.
+
+The SDK owns fetching and caching. ``nomad-lab`` owns section definitions,
+deserialization, units, references, inheritance, and validation.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from nomad.datamodel import EntryArchive
+from nomad.datamodel.context import Context
+from nomad.metainfo import MProxy, MSection, Section as SectionDefinition
+from nomad.metainfo.util import MSubSectionList
+
+from ._metainfo import section_class
+
+if TYPE_CHECKING:
+    from .._describe import Description
+    from ._objects import Entry
+
+Section = MSection
+SectionList = MSubSectionList
+ArchiveReference = MProxy
+
+_SECTIONS = ("metadata", "results", "run", "workflow2", "data", "definitions")
+
+
+class SdkContext(Context):
+    """Resolve native Metainfo references through the SDK's authenticated client."""
+
+    def __init__(self, entry: Entry) -> None:
+        self._entry = entry
+        super().__init__(installation_url=str(entry._data._client._pipeline.endpoint))
+
+    @property
+    def upload_id(self) -> str | None:
+        return self._entry._upload_id
+
+    def load_archive(self, entry_id: str, upload_id: str, installation_url: str) -> EntryArchive:
+        expected = str(self._entry._data._client._pipeline.endpoint).rstrip("/")
+        if installation_url.rstrip("/") != expected:
+            raise ValueError(
+                "A native archive reference points to another NOMAD deployment. "
+                "Bind a client for that deployment explicitly before resolving it."
+            )
+        target = self._entry._data.entry(entry_id)
+        target._upload_id = upload_id or target._upload_id
+        if not target.archive._loaded and not target.archive._complete:
+            target.archive.m_load("*")
+        return target.archive.native
+
+    def load_raw_file(
+        self, path: str, upload_id: str, installation_url: str, url: str | None = None
+    ) -> MSection:
+        """Resolve a stored schema file through its entry on the same deployment."""
+        expected = str(self._entry._data._client._pipeline.endpoint).rstrip("/")
+        if installation_url.rstrip("/") != expected:
+            raise ValueError("A schema reference points to another NOMAD deployment.")
+        node = self._entry._data.project(upload_id)[path]
+        target = getattr(node, "entry", None)
+        if target is None:
+            raise LookupError(f"{path!r} is not a processed schema entry in project {upload_id}.")
+        target.archive.m_load("*")
+        return target.archive.native
+
+
+def _section(entry: Entry, path: tuple, values: dict[str, Any], hint: str | None = None) -> MSection:
+    """Deserialize a mapping with the installed native class for its definition."""
+    name = values.get("m_def") if isinstance(values.get("m_def"), str) else hint
+    cls = section_class(name) if name else None
+    context = entry.archive._context
+    if cls is not None:
+        return cls.m_from_dict(values, m_context=context)
+    return MSection.from_dict(values, m_context=context)
+
+
+class ArchiveRoot:
+    """``entry.archive``: a lazy network facade over one native ``EntryArchive``.
+
+    Accessing a top-level name loads that complete branch. Narrow REST projections
+    are returned explicitly by :meth:`project` and never merged into this connected
+    archive, so native ``None`` values always mean absent data rather than unfetched
+    data.
+    """
+
+    __slots__ = ("_entry", "_context", "_native", "_loaded", "_absent", "_raw", "_baseline", "_complete")
+
+    def __init__(self, entry: Entry) -> None:
+        self._entry = entry
+        self._context = SdkContext(entry)
+        self._native = EntryArchive(m_context=self._context)
+        self._loaded: set[str] = set()
+        self._absent: set[str] = set()
+        self._raw: dict[str, Any] = {}
+        self._baseline: dict[str, int] = {}
+        self._complete = False
+
+    @property
+    def native(self) -> EntryArchive:
+        """The cached native archive; call ``m_load('*')`` first when completeness matters."""
+        return self._native
+
+    @property
+    def m_definition(self) -> SectionDefinition:
+        """The canonical NOMAD definition of ``EntryArchive``."""
+        return EntryArchive.m_def
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        self.m_load(name)
+        if name in self._absent:
+            raise AttributeError(f"Entry {self._entry.id} has no {name!r} section in its archive.")
+        if name in self._raw:
+            return self._raw[name]
+        return getattr(self._native, name)
+
+    def __getitem__(self, name: str) -> Any:
+        try:
+            return getattr(self, name)
+        except AttributeError:
+            raise KeyError(name) from None
+
+    def __contains__(self, name: object) -> bool:
+        if not isinstance(name, str):
+            return False
+        self.m_load(name)
+        return name not in self._absent
+
+    def __dir__(self) -> list[str]:
+        return sorted({*super().__dir__(), *_SECTIONS, "m_load", "m_to_dict", "m_resolve", "native", "project"})
+
+    def m_load(self, *items: Any) -> ArchiveRoot:
+        """Load complete top-level branches, or ``'*'`` for the complete archive."""
+        from ._select import prefetch_plan
+
+        if self._complete or not items:
+            return self
+        required, full, partial = prefetch_plan(items)
+        if partial:
+            names = ", ".join(sorted(partial))
+            raise ValueError(
+                f"Connected native archives only cache complete top-level branches ({names} is partial). "
+                "Use entry.archive.project(...) for a detached narrow projection."
+            )
+        everything = required == "*"
+        wanted = set(_SECTIONS if everything else full)
+        wanted.difference_update(self._loaded | self._absent)
+        if not everything and not wanted:
+            return self
+        request = "*" if everything else {name: "*" for name in sorted(wanted)}
+        result = self._entry._data._client.entries.get_archive(self._entry.id, required=request)
+        if getattr(result, "upload_id", None) and self._entry._upload_id is None:
+            self._entry._upload_id = result.upload_id
+        self._store(result.archive, wanted=wanted, complete=everything)
+        return self
+
+    def project(self, *items: Any) -> EntryArchive:
+        """Return a detached native archive containing only the requested projection."""
+        from ._select import prefetch_plan
+
+        if not items:
+            raise ValueError("Name at least one archive path to project.")
+        required, _, _ = prefetch_plan(items)
+        result = self._entry._data._client.entries.get_archive(self._entry.id, required=required)
+        return EntryArchive.m_from_dict(result.archive, m_context=SdkContext(self._entry))
+
+    def _store(self, archive: dict[str, Any], *, wanted: set[str], complete: bool) -> None:
+        for name, value in archive.items():
+            try:
+                self._native.m_update_from_dict({name: value})
+            except (LookupError, NotImplementedError):
+                # A deployment-only plugin without its matching local wheel cannot
+                # be represented as its original Python class. Preserve its wire
+                # mapping explicitly instead of synthesizing a look-alike class.
+                self._raw[name] = value
+        present = set(archive)
+        self._loaded.update(present)
+        for name in present:
+            value = getattr(self._native, name, None)
+            if isinstance(value, MSection):
+                self._baseline[name] = value.m_mod_count
+        self._absent.update(wanted - present)
+        if complete:
+            self._complete = True
+
+    def changed(self, name: str) -> bool:
+        """Whether a loaded native top-level section changed after deserialization."""
+        value = getattr(self._native, name, None)
+        return isinstance(value, MSection) and value.m_mod_count != self._baseline.get(name, value.m_mod_count)
+
+    def m_to_dict(self) -> dict[str, Any]:
+        """Serialize the branches currently cached in the connected archive."""
+        return {**self._native.m_to_dict(), **self._raw}
+
+    def m_resolve(self, path: str) -> Any:
+        """Resolve an archive path, loading its complete top-level branch first."""
+        parts = [part for part in path.split("/") if part]
+        if not parts:
+            return self._native
+        self.m_load(parts[0])
+        node: Any = self._native
+        for part in parts:
+            if part.lstrip("-").isdigit():
+                if not isinstance(node, (list, tuple, MSubSectionList)):
+                    raise ValueError(f"Archive path {path!r} indexes a value that is not a list.")
+                node = node[int(part)]
+            else:
+                if isinstance(node, (list, tuple, MSubSectionList)):
+                    raise ValueError(f"Archive path {path!r} must index a list before reading {part!r}.")
+                if not isinstance(node, MSection):
+                    raise ValueError(f"Archive path {path!r} cannot read {part!r} below a value.")
+                node = getattr(node, part)
+        return node
+
+    def describe(self) -> Description:
+        """Describe which top-level branches are loaded and the native root type."""
+        from .._describe import Description
+
+        loaded = ", ".join(sorted(self._loaded)) or "nothing yet"
+        return Description("EntryArchive", "data", name=self._entry.id, facts=(("loaded", loaded),))
+
+    def __repr__(self) -> str:
+        loaded = ", ".join(sorted(self._loaded)) or "nothing yet"
+        return f"<Archive of entry {self._entry.id}: loaded {loaded}>"
+
+
+def describe_data(section: MSection, *, inherited: bool = True, depth: int = 0) -> Description:
+    """Describe a native section using its canonical NOMAD definition."""
+    from .._describe import Description, Row, preview
+
+    if type(depth) is not int or depth < 0:
+        raise ValueError("depth must be 0 or a positive whole number.")
+    definition = section.m_def
+    quantities = definition.all_quantities if inherited else {q.name: q for q in definition.quantities}
+    subsections = definition.all_sub_sections if inherited else {s.name: s for s in definition.sub_sections}
+    values: list[Row] = []
+    children: list[Description] = []
+    for name, quantity in quantities.items():
+        value = section.m_get(quantity)
+        if value is not None:
+            values.append(Row(name, str(quantity.type), preview(value), quantity.description or ""))
+    for name, subsection in subsections.items():
+        value = getattr(section, name)
+        if value and depth:
+            child = value[0] if subsection.repeats else value
+            children.append(describe_data(child, inherited=inherited, depth=depth - 1))
+    groups = (("Values", tuple(values)),) if values else ()
+    return Description(definition.name, "data", name=section.m_path(), text=definition.description or "",
+                       groups=groups, children=tuple(children))
+
+
+__all__ = ["ArchiveReference", "ArchiveRoot", "SdkContext", "Section", "SectionList", "describe_data"]

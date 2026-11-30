@@ -1,0 +1,46 @@
+"""Executable examples for native archive objects behind SDK entries."""
+
+from nomad.metainfo import MProxy, MSection
+
+from nomad_python_api.data import Entry
+
+
+def test_chain_native_objects(client, capsys):
+    # --8<-- [start:objects_chain]
+    from nomad_python_api import units as u
+
+    entry = Entry("E_relax", client=client)
+    calculation = entry.run[0].calculation[-1]
+
+    print(isinstance(calculation, MSection))
+    print(calculation.m_path())
+    print(calculation.energy.total.value.to(u.eV))
+    # --8<-- [end:objects_chain]
+
+    output = capsys.readouterr().out
+    assert "True" in output and "/run/0/calculation/1" in output
+
+
+def test_native_reference(client):
+    # --8<-- [start:objects_reference]
+    calculation = Entry("E_relax", client=client).run[0].calculation[-1]
+    reference = calculation.system_ref
+
+    assert isinstance(reference, MProxy)
+    system = reference.m_proxy_resolve()
+    print(system.m_path())
+    # --8<-- [end:objects_reference]
+
+    assert system.m_path().startswith("/run/0/system/")
+
+
+def test_reference_search_stays_on_entry(client):
+    # --8<-- [start:objects_referenced_by]
+    entry = Entry("E_relax", client=client)
+    system = entry.run[0].system[-1]
+    query = entry.referenced_by(path=system.m_path())
+
+    print(query.as_rest_request())
+    # --8<-- [end:objects_referenced_by]
+
+    assert "and" in query.query

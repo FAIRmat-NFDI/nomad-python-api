@@ -1,0 +1,153 @@
+{
+  "entry_id": "E_schema",
+  "upload_id": "UPL",
+  "snapshot_package_id": "5a3c0e8d1f2b4c6a8e9d0f1a2b3c4d5e6f708192",
+  "snapshot_section_id": "9f1e2d3c4b5a69788776655443322110ffeeddcc",
+  "snapshot_section_ids": [
+    "9f1e2d3c4b5a69788776655443322110ffeeddcc",
+    "3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a09",
+    "7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b"
+  ],
+  "data": {
+    "name": "Lab samples",
+    "section_definitions": [
+      {
+        "name": "LabSample",
+        "base_sections": [
+          "nomad.datamodel.data.EntryData"
+        ],
+        "quantities": [
+          {
+            "name": "sample_id",
+            "type": {
+              "type_kind": "python",
+              "type_data": "str"
+            }
+          },
+          {
+            "name": "lab_id",
+            "type": {
+              "type_kind": "python",
+              "type_data": "str"
+            },
+            "description": "The ID on the sample's label."
+          },
+          {
+            "name": "mass",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "milligram"
+          },
+          {
+            "name": "anneal_T",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "kelvin"
+          },
+          {
+            "name": "simulation",
+            "type": {
+              "type_kind": "reference",
+              "type_data": "runschema.system.System"
+            },
+            "description": "The simulated structure this sample is compared with."
+          }
+        ]
+      },
+      {
+        "name": "XRDScan",
+        "base_sections": [
+          "nomad.datamodel.data.EntryData"
+        ],
+        "description": "An X-ray diffraction scan of a sample.",
+        "quantities": [
+          {
+            "name": "sample",
+            "type": {
+              "type_kind": "reference",
+              "type_data": "#/definitions/section_definitions/0"
+            },
+            "description": "The sample that was measured."
+          },
+          {
+            "name": "method",
+            "type": {
+              "type_kind": "enum",
+              "type_data": [
+                "XRD",
+                "GIXRD"
+              ]
+            }
+          },
+          {
+            "name": "measured_at",
+            "type": {
+              "type_kind": "custom",
+              "type_data": "nomad.metainfo.data_type.Datetime"
+            }
+          },
+          {
+            "name": "wavelength",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "angstrom",
+            "description": "X-ray wavelength; Cu K-alpha unless given."
+          },
+          {
+            "name": "n_peaks",
+            "type": {
+              "type_kind": "python",
+              "type_data": "int"
+            },
+            "description": "Number of fitted peaks."
+          }
+        ],
+        "sub_sections": [
+          {
+            "name": "peaks",
+            "sub_section": "#/definitions/section_definitions/2",
+            "repeats": true
+          }
+        ]
+      },
+      {
+        "name": "Peak",
+        "description": "One fitted diffraction peak.",
+        "quantities": [
+          {
+            "name": "position",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "degree",
+            "description": "Diffraction angle 2θ."
+          },
+          {
+            "name": "intensity",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "description": "Relative to the strongest peak."
+          },
+          {
+            "name": "d_spacing",
+            "type": {
+              "type_kind": "numpy",
+              "type_data": "float64"
+            },
+            "unit": "angstrom",
+            "description": "Lattice spacing from Bragg's law."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "version": "2.0.1",
+  "deployment": "hu-surface-lab",
+  "oasis": true,
+  "parsers": [
+    "archive",
+    "tabular",
+    "hu_lab.parsers:xy_parser"
+  ],
+  "metainfo_packages": [
+    "general",
+    "common",
+    "hu_lab"
+  ],
+  "codes": [],
+  "normalizers": [
+    "MetainfoNormalizer",
+    "ResultsNormalizer"
+  ],
+  "plugin_entry_points": [
+    {
+      "id": "hu_lab.schema_packages:xps",
+      "id_url_safe": "hu_lab.schema_packages-xps",
+      "entry_point_type": "schema_package",
+      "name": "SurfaceLabXPS",
+      "description": "XPS measurements of the surface lab: regions, fitted peaks, oxide fraction.",
+      "plugin_package": "hu_lab"
+    },
+    {
+      "id": "hu_lab.parsers:xy_parser",
+      "id_url_safe": "hu_lab.parsers-xy_parser",
+      "entry_point_type": "parser",
+      "name": "parsers/hu_lab_xy",
+      "description": "Reads SpecsLab Prodigy .xy exports into XPSMeasurement.",
+      "plugin_package": "hu_lab",
+      "execution_order": 0,
+      "level": 0,
+      "matching_order": 0,
+      "aliases": [],
+      "mainfile_name_re": ".*\\.xy$",
+      "mainfile_mime_re": "text/.*",
+      "mainfile_alternative": false,
+      "supported_compressions": []
+    }
+  ],
+  "plugin_packages": [
+    {
+      "name": "hu_lab",
+      "description": "Schemas and parsers of the surface lab.",
+      "version": "0.3.0",
+      "homepage": "https://example.org/hu-lab-plugin",
+      "entry_points": [
+        "hu_lab.schema_packages:xps",
+        "hu_lab.parsers:xy_parser"
+      ]
+    }
+  ],
+  "statistics": {
+    "n_entries": 3,
+    "n_uploads": 1
+  },
+  "collect_time": "2026-11-28T01:00:00Z",
+  "git": {}
+}

@@ -1,0 +1,72 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "BaseCalculation",
+ "description": "Contains computed properties of a configuration as defined by the corresponding section system and with the simulation method defined by section method. The\nreferences to the system and method sections are given by system_ref and method_ref,\nrespectively.\n\nProperties derived from a group of configurations are not included in this section but\ncan be accessed in section workflow.",
+ "type": "object",
+ "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.BaseCalculation@05f4935f337acca0d73c22f29e4ef083ecd0112c",
+ "allOf": [
+  {
+   "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/nomad.datamodel.data.ArchiveSection@a4fc26727b8b3b1711ff8cea9896ac1910987509",
+   "description": "ArchiveSection : Base class for sections in a NOMAD archive. Provides a framework for custom section normalization via the `normalize` function."
+  }
+ ],
+ "properties": {
+  "system_ref": {
+   "description": "Links the calculation to a section system.",
+   "nomad_type": "Reference",
+   "reference_section_def": "runschema.system.System@d5806c4ddc45a55c6f398c6120ee4d789a2cf81c",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.BaseCalculation.system_ref@04dd7f1c709416a523476db37d1d652d9afb7223",
+   "type": "string"
+  },
+  "time_calculation": {
+   "description": "Stores the wall-clock time needed to complete the calculation i.e. the real time\nthat has elapsed from start to end of calculation.",
+   "nomad_type": "float64",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.BaseCalculation.time_calculation@5516f4c1ba403dfa04a5cf32c0d7be2deb3a52a3",
+   "type": "number",
+   "unit": "second"
+  },
+  "energy": {
+   "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.Energy@7ee898778b321a527db5f4e801c01b9c6855400f",
+   "description": "Section containing all energy types and contributions.",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.BaseCalculation.energy@0f9f7dc65921c21e661458283614d58aef1709d0"
+  },
+  "dos_electronic": {
+   "type": "array",
+   "items": {
+    "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.Dos@454fcabeeeea181bb41acdd52d7b425908e4f5c1"
+   },
+   "description": "Section containing information of an electronic-energy or phonon density of states (DOS) evaluation per spin channel.\n\nIt includes the total DOS and the projected DOS values. We differentiate `species_projected` as the\nprojected DOS for same atomic species, `atom_projected` as the projected DOS for different\natoms in the cell, and `orbital_projected` as the projected DOS for the orbitals of each\natom. These are hierarchically connected as:\n\n    atom_projected = sum_{orbitals} orbital_projected\n\n    species_projected = sum_{atoms} atom_projected\n\n    total = sum_{species} species_projected",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.BaseCalculation.dos_electronic@4f4983cfea84287168e533f9b0ba210de43e7377"
+  }
+ },
+ "$defs": {
+  "runschema.calculation.Energy": {
+   "title": "Energy",
+   "description": "Section containing all energy types and contributions.",
+   "type": "object",
+   "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.Energy@7ee898778b321a527db5f4e801c01b9c6855400f",
+   "properties": {
+    "fermi": {
+     "description": "Fermi energy (separates occupied from unoccupied single-particle states)",
+     "nomad_type": "float64",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.Energy.fermi@3c412fdb53a8bcb152455971d5658c0a027af7d4",
+     "type": "number",
+     "unit": "joule"
+    },
+    "total": {
+     "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.EnergyEntry@ade895be80f5c2ba358f8638a442df6799049395",
+     "description": "Contains the value and information regarding the total energy of the system.",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.Energy.total@67b6598775f4c15a8f8a5461f26bbde0a2615a22"
+    },
+    "contributions": {
+     "type": "array",
+     "items": {
+      "$ref": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.EnergyEntry@ade895be80f5c2ba358f8638a442df6799049395"
+     },
+     "description": "Contains other energy contributions to the total energy not already defined.",
+     "$id": "https://nomad-lab.eu/prod/v1/api/v1/schemas/runschema.calculation.Energy.contributions@ca6b1240705a19865bfdb8ff61dd91d1740829ab"
+    }
+   }
+  }
+ }
+}

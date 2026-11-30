@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from os import PathLike
 from types import TracebackType
+from typing import TYPE_CHECKING
 from httpx import Client as HttpClient
 
 from ._core._pipeline import RequestPipeline
@@ -12,6 +13,15 @@ from ._scopes import Scope
 from .identity import BearerTokenCredential, BrowserCredential, PasswordCredential
 from .identity._operations import IdentityOperations
 from .ownership import OwnershipTransferOperations
+from .datasets import DatasetOperations
+from .entries import EntryOperations
+from .info import InfoOperations
+from .metainfo import MetainfoOperations
+from .raw import RawOperations
+from .uploads import UploadOperations
+
+if TYPE_CHECKING:
+    from .data import Data
 
 class NomadClient:
     """Use a bearer credential to call a NOMAD deployment.
@@ -50,6 +60,13 @@ class NomadClient:
         )
         self._ownership_transfers = OwnershipTransferOperations(self._pipeline)
         self._identity = IdentityOperations(self._pipeline, self._ownership_transfers)
+        self._uploads = UploadOperations(self._pipeline)
+        self._raw = RawOperations(self._pipeline)
+        self._entries = EntryOperations(self._pipeline)
+        self._datasets = DatasetOperations(self._pipeline)
+        self._metainfo = MetainfoOperations(self._pipeline)
+        self._info = InfoOperations(self._pipeline)
+        self._data: Data | None = None
 
     @property
     def identity(self) -> IdentityOperations:
@@ -60,6 +77,51 @@ class NomadClient:
     def ownership_transfers(self) -> OwnershipTransferOperations:
         """Create, discover, and respond to ownership transfers."""
         return self._ownership_transfers
+
+    @property
+    def data(self) -> Data:
+        """Connected typed data objects (requires ``nomad-python-api[data]``)."""
+        if self._data is None:
+            try:
+                from nomad import metainfo as _nomad_metainfo  # noqa: F401
+            except ImportError as exc:
+                from .exceptions import MissingOptionalDependencyError
+
+                raise MissingOptionalDependencyError("client.data", "data") from exc
+            from .data import Data
+
+            self._data = Data._make(self)
+        return self._data
+
+    @property
+    def uploads(self) -> UploadOperations:
+        """REST-aligned upload (project) operations: ``/uploads``."""
+        return self._uploads
+
+    @property
+    def raw(self) -> RawOperations:
+        """REST-aligned raw-file operations: ``/uploads/{upload_id}/raw…``."""
+        return self._raw
+
+    @property
+    def entries(self) -> EntryOperations:
+        """REST-aligned entry, metadata, and archive operations: ``/entries``."""
+        return self._entries
+
+    @property
+    def datasets(self) -> DatasetOperations:
+        """REST-aligned dataset operations: ``/datasets``."""
+        return self._datasets
+
+    @property
+    def metainfo(self) -> MetainfoOperations:
+        """REST-aligned schema-definition lookups: ``/metainfo``."""
+        return self._metainfo
+
+    @property
+    def info(self) -> InfoOperations:
+        """REST-aligned deployment information: ``/info``."""
+        return self._info
 
     @property
     def enforced_scopes(self) -> frozenset[Scope] | None:

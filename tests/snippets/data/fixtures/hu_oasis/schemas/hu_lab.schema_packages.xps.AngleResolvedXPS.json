@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AngleResolvedXPS",
+  "description": "An XPS measurement at a tilted take-off angle.",
+  "type": "object",
+  "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.AngleResolvedXPS@cb81ab7817ea1ab230eb5c833c2330841e6f65cc",
+  "allOf": [
+    {
+      "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.XPSMeasurement@1a72b7613be250e5a2d669b9c5c34915f0564ed8",
+      "description": "XPSMeasurement : base section"
+    }
+  ],
+  "properties": {
+    "take_off_angle": {
+      "description": "Angle between the sample surface and the analyzer.",
+      "nomad_type": "float64",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.AngleResolvedXPS.take_off_angle@af2cac9fa51ce3a23354aa9605903e523525966e",
+      "type": "number",
+      "unit": "degree"
+    }
+  },
+  "$defs": {
+    "hu_lab.schema_packages.xps.XPSMeasurement": {
+      "title": "XPSMeasurement",
+      "description": "An X-ray photoelectron spectroscopy measurement of a sample.",
+      "type": "object",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.XPSMeasurement@1a72b7613be250e5a2d669b9c5c34915f0564ed8",
+      "allOf": [
+        {
+          "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/nomad.datamodel.metainfo.basesections.v1.Measurement@f8cc463b21feb2e71d35f618f466390c7fd9337d",
+          "description": "Measurement : base section"
+        },
+        {
+          "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/nomad.datamodel.data.EntryData@4f4addb037ab9bcafa728570d3e798a6a38cd2d7",
+          "description": "EntryData : base section"
+        }
+      ],
+      "properties": {
+        "excitation_energy": {
+          "description": "Photon energy of the X-ray source.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.XPSMeasurement.excitation_energy@24067c817c056e0995c1ca8daeece483bec6d847",
+          "type": "number",
+          "unit": "electron_volt"
+        },
+        "analyzer": {
+          "description": "The electron analyzer.",
+          "nomad_type": "enum",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.XPSMeasurement.analyzer@fbc3b58ad47b0d7c31fe350fc7c83a42c2bef3c1",
+          "type": "string",
+          "enum": [
+            "Phoibos 150",
+            "Phoibos 100",
+            "Scienta R4000"
+          ]
+        },
+        "oxide_fraction": {
+          "description": "Area fraction of the SiO2 component of Si 2p. Computed by the plugin's normalizer.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.XPSMeasurement.oxide_fraction@2eb13f09d6c412dafcf7f5bb8265b054be3a5204",
+          "type": "number"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Region@b5237d051cd83864a9346bfe13c407807ef29129"
+          },
+          "description": "The measured core-level regions.",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.XPSMeasurement.regions@7393c1d0c3c9e8dabff0233fe28c33775c49a056"
+        }
+      }
+    },
+    "hu_lab.schema_packages.xps.Region": {
+      "title": "Region",
+      "description": "A core-level region of an XPS measurement.",
+      "type": "object",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Region@b5237d051cd83864a9346bfe13c407807ef29129",
+      "allOf": [
+        {
+          "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/nomad.datamodel.data.ArchiveSection@2eb208368b76202ab075cda549d5a48777a6a131",
+          "description": "ArchiveSection : base section"
+        }
+      ],
+      "properties": {
+        "name": {
+          "description": "The core level, such as Si 2p.",
+          "nomad_type": "str",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Region.name@34c74d8c836d4ced9222bca3f943b32c384b55c0",
+          "type": "string"
+        },
+        "pass_energy": {
+          "description": "Analyzer pass energy.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Region.pass_energy@db50e1c8f1292d2e9cb32921569fda29d0f455b5",
+          "type": "number",
+          "unit": "electron_volt"
+        },
+        "binding_energy": {
+          "description": "Binding energy axis.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Region.binding_energy@2edaf3d79fd7237d5b4bcb7a3843e9396b62cb35",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "unit": "electron_volt"
+        },
+        "counts": {
+          "description": "Detected counts per second.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Region.counts@c819b52f4c7f24b643ea255666f57bcd797b7ae7",
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "peaks": {
+          "type": "array",
+          "items": {
+            "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak@e0ea25b230eb54aa70b8bdfae779db8a0cb923ce"
+          },
+          "description": "The fitted components.",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Region.peaks@a62be44574d49755099870932b6c583e56bb0340"
+        }
+      }
+    },
+    "hu_lab.schema_packages.xps.Peak": {
+      "title": "Peak",
+      "description": "One fitted component of a core-level region.",
+      "type": "object",
+      "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak@e0ea25b230eb54aa70b8bdfae779db8a0cb923ce",
+      "allOf": [
+        {
+          "$ref": "https://nomad.example.org/nomad-oasis/api/v1/schemas/nomad.datamodel.data.ArchiveSection@2eb208368b76202ab075cda549d5a48777a6a131",
+          "description": "ArchiveSection : base section"
+        }
+      ],
+      "properties": {
+        "label": {
+          "description": "The chemical state the component is assigned to.",
+          "nomad_type": "str",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.label@861b96cfcd164d1af92ea34f425c68d0aa562260",
+          "type": "string"
+        },
+        "position": {
+          "description": "Binding energy of the peak maximum.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.position@30c88cbfae2f3184a5e5faf19c4056f1ece2f05c",
+          "type": "number",
+          "unit": "electron_volt"
+        },
+        "fwhm": {
+          "description": "Full width at half maximum.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.fwhm@50eff81339489098326210b5aebef2c086cf7940",
+          "type": "number",
+          "unit": "electron_volt"
+        },
+        "area": {
+          "description": "Integrated area after background subtraction, in counts times eV.",
+          "nomad_type": "float64",
+          "$id": "https://nomad.example.org/nomad-oasis/api/v1/schemas/hu_lab.schema_packages.xps.Peak.area@2ad3d9c557cfa83473089a0647854993cbcbc4f1",
+          "type": "number"
+        }
+      }
+    }
+  }
+}

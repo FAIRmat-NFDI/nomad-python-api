@@ -1,0 +1,753 @@
+# Data Python API { .api-reference-title }
+
+## Summary
+
+This reference covers the data objects, the data operation groups, their return models, units, and the
+errors they raise. The [Data guide](index.md#examples) has runnable examples. The
+[REST reference](rest.md) maps each method to its NOMAD REST route.
+
+<nav class="api-reference-nav" aria-label="Data API sections">
+  <a href="#data-objects"><strong>Data objects</strong><span>Projects, files, entries, metadata, references</span></a>
+  <a href="#archive-sections"><strong>Archive data</strong><span>Sections, lists, references</span></a>
+  <a href="#models"><strong>Typed models</strong><span>A class per NOMAD definition</span></a>
+  <a href="#queries"><strong>Queries</strong><span>Typed fields, filters, tables</span></a>
+  <a href="#custom-schemas"><strong>Custom schemas</strong><span>schemas.py, create, save, publish</span></a>
+  <a href="#administration"><strong>Administration</strong><span>Members, datasets, bundles, graphs</span></a>
+  <a href="#upload-operations"><strong>Uploads</strong><span>Create, process, edit, publish, delete</span></a>
+  <a href="#raw-operations"><strong>Raw files</strong><span>List, read, download, upload, delete</span></a>
+  <a href="#entry-operations"><strong>Entries and archives</strong><span>Search, metadata, archive data</span></a>
+  <a href="#dataset-operations"><strong>Datasets</strong><span>Collections of entries and DOIs</span></a>
+  <a href="#metainfo-operations"><strong>Schemas</strong><span>Stored schema packages</span></a>
+  <a href="#units-reference"><strong>Units</strong><span>Quantities and unit objects</span></a>
+  <a href="#data-exceptions"><strong>Exceptions</strong><span>Errors raised by data operations</span></a>
+</nav>
+
+??? info "Browse classes and models"
+
+    | Type | Kind | Purpose |
+    | --- | --- | --- |
+    | [`Data`](#data), [`Project`](#project), [`Entry`](#entry), [`Entries`](#entry-query), [`EntryMetadata`](#entry-metadata) | Data objects | Constructors (`Project(project_id, client=client)`) or `client.data` |
+    | [`RawDir`](#raw-dir), [`RawFile`](#raw-file) | Data objects | Folders and files in a project |
+    | [`Reference`](#reference) | Dataclass | A portable `nomad:` reference |
+    | [`Section`](#section), [`SectionList`](#section-list), [`ArchiveRoot`](#archive-root), [`ArchiveReference`](#archive-reference) | Data objects | An entry's archive data |
+    | [`F`, `Field`, `Condition`](#fields), [`EntryQuery`](#entry-query), [`Table`](#table) | Queries | Typed search over entries |
+    | [`UploadOperations`](#upload-operations) | Operation group | `client.uploads`: the `/uploads` REST operations |
+    | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | Pydantic models | Upload and entry processing records |
+    | [`UploadPoller`](#upload-poller) | Class | Waits for processing with a bounded timeout |
+    | [`RawOperations`](#raw-operations) | Operation group | `client.raw`: the raw-file REST operations |
+    | [`RawDirResponse`](#raw-models), `RawFileInfo`, `RawDirElement` | Pydantic models | File and folder metadata |
+    | [`EntryOperations`](#entry-operations) | Operation group | `client.entries`: the `/entries` REST operations |
+    | [Entry models](#entry-models) | Pydantic models | Query pages, metadata, archives, and entry raw files |
+    | [`DatasetOperations`](#dataset-operations), [`Dataset`](#dataset-model) | Operation group, Pydantic model | `client.datasets`: the `/datasets` REST operations |
+    | [`MetainfoOperations`](#metainfo-operations), `PackageDefinitionResponse` | Operation group, Pydantic model | `client.metainfo`: stored schema packages and installed definitions |
+    | [`PagedList`, `BodyPagedList`](#lazy-listings) | Iterables | Lazy listings that fetch pages while you iterate |
+    | [`units.Quantity`](#units-reference) | Class | A stored value with its schema unit |
+
+All operation groups belong to a client: `client.uploads`, `client.raw`,
+`client.entries`, `client.datasets`, and `client.metainfo`. Their methods use NOMAD's REST parameter names. Arguments after `*`
+are keyword-only.
+
+### Accepted inputs { #accepted-inputs }
+
+Every parameter that names a resource accepts all of these forms, in operations and
+in `client.data`:
+
+| Parameter | ID string | Record or object | Reference | Mapping |
+| --- | --- | --- | --- | --- |
+| `upload=` | `"UP1"` | `Upload`, `Project`, or anything with `upload_id` | `"nomad:/uploads/UP1"`, `"/uploads/UP1"` | `{"upload_id": "UP1"}` |
+| `entry=`, `entries=[...]`, `entry_id=` | `"E_relax"` | `Entry`, `UploadEntry`, or anything with `entry_id` | `"nomad:/uploads/UP1/archive/E_relax"`, `"/uploads/UP1/archive/E_relax"` | `{"entry_id": "E_relax"}` |
+| `dataset=` | `"DS1"` | `Dataset` | — | `{"dataset_id": "DS1"}` |
+
+In type hints these are `UploadLike`, `EntryLike`, and `DatasetLike` (from
+`nomad_python_api._core._ids`): an ID string, a mapping, or any object with the ID
+attribute. IDs must consist of letters, digits, `_`, and `-`. A reference of the wrong kind (an
+entry reference for `upload=`, or one pointing inside an archive with `#/…`) raises
+`ValueError` before any request. Only the ID is used: an object from a client for
+another deployment is not checked here; use a constructor (`Project(obj, client=client)`)
+to rebind with that check.
+
+## Data objects { #data-objects .api-reference-section }
+
+Import the classes from `nomad_python_api.data`. Create objects with their
+constructors, or chained from `client.data`; both give the same object. Properties
+marked *reads once* send a request on first use and keep the result until `refresh()`.
+See [How data objects work](objects.md#two-ways).
+
+### Constructors { #constructors }
+
+| Constructor | Same as | Notes |
+| --- | --- | --- |
+| `Data(*, client)` | `client.data` | |
+| `Project(project, /, *, client=None)` | `client.data.project(project)` | `project`: an [`UploadLike`](#accepted-inputs) or a `nomad:` project reference; without `client`, a `Project` keeps its own client |
+| `Project.create(*, client, name, files=(), embargo_months=0, wait=True, timeout=600)` | `client.data.create_project(...)` | `uploads:write` |
+| `Project.list(*, client, published=None, limit=None)` | `client.data.projects(...)` | `uploads:read` |
+| `Entry(entry, /, *, client=None)` | `client.data.entry(entry)` | `entry`: an [`EntryLike`](#accepted-inputs) or a `nomad:` entry reference |
+| `Entries(*, client, owner="visible")` | `client.data.entries`, `client.data.search(owner=…)` | An [`EntryQuery`](#entry-query) |
+| `Dataset(dataset, /, *, client=None)`, `Dataset.create(*, client, name, entries=(), query=None)` | `client.data.datasets[dataset]`, `client.data.datasets.create(...)` | |
+| `Datasets(*, client)` | `client.data.datasets` | |
+
+Constructors return the client's existing object for the ID (one object per ID). Passing
+an object together with another `client` rebinds it to that client, after checking that
+both use the same deployment (`ValueError` otherwise). Without `client`, a string ID
+raises `TypeError`.
+
+### Data { #data }
+
+| Member | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `project(project)` | A project ID, `Project`, or `Upload` (whose data is reused). No request. | `Project` | — |
+| `projects(*, published=None, limit=None)` | `published` filters by publication state. | Iterator of `Project` | `uploads:read` |
+| `create_project(name, *, files=(), embargo_months=0, wait=True, timeout=600)` | Name, local files, embargo for publication; wait for processing. | `Project` | `uploads:write` |
+| `entry(entry)` | An entry ID or `Entry`. No request. | `Entry` | — |
+| `resolve(reference)` | A `nomad:` or `/uploads/…/archive/…` reference, or a `Reference`. | `Project` or `Entry` | — |
+| `__call__(target)` | A reference, or a `Project`/`Entry` from another client on the same deployment. | `Project` or `Entry` | — |
+| `endpoint` | — | The client's API base URL | — |
+| `deployment` | — | The [`Deployment`](#deployment) (one per client) | — |
+
+<strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)` (use a constructor for IDs), and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
+
+### Project { #project }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `id` | Upload ID | — |
+| `metadata` | The [`Upload`](#upload-model) record; reads once | `uploads:read` |
+| `name` | `metadata.upload_name` | `uploads:read` |
+| `entries` | `ProjectEntries`: iterate, `len()`, or `["entry_id"]` | `uploads:read` |
+| `files` | The top [`RawDir`](#raw-dir); no request | — |
+| `project[path]`, `project / path` | Shortcut for `project.files[path]` | `uploads:read` |
+| `reference` | `"nomad:/uploads/<id>"` | — |
+| `refresh()` | Reads the metadata again; returns the project | `uploads:read` |
+| `wait_until_processed(*, timeout=600)` | Waits until processing ends; returns the project | `uploads:read` |
+| `reprocess(*, wait=True, timeout=600)` | Processes the files again; returns the project | `uploads:process` |
+| `rename(name)` | Sets the project name; returns the project | `uploads:write` |
+| `publish(*, embargo_months=0, confirm=False, wait=True, timeout=600)` | Publishes; needs `confirm=True`. Returns the project | `uploads:publish` |
+| `lift_embargo(*, confirm=False)` | Ends the embargo; needs `confirm=True`. Returns the project | `uploads:publish` |
+| `delete_project(*, confirm=False)` | Deletes an unpublished, idle project; needs `confirm=True` | `uploads:write` |
+
+Iterating a `Project` iterates its entries.
+
+### Entry { #entry }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `id` | Entry ID | — |
+| `metadata` | [`EntryMetadata`](#entry-metadata); reads once | `entries:read` |
+| `mainfile` | The mainfile path; from the listing when known | `entries:read` if not yet known |
+| `project` | The entry's `Project` | `entries:read` if not yet known |
+| `folder` | The [`RawDir`](#raw-dir) that holds the mainfile | `entries:read` if not yet known |
+| `reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>"` | `entries:read` if not yet known |
+| `refresh()` | Reads the metadata again; returns the entry | `entries:read` |
+| `describe()` | A [`Description`](#description): project, mainfile, type, parser, the definitions used, references | `entries:read` |
+
+### EntryMetadata { #entry-metadata }
+
+| Member | Description |
+| --- | --- |
+| `metadata.<field>` | A metadata field, typed by NOMAD's `EntryMetadata` definition: nested metadata such as `results` are sections, times are `datetime` |
+| `metadata["field"]` | The field exactly as NOMAD returned it |
+| `comment`, `references`, `external_id` | Editable by assignment |
+| `unsaved_changes` | The assigned fields not yet saved |
+| `save_changes(*, verify_only=False)` | Sends the changes with `entries.edit` (`entries:write`) and returns the metadata read again; with `verify_only=True`, NOMAD only checks them |
+| `to_rest()` | The fields as a plain dictionary |
+| `describe(*, depth=0)` | A [`Description`](#description) of the fields present, typed, with values |
+
+### RawDir { #raw-dir }
+
+A folder in a project. Get it with `project.files` (the top folder), `project["relax"]`,
+or `entry.folder`. See [Raw files](raw-files.md).
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `path`, `name`, `parent`, `project` | Path inside the project (`""` for the top folder), last path segment, containing folder (`None` at the top), and project | — |
+| `folder[path]`, `folder / path` | A `RawFile` or `RawDir`. `path` is `"a/b"` or a tuple `("a", "b")`. One request unless the child is known from this folder's listing. Raises `RawFileNotFoundError` if absent | `uploads:read` |
+| iterate, `name in folder` | The children as `RawFile`/`RawDir`, read page by page | `uploads:read` |
+| `files()`, `folders()` | Lists of the direct child files or folders | `uploads:read` |
+| `all_files()` | Iterator of every file below this folder, depth first | `uploads:read` |
+| `refresh()` | Forgets the known listing; returns the folder | — |
+| `download_folder(*, destination, replace_existing=False, glob_pattern=None, max_bytes=None)` | Saves the folder as one zip. The top folder only for published projects | `uploads:read` |
+| `upload_files(*, files, replace_existing=True, extract_archives=True, process=True, wait=True, timeout=600)` | Sends local files into this folder; returns the folder | `uploads:write` |
+| `create_folder(name)` | Creates a folder (and missing parents) inside this one; returns it | `uploads:write` |
+| `delete_folder(*, confirm=False, process=True, wait=True, timeout=600)` | Deletes the folder and its content; needs `confirm=True`. On the top folder: every file | `uploads:write` |
+
+### RawFile { #raw-file }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `path`, `name`, `parent`, `project` | As for `RawDir` | — |
+| `size` | Size in bytes from the listing | — |
+| `entry` | The `Entry` parsed from this file, or `None` if it is not a mainfile | — |
+| `read_bytes(*, offset=None, length=None, max_bytes=16 MiB)` | The content in memory | `uploads:read` |
+| `read_text(*, encoding="utf-8", errors="strict", max_bytes=16 MiB)` | The content as text | `uploads:read` |
+| `download_file(*, destination, replace_existing=False, max_bytes=None)` | Streams the file to `destination` | `uploads:read` |
+| `delete_file(*, confirm=False, process=True, wait=True, timeout=600)` | Deletes the file; needs `confirm=True` | `uploads:write` |
+
+Folders and files compare equal when they name the same path in the same project.
+After `upload_files`, `create_folder`, and deletes, the project's metadata holds the
+new processing state; with `wait=True` it is the state after processing.
+
+### Reference { #reference }
+
+`Reference(upload_id, entry_id=None, fragment=None)` is a frozen dataclass.
+`Reference.parse(text)` accepts `nomad:/uploads/<id>`, `nomad:/uploads/<id>/archive/<entry_id>`,
+and the same paths without `nomad:`; `str(reference)` gives the `nomad:` form.
+
+## Archive data { #archive-sections .api-reference-section }
+
+Read an entry's archive as connected sections; see
+[Navigate archive data](archive-objects.md).
+
+### Entry archive members { #entry-archive }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `entry.archive` | The [`ArchiveRoot`](#archive-root); top-level sections load on first use | `entries:read` |
+| `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
+| `entry.prefetch(*items)` | Reads complete top-level branches (`"run"`, `"results"`) or `"*"` into the connected native archive. Use `entry.archive.project(A.… )` for a detached narrow projection. Returns the entry | `entries:read` |
+| `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
+| `entry.referenced_by(*, path=None, owner="visible")` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry, optionally at one absolute archive path | `entries:read` |
+| `entry.refers_to()` | The entries this entry's archive references (from its metadata; targets read on use) | `entries:read` |
+| `Data(client=client).resolve("nomad:/uploads/…/archive/…#/path")` | The section, list, or value at that path | `entries:read` |
+
+### Section { #section }
+
+Archive descendants are native NOMAD `MSection` objects. Quantities and subsections
+are attributes (`section.energy`); exact behavior follows the installed Metainfo class.
+
+| Helper | Returns |
+| --- | --- |
+| `m_path()` | The path, such as `/run/0/calculation/1` |
+| `m_parent` | The containing native section; `None` for the native archive root |
+| `m_resolve(path)` | Native relative-path resolution |
+| `m_to_dict(with_meta=False)` | A plain representation of the section |
+| `m_def` | The canonical native NOMAD `Section` definition |
+
+Values are native `MSection`, `MSubSectionList`, Pint `Quantity`, `MProxy`, or plain
+values. An unavailable Oasis plugin section is exposed as an explicit mapping.
+
+### SectionList { #section-list }
+
+`len()`, iteration, `[i]` (negative counts from the end), and slices (a list of
+sections). `m_path()` and `m_to_dict()` as for `Section`. A non-integer index raises
+`TypeError`; an index out of range raises `IndexError`.
+
+### ArchiveRoot { #archive-root }
+
+A `Section` for the whole archive. `m_load(*names)` reads top-level sections (`"*"`
+for all) and returns the root. A top-level section NOMAD does not return is
+remembered as absent: `name in entry.archive` is `False` and attribute access raises
+`AttributeError`.
+
+### ArchiveReference { #archive-reference }
+
+The native NOMAD `MProxy`. `m_proxy_value` is the stored text and
+`m_proxy_resolve()` returns its target through the SDK context:
+
+| Text | Resolves within |
+| --- | --- |
+| `#/path` | The same entry |
+| `../upload/archive/<entry_id>#/path` | Another entry of the same project |
+| `../upload/archive/mainfile/<path>#/path` | The entry of that mainfile in the same project |
+| `../uploads/<upload_id>/archive/<entry_id>#/path`, `/uploads/<upload_id>/archive/<entry_id>#/path` | An entry of another project |
+
+References to raw files (`../upload/raw/…`) raise `ValueError`; a mainfile path that is
+not a mainfile raises `ValueError`; inaccessible entries raise `EntryNotFoundError`.
+Pickling an `ArchiveReference` gives a plain `str`.
+
+## Typed models { #models .api-reference-section }
+
+Model classes come directly from `nomad-lab` and its schema-plugin packages; see
+[Native typed data](typed-data.md). `nomad-python-api` orchestrates REST operations
+and returns those native objects rather than owning another model hierarchy.
+
+| Native member | Description |
+| --- | --- |
+| `nomad.datamodel.EntryArchive` | Root archive class from `nomad-lab` |
+| `nomad.datamodel.results` | Core result classes |
+| `nomad.datamodel.metainfo.*` | Core ELN, base-section, and workflow classes |
+| `runschema.*` | Simulation run-schema classes |
+| `simulationworkflowschema.*` | Simulation workflow classes |
+| `nomad_simulations.*` | Newer simulation schema classes |
+| `cls.m_def`, `section.m_def` | The native NOMAD `Section` definition |
+
+Native definitions provide `qualified_name()`, `name`, `description`, `quantities`,
+`sub_sections`, `all_quantities`, `all_sub_sections`, bases, annotations, units,
+shapes, and type metadata.
+
+For a section of a known definition, a name the definition has but the archive leaves
+out reads as `None` (an empty `SectionList` if it repeats); a name it does not have
+raises `AttributeError`. Sections of unknown definitions get the class of the parent's
+subsection definition, or `Section`.
+
+## Queries { #queries .api-reference-section }
+
+Search entries with typed fields; see [Search entries and build tables](search.md).
+Import `F`, `field`, `Field`, `Condition`, `EntryQuery`, and `Table` from
+`nomad_python_api.data`.
+
+### Archive paths { #archive-paths }
+
+`A` (also `ArchivePath`) names archive branches through `EntryArchive`'s definitions:
+`A.results.material`, `A.run[0].calculation[-1].energy`. Names are checked, including
+names of subclasses (`A.workflow2.results.is_converged_geometry`); under `data` any name
+is accepted, for custom schemas. Unknown names raise `AttributeError` with suggestions;
+`[i]` on a section that does not repeat raises `TypeError`.
+
+| Member | Description |
+| --- | --- |
+| `path.required` | NOMAD's `required` selection, such as `{"run[0]": {"calculation[-1]": {"energy": "*"}}}` |
+| `path.path` | The path as text: `run[0].calculation[-1].energy` |
+| `a \| b` | A `Selection` of several paths; `selection.required` merges them (`"*"` covers a branch) |
+
+Objects (`prefetch`) drop indices and load whole lists, because NOMAD returns only the
+selected items of a list and positions would shift; operations send the indices.
+
+### Typed inputs of operations { #typed-inputs }
+
+The `client.entries` and `client.datasets` operations accept the SDK's typed objects
+next to NOMAD's REST shapes:
+
+| Parameter | Typed | REST shape |
+| --- | --- | --- |
+| `query=` | A [`Condition`](#fields) (`F.upload_id == "UP1"`) or an [`EntryQuery`](#entry-query) | `{"upload_id": "UP1"}` |
+| `required=` (metadata searches) | A list of fields: `[F.entry_id, F.results.material]` | `{"include": ["entry_id", …]}` |
+| `required=` (archive reads) | An [`A` path or selection](#archive-paths) | `{"results": {"material": "*"}}` or `"*"` |
+| `order_by=` | A field: `F.entry_create_time` | `"entry_create_time"` |
+
+### Structure files { #structure-files }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `client.entries.get_system(entry, *, path, format="cif", wrap_mode="original")` | Structure bytes for a native system path | `systems:read` |
+| `client.entries.download_system(entry, *, path, destination, format=None, wrap_mode="original")` | Atomically writes the structure and returns the path | `systems:read` |
+
+### Fields { #fields }
+
+| Member | Description |
+| --- | --- |
+| `F.<name>.<name>…` | A `Field`; each name is checked against NOMAD's definitions of the entry metadata and `results`; unknown names raise `AttributeError` with suggestions |
+| `field("a.b.c")` | The same from a dotted name |
+| `field.path`, `field.definition` | The dotted name; the `QuantityDefinition` or `SectionDefinition` |
+| `field.to(unit)` | The field reported in `unit` (a unit object such as `u.eV`, or its name) by `get_values` and `to_table` |
+| `==`, `!=`, `>`, `>=`, `<`, `<=` | A `Condition`. Quantities convert to the stored unit, datetimes to ISO text; enum values are checked |
+| `between(low, high)`, `isin(values)`, `contains(value)`, `contains_all(values)`, `contains_any(values)`, `excludes(values)` | Range and list conditions |
+
+`Condition.query` is the NOMAD query; combine conditions with `&`, `|`, and `~`.
+
+`F.of(cls)` starts the fields of a plugin section's data (`data.<path>#<class>`); see
+[Search plugin data](plugins.md#search). `field.suggest(text, *, client, size=5)` returns
+values that complete `text` (`suggestions:read`).
+
+### EntryQuery { #entry-query }
+
+`Entries(client=client)` (owner `visible`; `client.data.entries`), `Entries(client=client, owner=…)`, and
+`project.entries` (limited to the project) start a query. Building methods return a
+new query and send nothing.
+
+| Method | Description |
+| --- | --- |
+| `filter(*conditions, **equals)` | Adds conditions; keywords are equality on top-level fields |
+| `of_type(definition)` | Entries with a section of this definition or a subclass: a native NOMAD/plugin class, a `SectionDefinition`, or a name |
+| `where(predicate)` | A local filter run on each `Entry` after the search |
+| `sort_by(field, *, descending=False)`, `limit(n)`, `page_size(n)` | Order, maximum, request page size (default 50) |
+| iterate, `first()` | `Entry` objects |
+| `with_lowest(field, count=None)`, `with_highest(…)` | The entry (or a list of `count`) with the extreme value |
+| `count()`, `count_by(field, *, size=20)` | Number of entries; entries per value (a terms aggregation) |
+| `get_values(field)` | Typed values of one field per entry |
+| `to_table(*fields, **named)` | A `Table` with `entry_id` and the fields |
+| `prefetch(*items)` | Entries with these sections or [`A` branches](#archive-paths) loaded, one archive query per page |
+| `projects(*, size=100)`, `datasets(*, size=100)` | The projects or datasets of the matching entries (one aggregation each) |
+| `set_metadata(*, verify_only=False, **fields)` | Sets `comment`, `references`, or `external_id` on every matching entry in one edit (`entries:write`) |
+| `query`, `as_rest_request(*fields)` | The NOMAD query; the full `POST /entries/query` request |
+
+### Table { #table }
+
+`columns`, `rows`, `len()`, iteration over rows, `column(name)`, `to_dicts()`,
+`to_csv(path, *, replace_existing=False)`, and `to_pandas()` (needs pandas). CSV writes
+are atomic and refuse to replace an existing file unless requested. Printing a table gives aligned text.
+
+## Custom schemas { #custom-schemas .api-reference-section }
+
+See [Custom schemas and ELN data](custom-schemas.md).
+
+### nomad_python_api.schema { #schema-module }
+
+| Member | Description |
+| --- | --- |
+| `MSection`, `Section`, `Quantity`, `SubSection`, `Reference` | Re-exports of NOMAD's native Metainfo building blocks |
+| `normalize(section, archive=None, logger=None)` | Explicitly invokes the native section normalizer |
+| `unit(name)` | Parses a unit with NOMAD's Pint registry |
+
+Define local/plugin classes with NOMAD's normal `m_def = Section(...)`, `Quantity(...)`,
+and `SubSection(...)` declarations. The SDK has no separate annotation schema language.
+
+### Building and changing data { #data-changes }
+
+| Member | Description |
+| --- | --- |
+| `Cls(**values)` | New data for any section class (generated, custom, or yours); values are checked and converted to the definition's units |
+| `project.create_entry(data, *, file_name, folder="", m_def=None, wait=True, timeout=600)` | Writes `{"data": …}` to an `.archive.json` file and returns the processed `Entry` (`uploads:write`) |
+| `section.<name> = value` | Changes a quantity or subsection of `entry.data`; parsed sections raise `AttributeError` |
+| `entry.unsaved_changes` | Pending changes by archive path |
+| `entry.save_changes(*, wait=True, timeout=600)` | Rewrites the `.archive.json` mainfile with the changes (`uploads:write`); other mainfiles raise `ValueError` |
+
+### SchemaPackage and Schema { #schema-objects }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `SchemaPackage(definition_id, *, client)` | The stored package that contains a section definition; one object per ID and client | — |
+| `package.name`, `project`, `entry`, `path` | The package name, the project and `Schema` entry of its file, the file path | `metainfo:read` (once) |
+| `package.sections`, `package.section(name)` | The package's section classes, as used for its data | `entries:read` |
+| `package.definition_ids`, `package.record` | NOMAD's section definition IDs; the `PackageDefinitionResponse` | `metainfo:read` |
+| `package.describe()` | The sections with bases and sizes | as above |
+| `Schema(name or class, *, client)` | An installed section definition (built-in or plugin); one object per name and client. Sections of a project's schema files raise `ValueError` | — |
+| `schema.section` | The typed class: generated, or read from the deployment for plugins; `SchemaNotFoundError` if none | `schemas:read` for plugins |
+| `schema.json_schema(*, unit_value=False, section_subtypes=False, property_subtypes=False)` | NOMAD's JSON Schema, read once per option set | `schemas:read` |
+| `schema.definition_id`, `schema.describe(...)` | The definition's ID (from `$id`); the class's description | `schemas:read` / — |
+
+### ProjectSchemas { #project-schemas }
+
+`project.schemas` lists the custom schemas defined in a project (its `Schema` entries).
+
+| Member | Description |
+| --- | --- |
+| iterate, `names()` | The section classes; their names |
+| `packages` | The project's schema files as `SchemaPackage` objects |
+| `schemas[name or cls]` | The class built from the project's definition; `KeyError` if absent |
+| `reference(name or cls)` | The `m_def` data in this project uses |
+| `publish(*classes, file_name="schemas.archive.json", package_name=None, folder="", wait=True, timeout=600)` | Writes the classes as NOMAD definitions and returns the built classes |
+
+`SchemaMismatchError` (in `nomad_python_api.exceptions`) lists incompatible declared
+names, value types, shapes, units, enums, references, and subsection cardinality in
+`problems`. A local class may intentionally declare only the fields its script uses.
+
+## Administration { #administration .api-reference-section }
+
+See [Administer projects and datasets](admin.md).
+
+### Project members and ownership { #project-admin }
+
+| Member | Description | Scope |
+| --- | --- | --- |
+| `members` | `Members`: `main_author`, `coauthors`, `reviewers`, `coauthor_groups`, `reviewer_groups`, `writers`, `viewers` (IDs); `role_of(member)` | `uploads:read` |
+| `member_users()` | `{"main_author": [User], "coauthor": [...], "reviewer": [...]}` | `uploads:read` |
+| `add_member(*members, role="coauthor")`, `remove_member(*members, role=None)` | Users (`User`, `Account`, ID, `{"user_id"}`) or groups (`Group`, `{"group_id"}`); one edit per call | `uploads:write` |
+| `set_embargo(months)` | 0 to 36 months, before publishing | `uploads:write` |
+| `transfer_ownership(*, to)`, `ownership_transfers` | Creates an [ownership transfer](../identity/api.md); the bound transfer operations | `uploads:write` |
+| `download_bundle(*, destination, include_raw_files=None, include_archive_files=None, include_datasets=None, include_schemas=None, replace_existing=False)` | The bundle zip | `uploads:export` |
+| `Data(client=client).import_bundle(*, file, embargo_months=0, wait=True, timeout=600)` | The imported `Project` (administrators) | `uploads:import` |
+
+### Datasets as objects { #dataset-objects }
+
+`Datasets(client=client)` (`client.data.datasets`) creates and finds datasets: `create(name, *, entries=(), query=None)`,
+`datasets[id]`, iteration over your datasets, `find(**filters)`. A `Dataset` has `id`,
+`name`, `doi`, `record` (the REST [`Dataset` model](#dataset-model)), `entries` (an
+[`EntryQuery`](#entry-query)), `add_entries(*entries, query=None)`,
+`remove_entries(...)`, `assign_doi(*, confirm=False)`, `delete(*, confirm=False)`, and
+`refresh()`, and `projects` (the projects of its entries). `entry.datasets` lists an entry's datasets;
+`project.datasets` lists the datasets that contain entries of a project.
+
+### Workflow graphs { #workflow-graph }
+
+`entry.workflow_graph(*, max_depth=10, max_nodes=1000)` returns a bounded `WorkflowGraph`: `root`, `nodes`,
+`walk()`, `problems`, `requests` (archive requests made), `truncated` (the node bound was
+reached), `to_mermaid()`, and a tree as
+`str()`. Each `WorkflowNode` has `key`, `name`, `kind`, `entry_id`, `depth`, `state`
+(`ok`, `truncated`, `inaccessible`, `cycle`, `repeated`), `section`, `children`, `inputs`,
+and `outputs` (`(name, "entry:path")` pairs).
+
+## Uploads { #upload-operations .api-reference-section }
+
+### UploadOperations
+
+Access the upload operations through `client.uploads`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `list(*, limit=None, extra_query=None, **filters)` | REST filters `roles`, `include_all`, `upload_id`, `doi`, `upload_name`, `is_processing`, `is_published`, `process_status`, `is_owned`, plus paging `page_size`, `order_by`, `order`, `page_after_value`, `page`, `page_offset`. | Lazy `PagedList[Upload]` | `uploads:read` |
+| `get(upload)` | An `Upload` or upload ID. | `Upload` | `uploads:read` |
+| `create(*, files=(), upload_name=None, embargo_length=None, publish_directly=False, overall_timeout=None, extra_query=None)` | Local file paths; an upload name; embargo months (0–36). | `Upload` | `uploads:write`, plus `uploads:publish` with `publish_directly=True` |
+| `edit(upload, *, metadata=None, verify_only=False, query=None, owner=None, entries=None, entries_key=None, extra_json=None)` | `metadata` in NOMAD's edit format; `verify_only=True` checks without applying. | `Upload` | `uploads:write` |
+| `begin_process(upload)` | Upload. | [`UploadPoller`](#upload-poller) | `uploads:process` |
+| `stop_processing(upload)` | Upload. | `Upload` | `uploads:process` |
+| `begin_publish(upload, *, embargo_length=None)` | Upload; optional new embargo in months (0–36). | `UploadPoller` | `uploads:publish` |
+| `lift_embargo(upload)` | Upload. | `Upload` | `uploads:publish` |
+| `delete(upload)` | An unpublished upload that is not processing. | `Upload` | `uploads:write` |
+| `wait(upload)` | Upload. | `UploadPoller` for the current processing | `uploads:read` |
+| `list_entries(upload, *, limit=None, **paging)` | Upload; paging options. | Lazy `PagedList[UploadEntry]` | `uploads:read` |
+| `get_entry(upload, entry_id)` | Upload and entry ID. | `UploadEntry` | `uploads:read` |
+| `download_bundle(upload, *, destination, include_raw_files=None, include_archive_files=None, include_datasets=None, include_schemas=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | Upload; include options default to the deployment's settings. | `Path` of the bundle zip | `uploads:export` |
+| `import_bundle(*, file, embargo_length=None, overall_timeout=None)` | A bundle zip. Administrators and Oasis administrators only. | `Upload` | `uploads:import` |
+| `get_operation_info(name)` | Unqualified name, such as `"publish"`. | `OperationInfo` | None |
+
+<strong class="api-reference-label">Raises</strong> `UploadNotFoundError` for a missing upload, `UploadRequestError` when NOMAD rejects a write for the upload's state, `DataWriteOutcomeUnknownError` for an uncertain write, `ValueError` for invalid arguments, and the [shared request errors](../identity/api.md#exceptions).
+
+#### UploadPoller { #upload-poller }
+
+Returned by `begin_process()`, `begin_publish()`, and `wait()`.
+
+| Member | Description |
+| --- | --- |
+| `snapshot` | The latest `Upload` seen by the poller. |
+| `done()` | Whether the latest snapshot has finished processing. Local; no request. |
+| `result(*, timeout=600, interval=2.0, max_interval=15.0)` | Polls `GET /uploads/{upload_id}` with growing intervals until processing ends, then returns the final `Upload`. Raises `ProcessingTimeoutError` after `timeout` seconds; processing continues on NOMAD. |
+
+#### Upload model { #upload-model }
+
+`Upload` follows NOMAD's `UploadProcData`. Unknown server fields are ignored, and
+server file-system paths are not exposed.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `upload_id` | `str` | Upload ID |
+| `upload_name`, `description` | `str \| None` | Name and description |
+| `upload_create_time`, `publish_time` | `datetime \| None` | Creation and publication time |
+| `main_author` | `str \| None` | User ID of the main author |
+| `coauthors`, `reviewers`, `writers`, `viewers` | `tuple[str, ...]` | User IDs per role; each also has a `_groups` variant with group IDs |
+| `published`, `with_embargo` | `bool` | Publication and embargo state |
+| `embargo_length` | `int` | Embargo in months |
+| `license`, `doi` | `str \| None`, any | License and DOI information |
+| `entries` | `int \| None` | Number of entries |
+| Processing fields | see below | From [`ProcessingState`](#processing-state) |
+
+#### ProcessingState { #processing-state }
+
+Shared by `Upload` and `UploadEntry`.
+
+| Field or property | Type | Description |
+| --- | --- | --- |
+| `process_status` | `str \| None` | NOMAD's status: `READY`, `PENDING`, `RUNNING`, `WAITING_FOR_RESULT`, `SUCCESS`, `FAILURE`, `DELETED` |
+| `process_running` | `bool` | Whether a process runs |
+| `current_process`, `last_status_message` | `str \| None` | The current or last process and its message |
+| `errors`, `warnings` | `tuple` | Messages reported by processing |
+| `complete_time` | `datetime \| None` | When the last process finished |
+| `is_processing` | `bool` property | `True` while pending or running |
+| `succeeded`, `failed` | `bool` properties | Finished with `SUCCESS` or `FAILURE` |
+
+#### UploadEntry model { #upload-entry-model }
+
+An entry as seen from its upload (`EntryProcData`): `entry_id`, `upload_id`,
+`mainfile`, `mainfile_key`, `parser_name`, `entry_create_time`, `entry_metadata`, and
+the processing fields.
+
+## Raw files { #raw-operations .api-reference-section }
+
+### RawOperations
+
+Access the raw-file operations through `client.raw`. Every `path` is a path inside the
+upload, given as a string (`"relax/POSCAR"`) or a tuple of names (`("relax", "POSCAR")`).
+Paths with `.` or `..` segments, backslashes, or control characters raise `ValueError`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get_rawdir(upload, path="", *, include_entry_info=False, page_size=None, page_after_value=None)` | Upload and path; an empty path is the root. | [`RawDirResponse`](#raw-models) | `uploads:read` |
+| `list_dir(upload, path="", *, include_entry_info=False, limit=None, page_size=None)` | Folder path. | Lazy `PagedList[RawDirElement]` | `uploads:read` |
+| `read_bytes(upload, path, *, offset=None, length=None, decompress=None, max_bytes=16 MiB, overall_timeout=None)` | File path; optional byte range. | `bytes` | `uploads:read` |
+| `download(upload, path, *, destination, replace_existing=False, offset=None, length=None, decompress=None, compress=None, glob_pattern=None, re_pattern=None, include_files=None, max_bytes=None, overall_timeout=None)` | A file, or a folder with `compress=True`. | `Path` of the saved file | `uploads:read` |
+| `download_upload(upload, *, destination, replace_existing=False, max_bytes=None, overall_timeout=None)` | A published upload. | `Path` of the saved zip | `uploads:read` |
+| `upload_files(upload, *, files, path="", overwrite_if_exists=True, auto_decompress=True, trigger_processing=True, overall_timeout=None, extra_query=None)` | Local files and a target folder. | `Upload` | `uploads:write` |
+| `delete(upload, path, *, trigger_processing=True, delete_everything=False)` | File or folder path. An empty path requires `delete_everything=True`. | `Upload` | `uploads:write` |
+| `create_dir(upload, path)` | New folder path. | `Upload` | `uploads:write` |
+
+<strong class="api-reference-label">Raises</strong> `RawFileNotFoundError` for a missing upload or path, `FileExistsError` or `IsADirectoryError` for the local destination, `InvalidResponseError` when a download exceeds `max_bytes`, `ValueError` for unsafe paths or archives, and the upload write errors for writes.
+
+#### Raw-file models { #raw-models }
+
+| Model | Fields |
+| --- | --- |
+| `RawDirResponse` | `path`, `access`, `file_metadata: RawFileInfo \| None`, `directory_metadata: RawDirListing \| None`, `pagination`; properties `is_file` and `data` (the folder's children on this page) |
+| `RawFileInfo` | `name`, `size`, `entry_id`, `parser_name` |
+| `RawDirElement` | The `RawFileInfo` fields plus `is_file` |
+| `RawDirListing` | `name`, `size`, `content: tuple[RawDirElement, ...]` |
+
+## Entries and archives { #entry-operations .api-reference-section }
+
+### EntryOperations
+
+Access the entry operations through `client.entries`. `owner` follows NOMAD: when
+omitted, NOMAD searches **public** data only; see
+[Choose whose data to search](entries.md#owner). `query` uses
+NOMAD's search syntax.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `query(*, owner=None, query=None, pagination=None, required=None, aggregations=None)` | One page of a search. | [`EntryQueryPage`](#entry-models) | `entries:read` |
+| `iter_query(*, owner=None, query=None, required=None, page_size=None, order_by=None, order=None, limit=None)` | A search over all pages. | Lazy `BodyPagedList[dict]` of metadata | `entries:read` |
+| `get(entry, *, include=None, exclude=None)` | Entry ID. | `EntryMetadataResult` | `entries:read` |
+| `edit(*, metadata, owner=None, query=None, entries=None, entries_key=None, verify_only=False, extra_json=None)` | Entry-level fields; select entries with `entries` or `query`. | `EntryEditResult` | `entries:write` |
+| `get_archive(entry, *, required, max_response_bytes=32 MiB)` | Entry ID and an explicit `required` selection, or `"*"`. | `EntryArchive` | `entries:read` |
+| `query_archives(*, required, owner=None, query=None, pagination=None, max_response_bytes=32 MiB)` | One page of archive parts. | `EntryArchivePage` | `entries:read` |
+| `iter_archives(*, required, owner=None, query=None, page_size=None, limit=None, max_response_bytes=32 MiB)` | Archive parts over all pages. | Lazy `BodyPagedList[EntryArchive]` | `entries:read` |
+| `download_archive(entry, *, destination, replace_existing=False, max_bytes=None, overall_timeout=None)` | Entry ID. | `Path` of the JSON file | `entries:read` |
+| `download_archives(*, destination, owner=None, query=None, required=None, files=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | A search. | `Path` of the zip | `entries:read` |
+| `get_raw_files(entry)` | Entry ID. | `EntryRawFiles` | `entries:read` |
+| `iter_raw_files(*, owner=None, query=None, page_size=None, limit=None)` | A search. | Lazy `BodyPagedList[EntryRawFiles]` | `entries:read` |
+| `download_raw(entry, *, destination, compress=None, glob_pattern=None, re_pattern=None, include_files=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | Entry ID. | `Path` of the zip | `entries:read` |
+| `download_raw_file(entry, path, *, destination, offset=None, length=None, decompress=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | Entry ID and a path relative to the mainfile's folder. | `Path` of the file | `entries:read` |
+| `download_raw_query(*, destination, owner=None, query=None, files=None, replace_existing=False, max_bytes=None, overall_timeout=None)` | A search. | `Path` of the zip | `entries:read` |
+
+<strong class="api-reference-label">Raises</strong> `EntryNotFoundError` for a missing entry, `EntryRequestError` when NOMAD rejects a query or edit, `DataWriteOutcomeUnknownError` for an uncertain edit, `InvalidResponseError` when a reply exceeds its size limit, `TypeError` when `required` is missing from an archive read, and `ValueError` for an invalid `owner` or selection.
+
+#### Entry models { #entry-models }
+
+Metadata and archive content are returned as plain JSON dictionaries, exactly as
+NOMAD sends them.
+
+| Model | Fields |
+| --- | --- |
+| `EntryQueryPage` | `owner`, `pagination`, `data: tuple[dict, ...]`, `aggregations` |
+| `EntryMetadataResult` | `entry_id`, `data: dict` |
+| `EntryArchive` | `entry_id`, `upload_id`, `parser_name`, `archive: dict` |
+| `EntryArchivePage` | `owner`, `pagination`, `data: tuple[EntryArchive, ...]` |
+| `EntryRawFiles` | `entry_id`, `upload_id`, `mainfile`, `mainfile_key`, `files: tuple[EntryRawFile, ...]` (`path`, `size`), mainfile first |
+| `EntryEditResult` | The edit request as NOMAD accepted it: `owner`, `query`, `metadata`, `entries`, `entries_key`, `verify_only` |
+
+#### Lazy listings { #lazy-listings }
+
+`PagedList` (GET listings) and `BodyPagedList` (POST searches) fetch pages while you
+iterate and stop after `limit` items. `pages()` returns the raw pages, including
+`pagination.total`. A repeated continuation token raises `InvalidResponseError`.
+
+Structures, suggestions, and search quantities:
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get_system(entry, *, path, format=StructureFormat.CIF, wrap_mode=WrapMode.ORIGINAL, max_bytes=64 MiB)` | `path`: `run/<i>/system/<j>` or `results/material/topology/<i>`, as text or an `A` path | `bytes` | `systems:read` |
+| `download_system(entry, *, path, destination, format=…, wrap_mode=…, replace_existing=False)` | As `get_system`, written to a file | `Path` | `systems:read` |
+| `get_suggestions(*, quantities, input, size=5)` | Field names or `F` fields, the text to complete | `{name: [values]}` | `suggestions:read` |
+| `search_quantities(*, app_path="entries", input=None, dtype=None, aggregatable=None, page_size=100)` | The app, filters | List of `SearchQuantityInfo` | `apps:read` |
+
+## Datasets { #dataset-operations .api-reference-section }
+
+### DatasetOperations
+
+Access the dataset operations through `client.datasets`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `list(*, limit=None, extra_query=None, **filters)` | REST filters `dataset_id`, `dataset_name`, `user_id`, `dataset_type`, `doi`, `prefix`, plus paging. | Lazy `PagedList[Dataset]` | `datasets:read` |
+| `get(dataset)` | A `Dataset` or dataset ID. | `Dataset` | `datasets:read` |
+| `create(*, dataset_name, dataset_type="owned", entries=None, query=None)` | A name; entry IDs or a query. `dataset_type` is `"owned"` or `"foreign"`. | `Dataset` | `datasets:write` |
+| `delete(dataset)` | A dataset without a DOI. | `Dataset` | `datasets:delete` |
+| `assign_doi(dataset)` | A dataset you own, with at least one entry. | `Dataset` with its `doi` | `datasets:assign_doi` |
+
+To add entries to an existing dataset, edit the entries:
+`client.entries.edit(metadata={"datasets": {"add": [dataset_id]}}, entries=[...])`.
+
+<strong class="api-reference-label">Raises</strong> `DatasetNotFoundError`, `DatasetRequestError` (for example deleting a dataset with a DOI), and `DataWriteOutcomeUnknownError` for an uncertain write.
+
+#### Dataset model { #dataset-model }
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `dataset_id`, `dataset_name` | `str`, `str \| None` | ID and name |
+| `user_id` | `str \| None` | Owner's user ID |
+| `doi`, `pid` | `str \| None` | DOI and persistent ID, once assigned |
+| `dataset_create_time`, `dataset_modified_time` | `datetime \| None` | Timestamps |
+| `dataset_type` | `"owned"`, `"foreign"`, or `None` | NOMAD's dataset type |
+| `query`, `entries` | `dict \| None`, `tuple[str, ...] \| None` | How the dataset selects entries |
+
+## Deployment and describe() { #discover .api-reference-section }
+
+### Deployment { #deployment }
+
+`Deployment(client=client)` is `client.data.deployment`. It reads `GET /info` once
+(`info:read`); `refresh()` reads again.
+
+| Member | Returns |
+| --- | --- |
+| `version`, `name`, `oasis`, `endpoint`, `statistics` | NOMAD version, deployment name, whether it is an Oasis, API URL, counts |
+| `info` | The typed `/info` reply ([`DeploymentInfo`](#info-operations)) |
+| `parsers` | A catalog of `Parser`: `name`, `full_name`, `id`, `description`, `plugin`, `built_in`, `aliases`, `mainfile_name_re`, `mainfile_mime_re`, `mainfile_contents_re`, `matches(path, *, contents=None)`; `parsers.for_file(path, *, contents=None)` |
+| `plugins` | A catalog of `Plugin`: `name`, `version`, `description`, `homepage`, `documentation`, `repository`, `entry_points` |
+| `schema_packages` | A catalog of deployment schema-plugin metadata. Exact Python types require the matching plugin wheel installed locally |
+| `apps`, `normalizers` | Catalogs of `App` (`path`, `label`, `category`) and `Normalizer` |
+| `codes` | `{code name: homepage}` |
+| `search_quantities(*, app="entries", dynamic=None, text=None, page_size=100)` | A catalog of `SearchQuantity` (`name`, `description`, `dtype`, `unit`, `dynamic`, `aggregatable`, `schema`) that an app searches; `dynamic=True` keeps those plugins' schemas define (`apps:read`) |
+| `describe()` | A [`Description`](#description) of the deployment |
+
+A catalog iterates its items; `catalog["name"]` also accepts an item's full name, ID, or
+alias, and raises `KeyError` with suggestions; `get()`, `names`, `find(text)`, `len()`,
+`in`, and `describe()` work as expected.
+
+### describe() { #description }
+
+| Call | Describes |
+| --- | --- |
+| `SectionClass.m_def` | Native definition: bases, quantities, subsections, annotations |
+| `section.m_def`, `section.m_to_dict(with_meta=False)` | Native definition and stored values |
+| `entry.describe()`, `entry.metadata.describe(*, depth=0)`, `project.describe()`, `dataset.describe()` | The object |
+| `F.describe(*, depth=0)`, `F.<field>.describe(...)`, `A.<path>.describe(*, depth=0)` | Search fields and archive paths |
+
+Each returns a `Description` (`nomad_python_api.data`): `title`, `kind`, `name`, `text`,
+`facts` (label, value pairs), `groups` (named tuples of `Row` with `name`, `kind`,
+`value`, `text`), `group(name)`, `names`, `children`, and `to_dict()`. `str()` gives the
+aligned text; notebooks show Markdown tables. `depth` must be 0 or a positive integer.
+
+## Deployment information { #info-operations .api-reference-section }
+
+### InfoOperations
+
+Access deployment information through `client.info`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get()` | — | `DeploymentInfo` | `info:read` |
+
+`DeploymentInfo` has `version`, `deployment`, `oasis`, `parsers`, `metainfo_packages`,
+`codes` (`CodeInfo`), `normalizers`, `plugin_entry_points` (dictionaries, as NOMAD
+returns them), `plugin_packages` (`PluginPackageInfo`), `statistics`, `collect_time`,
+and `git`. Replies up to 16 MiB are accepted.
+
+## Schemas { #metainfo-operations .api-reference-section }
+
+### MetainfoOperations
+
+Access schema lookups through `client.metainfo`.
+
+| Method | Parameters | Returns | Scope |
+| --- | --- | --- | --- |
+| `get_package(definition_id)` | The 40-character hexadecimal ID of a section definition. | `PackageDefinitionResponse` | `metainfo:read` |
+| `get_schema(schema_id, *, format="jsonschema", unit_value=False, section_subtypes=False, property_subtypes=False)` | A full class name, optionally with `@<definition_id>`. | The JSON Schema as a `dict` (`$id`, `title`, `allOf`, `properties`, `$defs`) | `schemas:read` |
+
+`PackageDefinitionResponse` has `entry_id` and `upload_id` (where the package is defined),
+`snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, and `data`, the
+package in NOMAD's JSON representation. `DefinitionNotFoundError` is raised when no
+stored package contains the definition; `SchemaNotFoundError` when the deployment has no
+installed class of that name. Data whose `m_def` names an installed class uses that
+exact native class. When the plugin package is unavailable, the SDK preserves an
+explicit mapping; `get_schema()` remains available for metadata inspection but never
+produces or executes class code. See [Oasis plugins](plugins.md).
+
+## Units { #units-reference .api-reference-section }
+
+Import with `from nomad_python_api import units as u`.
+
+| Member | Description |
+| --- | --- |
+| `u.eV`, `u.angstrom`, `u.kelvin`, … | Unit objects from the pint registry; combine with `*` and `/` |
+| `u.unit(value)` | A unit from a unit object or an expression such as `"eV / angstrom"` |
+| `u.Quantity(magnitude, unit)` | A native NOMAD/Pint quantity. `to(unit)` converts; use `magnitude`, `units`, and `dimensionality`; comparisons and arithmetic require compatible units and the same registry |
+
+See [Units and quantities](units.md).
+
+## Exceptions { #data-exceptions .api-reference-section }
+
+Import from `nomad_python_api.exceptions`.
+
+| Exception | Base class | Meaning |
+| --- | --- | --- |
+| `UploadNotFoundError` | `HttpResponseError` | The upload does not exist or is not visible to you |
+| `UploadRequestError` | `HttpResponseError` | NOMAD rejected an upload request for the upload's state (400, 409, 422) |
+| `RawFileNotFoundError` | `HttpResponseError` | The upload or the path inside it does not exist |
+| `EntryNotFoundError` | `HttpResponseError` | The entry does not exist or is not visible with the chosen owner |
+| `EntryRequestError` | `HttpResponseError` | NOMAD rejected an entry query or edit |
+| `DatasetNotFoundError` | `HttpResponseError` | The dataset does not exist or is not visible to you |
+| `DatasetRequestError` | `HttpResponseError` | NOMAD rejected a dataset request, e.g. deleting a dataset with a DOI |
+| `DefinitionNotFoundError` | `HttpResponseError` | No stored schema package contains the section definition |
+| `SchemaNotFoundError` | `DefinitionNotFoundError` | The deployment has no installed section definition with that class name |
+| `DataWriteOutcomeUnknownError` | `NomadError` | A write may have taken effect; check state before writing again |
+| `ProcessingTimeoutError` | `NomadError`, `TimeoutError` | Waiting ran out; `upload_id` and `last` describe the last snapshot |
+
+The [shared SDK errors](../identity/api.md#exceptions), such as `ScopeNotAllowedError`,
+`AuthorizationError`, and `TransportError`, also apply.

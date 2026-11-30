@@ -20,3 +20,5 @@ class Operation:
     method: str
     path: str
     success_status: int = 200
+    # Path parameters that carry a validated file path; "/" stays literal between encoded segments.
+    file_path_parameters: frozenset[str] = frozenset()

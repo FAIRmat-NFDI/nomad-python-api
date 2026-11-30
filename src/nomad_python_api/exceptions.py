@@ -8,10 +8,18 @@ __all__ = [
     "BrowserAuthenticationError",
     "ClientAuthenticationError",
     "CredentialEndpointMismatchError",
+    "DataWriteOutcomeUnknownError",
+    "DatasetNotFoundError",
+    "DatasetRequestError",
+    "DefinitionNotFoundError",
+    "SchemaNotFoundError",
+    "EntryNotFoundError",
+    "EntryRequestError",
     "GroupNotFoundError",
     "HttpResponseError",
     "IdentityWriteOutcomeUnknownError",
     "InvalidResponseError",
+    "MissingOptionalDependencyError",
     "NomadError",
     "OwnershipTransferNotFoundError",
     "OwnershipTransferNotPendingError",
@@ -22,17 +30,34 @@ __all__ = [
     "PatWriteOutcomeUnknownError",
     "PasswordAuthenticationError",
     "PoolTimeoutError",
+    "ProcessingTimeoutError",
+    "RawFileNotFoundError",
     "RateLimitError",
     "ReauthenticationRequiredError",
+    "SchemaMismatchError",
     "ScopeNotAllowedError",
     "ScopeNotGrantedError",
     "TransportError",
+    "UploadNotFoundError",
+    "UploadRequestError",
     "UserNotFoundError",
 ]
 
 
 class NomadError(Exception):
     """Base class for SDK request failures."""
+
+
+class MissingOptionalDependencyError(NomadError, ImportError):
+    """An optional SDK feature was used without installing its dependencies."""
+
+    def __init__(self, feature: str, extra: str) -> None:
+        self.feature = feature
+        self.extra = extra
+        super().__init__(
+            f"{feature} requires the optional {extra!r} dependencies. "
+            f"Install them with: pip install \"nomad-python-api[{extra}]\""
+        )
 
 
 class ScopeNotAllowedError(NomadError):
@@ -184,3 +209,88 @@ class PatWriteOutcomeUnknownError(NomadError):
             f"The outcome of {operation} is unknown. "
             f"{guidance or 'Check your PATs in NOMAD before retrying.'}"
         )
+
+
+class UploadNotFoundError(HttpResponseError):
+    """NOMAD could not find an upload (project) accessible to the caller."""
+
+    _guidance = "Check the upload ID, account, and deployment."
+
+
+class UploadRequestError(HttpResponseError):
+    """NOMAD rejected the upload request or the upload's current state."""
+
+    _guidance = "Check the upload's state: it may be processing, published, or not yet processed."
+
+
+class DataWriteOutcomeUnknownError(NomadError):
+    """A data write may have taken effect before its outcome could be confirmed."""
+
+    def __init__(self, operation: str, status_code: int | None = None) -> None:
+        self.operation = operation
+        self.status_code = status_code
+        super().__init__(
+            f"The outcome of {operation} is unknown. Refresh the upload and check its state before another write."
+        )
+
+
+class ProcessingTimeoutError(NomadError, TimeoutError):
+    """Processing did not finish within the wait time; it continues on the server."""
+
+    def __init__(self, upload_id: str, last: object) -> None:
+        self.upload_id = upload_id
+        self.last = last
+        super().__init__(
+            f"Upload {upload_id} is still processing. Processing continues on NOMAD; wait again later."
+        )
+
+
+class RawFileNotFoundError(HttpResponseError):
+    """NOMAD could not find the raw file or folder in the upload."""
+
+    _guidance = "Check the upload ID and the path inside the upload."
+
+
+class EntryNotFoundError(HttpResponseError):
+    """NOMAD could not find an entry accessible to the caller."""
+
+    _guidance = "Check the entry ID, account, and deployment. Unpublished entries need a suitable owner setting."
+
+
+class EntryRequestError(HttpResponseError):
+    """NOMAD rejected the entry query or edit."""
+
+    _guidance = "Check the query, the required sections, and the edit fields."
+
+
+class DatasetNotFoundError(HttpResponseError):
+    """NOMAD could not find a dataset accessible to the caller."""
+
+    _guidance = "Check the dataset ID, account, and deployment."
+
+
+class DatasetRequestError(HttpResponseError):
+    """NOMAD rejected the dataset request, e.g. a duplicate name or a dataset with a DOI."""
+
+    _guidance = "Check the dataset's name, entries, and state: a dataset with a DOI cannot be deleted."
+
+
+class DefinitionNotFoundError(HttpResponseError):
+    """NOMAD has no stored schema package containing the section definition."""
+
+    _guidance = "Check the 40-character section definition ID."
+
+
+class SchemaNotFoundError(DefinitionNotFoundError):
+    """The deployment has no installed section definition with this class name."""
+
+    _guidance = "Check the full class name; the deployment may not have the plugin installed (deployment.plugins)."
+
+
+class SchemaMismatchError(NomadError, TypeError):
+    """A class in your ``schemas.py`` does not match the schema NOMAD has for it."""
+
+    def __init__(self, name: str, problems: list[str]) -> None:
+        self.name = name
+        self.problems = problems
+        super().__init__(f"{name} does not match its schema in NOMAD: " + "; ".join(problems))

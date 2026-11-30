@@ -1,0 +1,30 @@
+# A custom workflow that connects a relaxation (in project UP1) with a DOS calculation
+# (in this project). NOMAD turns this file into one entry whose workflow2 section
+# references the other entries.
+workflow2:
+  name: Si relaxation and density of states
+  inputs:
+    - name: Input structure
+      section: '../uploads/UP1/archive/E_relax#/run/0/system/0'
+  outputs:
+    - name: Density of states
+      section: '../upload/archive/mainfile/dos/vasprun.xml#/run/0/calculation/0'
+  tasks:
+    - m_def: nomad.datamodel.metainfo.workflow.TaskReference
+      name: Geometry optimization
+      task: '../uploads/UP1/archive/E_relax#/workflow2'
+      inputs:
+        - name: Input structure
+          section: '../uploads/UP1/archive/E_relax#/run/0/system/0'
+      outputs:
+        - name: Relaxed structure
+          section: '../uploads/UP1/archive/E_relax#/run/0/system/1'
+    - m_def: nomad.datamodel.metainfo.workflow.TaskReference
+      name: Density of states
+      task: '../upload/archive/mainfile/dos/vasprun.xml#/workflow2'
+      inputs:
+        - name: Relaxed structure
+          section: '../uploads/UP1/archive/E_relax#/run/0/system/1'
+      outputs:
+        - name: Density of states
+          section: '../upload/archive/mainfile/dos/vasprun.xml#/run/0/calculation/0'

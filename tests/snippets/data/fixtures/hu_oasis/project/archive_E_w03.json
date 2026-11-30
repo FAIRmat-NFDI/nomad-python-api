@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "entry_id": "E_w03",
+    "upload_id": "UPX",
+    "mainfile": "wafer_03.archive.yaml",
+    "parser_name": "parsers/archive",
+    "entry_type": "ELNSample"
+  },
+  "results": {
+    "eln": {
+      "sections": [
+        "ELNSample"
+      ],
+      "lab_ids": [
+        "HU-hd-20261126-W-03"
+      ],
+      "names": [
+        "Si wafer W-03"
+      ]
+    }
+  },
+  "data": {
+    "m_def": "nomad.datamodel.metainfo.eln.ELNSample",
+    "name": "Si wafer W-03",
+    "lab_id": "HU-hd-20261126-W-03",
+    "datetime": "2026-11-26T09:00:00+00:00"
+  }
+}

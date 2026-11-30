@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "entry_id": "E_xrd3",
+    "upload_id": "UPL",
+    "mainfile": "xrd_03.archive.yaml",
+    "parser_name": "parsers/archive",
+    "entry_type": "XRDScan"
+  },
+  "results": {
+    "eln": {
+      "sections": [
+        "XRDScan"
+      ]
+    }
+  },
+  "data": {
+    "m_def": "../upload/raw/schema.archive.yaml#/definitions/section_definitions/1",
+    "sample": "../upload/archive/mainfile/sample_03.archive.yaml#data",
+    "method": "XRD",
+    "measured_at": "2026-11-26T15:10:00+00:00",
+    "peaks": [
+      {
+        "position": 28.44,
+        "intensity": 1.0
+      },
+      {
+        "position": 47.3,
+        "intensity": 0.55
+      },
+      {
+        "position": 56.12,
+        "intensity": 0.3
+      }
+    ]
+  }
+}

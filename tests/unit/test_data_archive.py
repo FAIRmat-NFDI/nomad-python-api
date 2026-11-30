@@ -1,0 +1,224 @@
+import json
+import pickle
+
+import httpx
+import numpy as np
+import pytest
+
+import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
+from nomad_python_api import NomadClient, units
+from nomad_python_api.data import ArchiveReference, Section, SectionList
+from nomad_python_api.exceptions import EntryNotFoundError
+from nomad_python_api.identity import BearerTokenCredential
+from nomad_python_api.uploads import _operations as upload_ops
+
+ARCHIVES = {
+    "E1": {"run": [{"system": [{"atoms": {"positions": [[0.0, 1e-10]]}}, {"atoms": {"positions": [[0.0, 2e-10]]}}],
+                    "calculation": [{"system_ref": "#/run/0/system/-1", "energy": {"total": {"value": -1.6e-19}},
+                                     "n_scf_iterations": 5, "label": "#hashtag is not a reference"}]}],
+           "workflow2": {"tasks": [{"section": "../upload/archive/E2#/workflow2"},
+                                   {"section": "../upload/archive/E2#/workflow2"},
+                                   {"section": "/uploads/UP9/archive/E9#/run/0"},
+                                   {"section": "../upload/raw/schema.archive.yaml#/definitions"},
+                                   {"section": "../upload/archive/mainfile/b/INCAR#/x"}],
+                         "refs": ["#/run/0", "#/workflow2"]},
+           "results": {"properties": {"electronic": {"band_gap": [{"value": 1.6e-19}]}}}},
+    "E2": {"workflow2": {"name": "second"}},
+    "E9": {"run": [{"program": {"name": "other upload"}}]},
+}
+
+
+def upload(**fields):
+    return {"upload_id": "UP1", "upload_name": "Si", "published": False, "process_running": False,
+            "process_status": "SUCCESS", "errors": [], "warnings": [], **fields}
+
+
+@pytest.fixture
+def server(nomad_http, monkeypatch):
+    monkeypatch.setattr(upload_ops.time, "sleep", lambda seconds: None)
+    state = {"calls": [], "upload": upload()}
+
+    def respond(request):
+        path = request.url.raw_path.decode().split("/api/v1", 1)[1].split("?", 1)[0]
+        body = json.loads(request.content) if request.content and request.headers.get(
+            "Content-Type", "").startswith("application/json") else None
+        state["calls"].append((request.method, path, body))
+        if path.endswith("/archive/query") and path.startswith("/entries/E"):
+            entry_id = path.split("/")[2]
+            required = body["required"]
+            archive = ARCHIVES[entry_id] if required == "*" else {
+                k: v for k, v in ARCHIVES[entry_id].items() if k in required}
+            return httpx.Response(200, json={"entry_id": entry_id, "data": {
+                "entry_id": entry_id, "upload_id": "UP1", "archive": archive}})
+        if path == "/entries/archive/query":
+            return httpx.Response(200, json={"pagination": {"total": 2}, "data": [
+                {"entry_id": e, "upload_id": "UP1", "archive": {
+                    "results": {"material": {"chemical_formula_hill": f"X{i}"}}
+                }} for i, e in enumerate(["E1", "E2"])]})
+        if path == "/entries/E1":
+            return httpx.Response(200, json={"entry_id": "E1", "data": {"entry_id": "E1", "upload_id": "UP1",
+                                                                        "mainfile": "a/vasprun.xml"}})
+        if path.startswith("/uploads/UP1/rawdir/"):
+            name = path.rsplit("/", 1)[-1]
+            meta = {"name": name, "size": 1, **({"entry_id": "E2"} if name == "vasprun.xml" else {})}
+            return httpx.Response(200, json={"path": path, "access": "unpublished", "file_metadata": meta})
+        if request.method == "DELETE" and path == "/uploads/UP1":
+            return httpx.Response(200, json={"upload_id": "UP1", "data": upload(process_status="DELETED")})
+        if path == "/uploads/UP1":
+            return httpx.Response(200, json={"upload_id": "UP1", "data": state["upload"]})
+        if path == "/uploads/UP1/edit":
+            state["upload"] = upload(**body["metadata"])
+            return httpx.Response(200, json={"upload_id": "UP1", "data": state["upload"]})
+        if path == "/uploads/UP1/action/publish":
+            state["upload"] = upload(published=True, with_embargo=True,
+                                     embargo_length=int(request.url.params["embargo_length"]))
+            return httpx.Response(200, json={"upload_id": "UP1", "data": state["upload"]})
+        if path in ("/uploads/UP1/action/lift-embargo",):
+            state["upload"] = upload(published=True, with_embargo=False)
+            return httpx.Response(200, json={"upload_id": "UP1", "data": state["upload"]})
+        return httpx.Response(404)
+
+    nomad_http.respond = respond
+    return state
+
+
+@pytest.fixture
+def client(nomad_http):
+    with NomadClient(credential=BearerTokenCredential("token")) as c:
+        yield c
+
+
+def archive_calls(server):
+    return [body["required"] for method, path, body in server["calls"] if path.endswith("/archive/query")]
+
+
+def test_sections_load_once_per_top_level_name(client, server):
+    entry = client.data.entry("E1")
+    entry.run[0].calculation[0]
+    entry.run[0].system[1]
+    entry.results.properties
+    assert archive_calls(server) == [{"run": "*"}, {"results": "*"}]
+    entry.prefetch("run", "workflow2")
+    assert archive_calls(server)[-1] == {"workflow2": "*"}
+    entry.prefetch("run")
+    assert len(archive_calls(server)) == 3
+
+
+def test_absent_sections_are_remembered_and_star_completes(client, server):
+    entry = client.data.entry("E2")
+    assert "data" not in entry.archive and "data" not in entry.archive
+    with pytest.raises(AttributeError, match="has no 'data' section"):
+        entry.data
+    assert archive_calls(server) == [{"data": "*"}]
+    entry.prefetch("*")
+    entry.prefetch("results")
+    assert archive_calls(server) == [{"data": "*"}, "*"]
+
+
+def test_refresh_forgets_archive(client, server):
+    entry = client.data.entry("E1")
+    entry.run
+    entry.refresh()
+    entry.run
+    assert archive_calls(server) == [{"run": "*"}, {"run": "*"}]
+
+
+def test_values_units_and_paths(client, server):
+    entry = client.data.entry("E1")
+    calc = entry.run[0].calculation[-1]
+    assert isinstance(calc, Section) and calc.m_path() == "/run/0/calculation/0"
+    assert isinstance(calc.energy.total.value, units.Quantity)
+    assert round(calc.energy.total.value.to("eV").magnitude, 6) == -0.998641
+    assert calc.n_scf_iterations == 5
+    with pytest.raises(AttributeError):
+        calc.label  # unknown wire fields are not added to NOMAD's canonical class
+    assert entry.results.properties.electronic.band_gap[0].value.units == units.unit("joule")
+    assert np.allclose(entry.run[0].system[1].atoms.positions.to("angstrom").magnitude, [[0.0, 2.0]])
+    assert calc["energy"] == calc.energy and hash(calc) == hash(entry.run[0].calculation[0])
+    assert calc.m_parent == entry.run[0] and entry.archive.native.m_parent is None
+    assert calc.m_path() == "/run/0/calculation/0"
+
+
+def test_lists(client, server):
+    systems = client.data.entry("E1").run[0].system
+    assert isinstance(systems, SectionList) and len(systems) == 2
+    assert systems[-1].m_path() == "/run/0/system/1" and [s.m_path() for s in systems[0:1]] == ["/run/0/system/0"]
+    with pytest.raises(IndexError):
+        systems[2]
+    with pytest.raises(KeyError):
+        systems["atoms"]
+
+
+def test_m_resolve_and_errors(client, server):
+    entry = client.data.entry("E1")
+    assert entry.archive.m_resolve("/run/0/system/-1/atoms") == entry.run[0].system[1].atoms
+    assert entry.run[0].m_resolve("calculation/0/energy") == entry.run[0].calculation[0].energy
+    with pytest.raises(ValueError, match="not a list"):
+        entry.archive.m_resolve("run/0/calculation/0/energy/0")
+    with pytest.raises(ValueError, match="cannot read"):
+        entry.archive.m_resolve("run/0/calculation/0/n_scf_iterations/x")
+    assert entry.run[0].program is None                 # defined by the schema, not in the archive
+    with pytest.raises(AttributeError, match="calculatoin"):
+        entry.run[0].calculatoin
+
+
+def test_m_to_dict_is_a_copy(client, server):
+    atoms = client.data.entry("E1").run[0].system[0].atoms
+    copied = atoms.m_to_dict()
+    copied["positions"][0][0] = 99
+    assert np.allclose(atoms.positions.magnitude, [[0.0, 1e-10]])
+
+
+def test_references(client, server):
+    entry = client.data.entry("E1")
+    reference = entry.run[0].calculation[0].system_ref
+    assert isinstance(reference, ArchiveReference) and reference.m_proxy_value == "#/run/0/system/-1"
+    assert reference.m_proxy_resolve() == entry.run[0].system[1]
+    tasks = entry.workflow2.tasks
+    assert tasks[0].section.m_proxy_resolve().name == "second"
+    assert tasks[1].section.m_proxy_resolve().name == "second"
+    assert tasks[2].section.m_proxy_resolve().program.name == "other upload"
+    assert client.data.entry("E9").project.id == "UP9"
+    with pytest.raises(LookupError, match="not a processed schema entry"):
+        tasks[3].section.m_proxy_resolve()
+    with pytest.raises(EntryNotFoundError):
+        tasks[4].section.m_proxy_resolve()
+    with pytest.raises(TypeError):
+        pickle.dumps(reference)
+
+
+def test_resolve_fragment_reference(client, server):
+    section = client.data.resolve("nomad:/uploads/UP1/archive/E1#/run/0/system/0")
+    assert section == client.data.entry("E1").run[0].system[0]
+
+
+def test_project_prefetch(client, server):
+    entries = list(client.data.project("UP1").entries.prefetch("results"))
+    assert [e.results.material.chemical_formula_hill for e in entries] == ["X0", "X1"]
+    assert not archive_calls(server)[1:]
+    body = next(b for m, p, b in server["calls"] if p == "/entries/archive/query")
+    assert body["query"] == {"upload_id": "UP1"} and body["owner"] == "visible"
+    with pytest.raises(ValueError, match="Name what to load"):
+        next(client.data.project("UP1").entries.prefetch())
+    with pytest.raises(ValueError, match="entry by entry"):
+        next(client.data.project("UP1").entries.prefetch("*"))
+
+
+def test_project_changes(client, server):
+    project = client.data.project("UP1")
+    assert project.rename("Si 2").name == "Si 2"
+    with pytest.raises(ValueError, match="nonempty name"):
+        project.rename(" ")
+    for call, kwargs in ((project.publish, {}), (project.lift_embargo, {}), (project.delete_project, {})):
+        with pytest.raises(ValueError, match="Pass confirm=True"):
+            call(confirm="yes", **kwargs)
+    assert not [c for c in server["calls"] if "/action/" in c[1] or c[0] == "DELETE"]
+    assert project.publish(embargo_months=3, confirm=True).metadata.embargo_length == 3
+    assert project.lift_embargo(confirm=True).metadata.with_embargo is False
+    project.delete_project(confirm=True)
+    assert project.metadata.process_status == "DELETED"
+
+
+def test_sections_are_not_picklable_through_entry(client, server):
+    with pytest.raises(TypeError, match="cannot be pickled"):
+        pickle.dumps(client.data.entry("E1"))

@@ -1,0 +1,8 @@
+SYSTEM = Si bulk, PBE density of states
+PREC   = Accurate
+ENCUT  = 520
+EDIFF  = 1E-7
+ICHARG = 11
+LORBIT = 11
+NEDOS  = 3001
+ISMEAR = -5

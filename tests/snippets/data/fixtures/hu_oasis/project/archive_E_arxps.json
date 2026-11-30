@@ -1,0 +1,59 @@
+{
+  "metadata": {
+    "entry_id": "E_arxps",
+    "upload_id": "UPX",
+    "mainfile": "arxps_03.archive.yaml",
+    "parser_name": "parsers/archive",
+    "entry_type": "AngleResolvedXPS"
+  },
+  "results": {
+    "eln": {
+      "sections": [
+        "AngleResolvedXPS"
+      ],
+      "methods": [
+        "ARXPS"
+      ],
+      "names": [
+        "ARXPS of W-03 at 60 degrees"
+      ]
+    }
+  },
+  "data": {
+    "m_def": "hu_lab.schema_packages.xps.AngleResolvedXPS",
+    "name": "ARXPS of W-03 at 60 degrees",
+    "datetime": "2026-11-27T15:00:00+00:00",
+    "method": "ARXPS",
+    "samples": [
+      {
+        "name": "Si wafer W-03",
+        "reference": "../upload/archive/mainfile/wafer_03.archive.yaml#data",
+        "lab_id": "HU-hd-20261126-W-03"
+      }
+    ],
+    "excitation_energy": 1486.6,
+    "analyzer": "Phoibos 150",
+    "take_off_angle": 60.0,
+    "oxide_fraction": 0.3467,
+    "regions": [
+      {
+        "name": "Si 2p",
+        "pass_energy": 20.0,
+        "peaks": [
+          {
+            "label": "Si",
+            "position": 99.3,
+            "fwhm": 0.9,
+            "area": 980.0
+          },
+          {
+            "label": "SiO2",
+            "position": 103.4,
+            "fwhm": 1.6,
+            "area": 520.0
+          }
+        ]
+      }
+    ]
+  }
+}

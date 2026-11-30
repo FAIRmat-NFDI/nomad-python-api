@@ -1,0 +1,9 @@
+SYSTEM = Si bulk, PBE relaxation
+PREC   = Accurate
+ENCUT  = 520
+EDIFF  = 1E-6
+IBRION = 2
+ISIF   = 3
+NSW    = 20
+EDIFFG = -0.01
+ISMEAR = 0 ; SIGMA = 0.05

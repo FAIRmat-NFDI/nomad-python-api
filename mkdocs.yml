@@ -32,10 +32,41 @@ nav:
           - Reference:
               - Python API: user/identity/api.md
               - REST API: user/identity/rest.md
+      - Data:
+          - Overview: user/data/index.md
+          - Tutorials:
+              - Getting started: user/data/getting-started.md
+              - Explore data you know nothing about: user/data/explore.md
+          - How-to guides:
+              - Discover what a deployment offers: user/data/discover.md
+              - Work with connected objects: user/data/objects.md
+              - Upload and process data: user/data/upload.md
+              - Raw files: user/data/raw-files.md
+              - Administer projects and datasets: user/data/admin.md
+              - Entries and metadata: user/data/entries.md
+              - Search entries and build tables: user/data/search.md
+              - Navigate archive data: user/data/archive-objects.md
+              - Simulation data: user/data/simulation.md
+              - Workflows: user/data/workflows.md
+              - "Lab data: samples, processes, analyses": user/data/eln.md
+              - Custom schemas and ELN data: user/data/custom-schemas.md
+              - Central and Oasis plugins: user/data/plugins.md
+              - Archive queries: user/data/archive.md
+              - Datasets: user/data/datasets.md
+          - Explanation:
+              - "Typed data: NOMAD's data model": user/data/typed-data.md
+              - Schemas, parsers, and Python imports: user/data/schemas-parsers.md
+              - Units and quantities: user/data/units.md
+          - Reference:
+              - Identifiers, names, and paths: user/data/identifiers.md
+              - Quick reference: user/data/quick-reference.md
+              - Python API: user/data/api.md
+              - REST API: user/data/rest.md
   - Developer:
       - Develop the SDK: dev/index.md
       - Develop for NOMAD Oasis: dev/oasis/index.md
       - Architecture: dev/architecture/index.md
       - Features:
           - Identity: dev/identity/index.md
+          - Data: dev/data/index.md
       - Branches and deployment: dev/deployment.md

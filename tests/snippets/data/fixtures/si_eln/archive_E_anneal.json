@@ -1,0 +1,23 @@
+{
+  "metadata": {"entry_id": "E_anneal", "upload_id": "UPL", "mainfile": "anneal_02.archive.yaml",
+               "parser_name": "parsers/archive", "entry_type": "ELNProcess"},
+  "results": {"eln": {"sections": ["ELNProcess"], "methods": ["Rapid thermal annealing"], "lab_ids": ["HU-hd-20261121-ANN-02"]}},
+  "data": {
+    "m_def": "nomad.datamodel.metainfo.eln.ELNProcess",
+    "name": "Anneal W-02 at 900 °C",
+    "datetime": "2026-11-21T08:00:00+00:00",
+    "end_time": "2026-11-21T10:30:00+00:00",
+    "lab_id": "HU-hd-20261121-ANN-02",
+    "method": "Rapid thermal annealing",
+    "location": "Lab 2.14",
+    "samples": [{"name": "Si wafer W-02", "lab_id": "HU-hd-20261120-W-02",
+                 "reference": "../upload/archive/mainfile/wafer_02.archive.yaml#data"}],
+    "steps": [
+      {"name": "Heat to 900 °C", "start_time": "2026-11-21T08:00:00+00:00", "duration": 600.0},
+      {"name": "Hold at 900 °C", "start_time": "2026-11-21T08:10:00+00:00", "duration": 3600.0},
+      {"name": "Cool down", "start_time": "2026-11-21T09:10:00+00:00", "duration": 4800.0}
+    ],
+    "process_identifiers": {"owner": "hd", "institute": "HU Berlin", "short_name": "ANN-02",
+                            "lab_id": "HU-hd-20261121-ANN-02"}
+  }
+}
