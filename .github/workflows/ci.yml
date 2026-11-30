@@ -38,7 +38,15 @@ jobs:
           enable-cache: false
       - run: uv lock --check
       - run: uv sync --locked
-      - run: uv run --offline --no-sync python -m pytest tests/unit tests/snippets
+      - name: Test the lightweight SDK surface
+        run: |
+          uv run --offline --no-sync python -m pytest \
+            tests/unit/identity \
+            tests/unit/test_import.py \
+            tests/unit/test_ownership_transfer_operations.py \
+            tests/snippets/identity \
+            tests/snippets/test_discover_api.py \
+            tests/snippets/test_rest_extensions.py
       - run: uv build
       - name: Install and import the wheel offline
         run: |
@@ -61,6 +69,34 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
           retention-days: 7
+
+  data:
+    name: Data extra (3.12)
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: '3.12'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.9'
+          require-checksums: true
+          enable-cache: false
+      - run: uv lock --check
+      - run: uv sync --locked --extra data
+      - run: uv run --offline --no-sync python -m pytest tests/unit tests/snippets
+      - name: Check native model imports
+        run: |
+          uv run --offline --no-sync python -c '
+          from nomad.datamodel import EntryArchive
+          from nomad_simulations.schema_packages.general import Simulation
+          from runschema.calculation import Calculation
+          from simulationworkflowschema.single_point import SinglePoint
+
+          assert all(model.m_def for model in (EntryArchive, Calculation, SinglePoint, Simulation))
+          '
 
   docs:
     runs-on: ubuntu-latest
@@ -129,7 +165,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && !github.event.deleted)) &&
       (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
-    needs: [package, docs]
+    needs: [package, data, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: nomad-test
