@@ -33,7 +33,7 @@ PROJECTS = {"UP1": ("Si PBE relaxation", SI, False),
             "UPW": ("Si electronic structure", FIXTURES / "si_workflow", True),
             "UPL": ("Si wafer samples", FIXTURES / "si_eln", True)}
 ARCHIVES = {path.stem.removeprefix("archive_"): json.loads(path.read_text(encoding="utf-8"))
-            for _, folder, _ in PROJECTS.values() for path in folder.glob("archive_*.json")}
+            for _, folder, _ in PROJECTS.values() for path in sorted(folder.glob("archive_*.json"))}
 ARCHIVE = ARCHIVES["E_relax"]
 USERS = {uid: {"user_id": uid, "username": name.split()[0].lower(), "name": name}
          for uid, name in (("alice-id", "Alice Example"), ("bob-id", "Bob Example"), ("carol-id", "Carol Example"))}
@@ -43,7 +43,7 @@ PACKAGE = json.loads((FIXTURES / "lab_schema_package.json").read_text(encoding="
 INFO = json.loads((FIXTURES / "deployment" / "info.json").read_text(encoding="utf-8"))
 # Central's /schemas replies for a few built-in classes (shortened real documents).
 SCHEMAS = {path.stem: json.loads(path.read_text(encoding="utf-8"))
-           for path in (Path(__file__).parents[2] / "unit" / "fixtures" / "jsonschema").glob("*.json")}
+           for path in sorted((Path(__file__).parents[2] / "unit" / "fixtures" / "jsonschema").glob("*.json"))}
 
 # A lab's Oasis with its own plugin (hu_lab): one project, served by a second fake deployment.
 OASIS = FIXTURES / "hu_oasis"
@@ -51,7 +51,10 @@ OASIS_ENDPOINT = "https://nomad.example.org/nomad-oasis/api/v1"
 OASIS_PROJECTS = {"UPX": ("XPS of wafer W-03", OASIS / "project", False)}
 OASIS_CREATED = {"UPX": "2026-11-27T09:00:00+00:00"}
 OASIS_INFO = json.loads((OASIS / "info.json").read_text(encoding="utf-8"))
-OASIS_SCHEMAS = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (OASIS / "schemas").glob("*.json")}
+OASIS_SCHEMAS = {
+    path.stem: json.loads(path.read_text(encoding="utf-8"))
+    for path in sorted((OASIS / "schemas").glob("*.json"))
+}
 
 
 @pytest.fixture
@@ -66,7 +69,7 @@ def client(nomad_data):
 
 def _archives(projects):
     return {path.stem.removeprefix("archive_"): json.loads(path.read_text(encoding="utf-8"))
-            for _, folder, _ in projects.values() for path in folder.glob("archive_*.json")}
+            for _, folder, _ in projects.values() for path in sorted(folder.glob("archive_*.json"))}
 
 
 def _select(data, required):

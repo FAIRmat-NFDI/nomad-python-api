@@ -69,3 +69,14 @@ assert all(value.m_def for value in (EntryArchive, ELNSample, Calculation, Singl
 """
     result = subprocess.run([sys.executable, "-c", source], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
+
+
+def test_core_definition_lookup_initializes_in_a_clean_process():
+    source = """
+from nomad_python_api.data._metainfo import section_class
+assert section_class("nomad.datamodel.metainfo.eln.ELNAnalysis").__name__ == "ELNAnalysis"
+assert section_class("nomad.datamodel.metainfo.basesections.v1.Activity").__name__ == "Activity"
+assert section_class("nomad.datamodel.data.EntryData").__name__ == "EntryData"
+"""
+    result = subprocess.run([sys.executable, "-c", source], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr

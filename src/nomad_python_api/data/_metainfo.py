@@ -28,6 +28,9 @@ _SUPPORTED_MODULE_ROOTS = ("nomad.datamodel", *_SHORT_NAME_ROOTS)
 def _initialize_supported_packages() -> None:
     """Register the schema packages shipped by the SDK's ``data`` extra."""
     import nomad.datamodel  # noqa: F401
+    from nomad.datamodel import data, results  # noqa: F401
+    from nomad.datamodel.metainfo import eln, simulation, workflow  # noqa: F401
+    from nomad.datamodel.metainfo.basesections import v1, v2  # noqa: F401
     from runschema import load_module
     from simulationworkflowschema import load_modules
 
