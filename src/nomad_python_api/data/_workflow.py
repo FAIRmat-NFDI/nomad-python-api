@@ -142,6 +142,25 @@ class WorkflowOverview:
         return self.to_text()
 
 
+class LinkView:
+    """Contextual view over a workflow link and its lazily resolvable target."""
+
+    def __init__(self, entry: Entry, native: Any) -> None:
+        self.entry = entry
+        self.project = entry.project
+        self.native = native
+
+    @property
+    def name(self) -> str:
+        return getattr(self.native, "name", None) or "link"
+
+    def resolve(self) -> Any:
+        """Resolve the link through NOMAD's native proxy context."""
+        target = getattr(self.native, "section", None)
+        resolver = getattr(target, "m_proxy_resolve", None)
+        return resolver() if callable(resolver) else target
+
+
 class TaskView:
     """Contextual view over one native workflow task; the native object stays authoritative."""
 
@@ -156,11 +175,11 @@ class TaskView:
 
     @property
     def inputs(self) -> list[Any]:
-        return list(getattr(self.native, "inputs", None) or [])
+        return [LinkView(self.entry, link) for link in getattr(self.native, "inputs", None) or []]
 
     @property
     def outputs(self) -> list[Any]:
-        return list(getattr(self.native, "outputs", None) or [])
+        return [LinkView(self.entry, link) for link in getattr(self.native, "outputs", None) or []]
 
 
 class WorkflowView:
