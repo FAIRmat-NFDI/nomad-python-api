@@ -123,6 +123,21 @@ class WorkflowOverview:
         """Render one compact line per workflow without loading calculation data."""
         return "\n".join(self.lines())
 
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-safe summary without native archive payloads."""
+        return {"project_id": self.project.id, "workflows": self.lines()}
+
+    def to_mermaid(self) -> str:
+        """Render the summary as a compact Mermaid flowchart."""
+        lines = ["flowchart LR"]
+        for index, text in enumerate(self.lines()):
+            parts = [part.strip() for part in text.split(" -> ")]
+            for position, part in enumerate(parts):
+                lines.append(f'    n{index}_{position}["{_quote(part)}"]')
+                if position:
+                    lines.append(f"    n{index}_{position - 1} --> n{index}_{position}")
+        return "\n".join(dict.fromkeys(lines))
+
     def __str__(self) -> str:
         return self.to_text()
 
