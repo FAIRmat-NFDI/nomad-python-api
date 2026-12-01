@@ -62,6 +62,7 @@ def test_entry_find_requires_explicit_branch_and_preserves_native_sections(clien
         entry.find("system")
     found = entry.find("system", branches=("run",))
     assert [section.m_path() for section in found] == ["/run/0/system/0", "/run/0/system/1"]
+    assert len(entry.find(type="runschema.calculation.Calculation", branches=("run",))) == 1
 
 
 def upload(**fields):

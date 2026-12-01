@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import Iterator, Sequence
 from os import PathLike
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -645,15 +646,20 @@ class Entry(_Bound):
             raise ValueError("path must start with '/' or '#/'.")
         return self.archive.m_resolve(path)
 
-    def find(self, name: str, *, branches: Sequence[str] = ()) -> list[Any]:
+    def find(self, name: str | None = None, *, branches: Sequence[str] = (),
+             type: type[MSection] | str | None = None) -> list[Any]:
         """Find populated native sections by subsection name in loaded branches.
 
         ``branches`` is explicit to keep network cost predictable; for example,
         ``entry.find("dos_electronic", branches=("run",))`` loads only ``run``.
         The result preserves native NOMAD objects and their archive context.
         """
-        if not isinstance(name, str) or not name.isidentifier():
+        if name is not None and (not isinstance(name, str) or not name.isidentifier()):
             raise ValueError("name must be a native archive field name.")
+        if name is None and type is None:
+            raise ValueError("Pass name= or type=.")
+        if type is not None and not isinstance(type, (str, builtins.type)):
+            raise TypeError("type must be a native MSection class or qualified definition name.")
         if not branches:
             raise ValueError("Pass at least one branch explicitly, for example branches=('run',).")
         found: list[Any] = []
@@ -665,7 +671,11 @@ class Entry(_Bound):
                 for child in children:
                     if not isinstance(child, MSection):
                         continue
-                    if definition.name == name:
+                    definition_name = child.m_def.qualified_name()
+                    type_match = (type is None or
+                                  (isinstance(type, str) and definition_name == type) or
+                                  (isinstance(type, builtins.type) and isinstance(child, type)))
+                    if (name is None or definition.name == name) and type_match:
                         found.append(child)
                     visit(child)
 
