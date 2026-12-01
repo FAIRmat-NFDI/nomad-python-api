@@ -9,9 +9,9 @@ from ._deployment import App, Catalog, Deployment, EntryPoint, Normalizer, Parse
 from ._files import RawDir, RawFile
 from ._select import A, ArchivePath, Selection
 from ._query import Condition, Entries, EntryQuery, F, Field, Table, field
-from ._workflow import WorkflowGraph, WorkflowNode, WorkflowOverview
+from ._workflow import TaskView, WorkflowGraph, WorkflowNode, WorkflowOverview, WorkflowView
 from ._packages import Schema, SchemaPackage
 from ._objects import Data, Entry, EntryMetadata, NomadData, Project, ProjectEntries
 from ._references import Reference
 
-__all__ = ["A", "App", "ArchiveIdentity", "Catalog", "EntryPoint", "Normalizer", "Parser", "Plugin", "SchemaPlugin", "ArchivePath", "ArchiveReference", "ArchiveRoot", "Condition", "Data", "Dataset", "Datasets", "Deployment", "Description", "Entries", "Entry", "EntryQuery", "F", "Field", "Members", "SectionLocator", "Table", "WorkflowGraph", "WorkflowNode", "WorkflowOverview", "field", "EntryMetadata", "NomadData", "Project", "ProjectEntries", "RawDir", "RawFile", "Reference", "Schema", "SchemaPackage", "Section", "SectionList", "StructureFormat", "WrapMode", "Selection"]
+__all__ = ["A", "App", "ArchiveIdentity", "Catalog", "EntryPoint", "Normalizer", "Parser", "Plugin", "SchemaPlugin", "ArchivePath", "ArchiveReference", "ArchiveRoot", "Condition", "Data", "Dataset", "Datasets", "Deployment", "Description", "Entries", "Entry", "EntryQuery", "F", "Field", "Members", "SectionLocator", "Table", "TaskView", "WorkflowGraph", "WorkflowNode", "WorkflowOverview", "WorkflowView", "field", "EntryMetadata", "NomadData", "Project", "ProjectEntries", "RawDir", "RawFile", "Reference", "Schema", "SchemaPackage", "Section", "SectionList", "StructureFormat", "WrapMode", "Selection"]

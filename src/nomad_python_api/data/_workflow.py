@@ -142,6 +142,44 @@ class WorkflowOverview:
         return self.to_text()
 
 
+class TaskView:
+    """Contextual view over one native workflow task; the native object stays authoritative."""
+
+    def __init__(self, entry: Entry, native: Any) -> None:
+        self.entry = entry
+        self.project = entry.project
+        self.native = native
+
+    @property
+    def name(self) -> str:
+        return getattr(self.native, "name", None) or "task"
+
+    @property
+    def inputs(self) -> list[Any]:
+        return list(getattr(self.native, "inputs", None) or [])
+
+    @property
+    def outputs(self) -> list[Any]:
+        return list(getattr(self.native, "outputs", None) or [])
+
+
+class WorkflowView:
+    """Contextual OO facade over a native ``workflow2`` section."""
+
+    def __init__(self, entry: Entry, native: Any) -> None:
+        self.entry = entry
+        self.project = entry.project
+        self.native = native
+
+    @property
+    def name(self) -> str:
+        return getattr(self.native, "name", None) or self.entry.id
+
+    @property
+    def tasks(self) -> list[TaskView]:
+        return [TaskView(self.entry, task) for task in getattr(self.native, "tasks", None) or []]
+
+
 def _quote(text: str) -> str:
     return text.replace('"', "'")
 

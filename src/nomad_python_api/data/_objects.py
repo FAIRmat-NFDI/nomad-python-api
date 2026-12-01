@@ -646,6 +646,12 @@ class Entry(_Bound):
         """``archive.workflow2``: the workflow, its tasks, inputs, outputs, and results."""
         return self.archive.workflow2
 
+    def workflow_view(self) -> WorkflowView:
+        """Return a contextual OO view while preserving the native workflow section."""
+        from ._workflow import WorkflowView
+
+        return WorkflowView(self, self.workflow2)
+
     @property
     def data(self) -> Section | dict[str, Any]:
         """``archive.data``: schema-defined data, such as ELN entries and custom schemas."""
