@@ -9,6 +9,7 @@ __all__ = [
     "ClientAuthenticationError",
     "CredentialEndpointMismatchError",
     "DataWriteOutcomeUnknownError",
+    "DataModelMismatchError",
     "DatasetNotFoundError",
     "DatasetRequestError",
     "DefinitionNotFoundError",
@@ -231,6 +232,19 @@ class DataWriteOutcomeUnknownError(NomadError):
         self.status_code = status_code
         super().__init__(
             f"The outcome of {operation} is unknown. Refresh the upload and check its state before another write."
+        )
+
+
+class DataModelMismatchError(NomadError, TypeError):
+    """An entry's native data section is not the model requested by the caller."""
+
+    def __init__(self, expected: str, actual: str | None) -> None:
+        self.expected = expected
+        self.actual = actual
+        found = actual or "an untyped mapping"
+        super().__init__(
+            f"Expected entry data compatible with {expected}, but NOMAD returned {found}. "
+            "Install and import the deployment's matching schema plugin before reading the entry."
         )
 
 

@@ -20,5 +20,12 @@ class Operation:
     method: str
     path: str
     success_status: int = 200
+    # ``None`` means GET is replay-safe and every other method is not. Safe
+    # read-only POST operations opt in explicitly.
+    retryable: bool | None = None
     # Path parameters that carry a validated file path; "/" stays literal between encoded segments.
     file_path_parameters: frozenset[str] = frozenset()
+
+    @property
+    def can_retry(self) -> bool:
+        return self.method == "GET" if self.retryable is None else self.retryable

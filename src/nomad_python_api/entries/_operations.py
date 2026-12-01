@@ -41,7 +41,12 @@ ARCHIVE_RESPONSE_LIMIT = 32 * 1024 * 1024
 
 
 def _op(name: str, text: str, scopes: frozenset[Scope], method: str, path: str) -> Operation:
+    safe_post = name in {
+        "query", "get_archive", "query_archives", "query_raw_files", "download_archives",
+        "download_raw_query",
+    }
     return Operation(OperationInfo(f"entries.{name}", text, scopes), method, path,
+                     retryable=True if safe_post else None,
                      file_path_parameters=frozenset({"path"}) if "{path}" in path else frozenset())
 
 
@@ -68,9 +73,9 @@ _SPECIAL = {op.info.name.split(".", 1)[1]: op for op in (
     Operation(OperationInfo("entries.get_system", "Build a structure file from a system in an entry.",
                             frozenset({Scope.SYSTEMS_READ})), "GET", "/systems/{entry_id}"),
     Operation(OperationInfo("entries.get_suggestions", "Suggest values of search quantities for an input.",
-                            frozenset({Scope.SUGGESTIONS_READ})), "POST", "/suggestions"),
+                            frozenset({Scope.SUGGESTIONS_READ})), "POST", "/suggestions", retryable=True),
     Operation(OperationInfo("entries.search_quantities", "List the searchable quantities of an app.",
-                            frozenset({Scope.APPS_READ})), "POST", "/apps/search-quantities"),
+                            frozenset({Scope.APPS_READ})), "POST", "/apps/search-quantities", retryable=True),
 )}
 _OPS.update(_SPECIAL)
 
@@ -187,10 +192,26 @@ class EntryOperations:
         """``POST /entries/edit``: change entry-level user metadata (comment, references, datasets…)."""
         if query is None and entries is None:
             raise ValueError("Select entries with query= or entries=.")
+        if query is not None and entries is not None:
+            raise ValueError("Choose query= or entries=, not both.")
         body = json_extension(extra_json, {"metadata", "owner", "query", "entries", "entries_key", "verify_only"})
-        body.update(_search_body(owner, query, metadata=dict(metadata),
-                                 entries=[entry_id(e) for e in entries] if entries is not None else None,
-                                 entries_key=entries_key))
+        actions = dict(metadata)
+        if entries is not None:
+            if entries_key not in (None, "entry_id"):
+                raise ValueError("entries= contains entry IDs; entries_key must be 'entry_id' when supplied.")
+            selected = [entry_id(entry) for entry in entries]
+            if not selected:
+                raise ValueError("entries must contain at least one entry.")
+            # NOMAD validates that every edit request has a query (or an upload ID),
+            # even when its optional per-entry action mapping is present. Select IDs
+            # through the query and apply the common action set as metadata.
+            body.update(_search_body(
+                "visible" if owner is None else owner,
+                {"entry_id": {"any": selected}},
+                metadata=actions,
+            ))
+        else:
+            body.update(_search_body(owner, query, metadata=actions, entries_key=entries_key))
         body["verify_only"] = bool(verify_only)
         return self._write(_OPS["edit"], body)
 

@@ -13,6 +13,7 @@ from ..exceptions import AuthorizationError, EntryNotFoundError, RawFileNotFound
 if TYPE_CHECKING:
     from ._archive import ArchiveReference, Section
     from ._objects import Entry
+    from ._objects import Project
 
 _UNREADABLE = (EntryNotFoundError, AuthorizationError, RawFileNotFoundError)
 
@@ -94,6 +95,137 @@ class WorkflowGraph:
     def __repr__(self) -> str:
         suffix = ", truncated" if self.truncated else ""
         return f"<WorkflowGraph {self.root.name!r}: {len(self.walk())} nodes, {len(self.problems)} not followed{suffix}>"
+
+
+class WorkflowOverview:
+    """A bounded project-level overview using only metadata and ``workflow2``."""
+
+    def __init__(self, project: Project, *, page_size: int = 20) -> None:
+        if type(page_size) is not int or page_size < 1:
+            raise ValueError("page_size must be a positive integer.")
+        self.project = project
+        self.page_size = page_size
+
+    def lines(self) -> list[str]:
+        lines: list[str] = []
+        for entry in self.project.entries.prefetch("workflow2", page_size=self.page_size):
+            try:
+                workflow = entry.workflow2
+            except AttributeError:
+                continue
+            if workflow is None:
+                continue
+            names = [task.name or "task" for task in getattr(workflow, "tasks", None) or []]
+            lines.append(f"{workflow.name or entry.id}: " + " -> ".join(names) if names else workflow.name or entry.id)
+        return lines
+
+    def to_text(self) -> str:
+        """Render one compact line per workflow without loading calculation data."""
+        return "\n".join(self.lines())
+
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-safe summary without native archive payloads."""
+        return {"project_id": self.project.id, "workflows": self.lines()}
+
+    def to_mermaid(self) -> str:
+        """Render the summary as a compact Mermaid flowchart."""
+        lines = ["flowchart LR"]
+        for index, text in enumerate(self.lines()):
+            parts = [part.strip() for part in text.split(" -> ")]
+            for position, part in enumerate(parts):
+                lines.append(f'    n{index}_{position}["{_quote(part)}"]')
+                if position:
+                    lines.append(f"    n{index}_{position - 1} --> n{index}_{position}")
+        return "\n".join(dict.fromkeys(lines))
+
+    def __str__(self) -> str:
+        return self.to_text()
+
+
+class LinkView:
+    """Contextual view over a workflow link and its lazily resolvable target."""
+
+    def __init__(self, entry: Entry, native: Any) -> None:
+        self.entry = entry
+        self.project = entry.project
+        self.native = native
+
+    @property
+    def name(self) -> str:
+        return getattr(self.native, "name", None) or "link"
+
+    def resolve(self) -> Any:
+        """Resolve the link through NOMAD's native proxy context."""
+        target = getattr(self.native, "section", None)
+        resolver = getattr(target, "m_proxy_resolve", None)
+        return resolver() if callable(resolver) else target
+
+
+class TaskView:
+    """Contextual view over one native workflow task; the native object stays authoritative."""
+
+    def __init__(self, entry: Entry, native: Any, workflow: WorkflowView | None = None) -> None:
+        self.entry = entry
+        self.project = entry.project
+        self.native = native
+        self.workflow = workflow
+
+    @property
+    def name(self) -> str:
+        return getattr(self.native, "name", None) or "task"
+
+    @property
+    def inputs(self) -> list[Any]:
+        return [LinkView(self.entry, link) for link in getattr(self.native, "inputs", None) or []]
+
+    @property
+    def outputs(self) -> list[Any]:
+        return [LinkView(self.entry, link) for link in getattr(self.native, "outputs", None) or []]
+
+    @property
+    def predecessors(self) -> list[TaskView]:
+        return [] if self.workflow is None else self.workflow.predecessors(self)
+
+    @property
+    def successors(self) -> list[TaskView]:
+        return [] if self.workflow is None else self.workflow.successors(self)
+
+
+class WorkflowView:
+    """Contextual OO facade over a native ``workflow2`` section."""
+
+    def __init__(self, entry: Entry, native: Any) -> None:
+        self.entry = entry
+        self.project = entry.project
+        self.native = native
+
+    @property
+    def name(self) -> str:
+        return getattr(self.native, "name", None) or self.entry.id
+
+    @property
+    def tasks(self) -> list[TaskView]:
+        return [TaskView(self.entry, task, self) for task in getattr(self.native, "tasks", None) or []]
+
+    @staticmethod
+    def _targets(task: TaskView, field: str) -> set[str]:
+        targets = set()
+        for link in getattr(task.native, field, None) or []:
+            section = getattr(link, "section", None)
+            value = getattr(section, "m_proxy_value", None)
+            if isinstance(value, str):
+                targets.add(value)
+        return targets
+
+    def predecessors(self, task: TaskView) -> list[TaskView]:
+        inputs = self._targets(task, "inputs")
+        return [candidate for candidate in self.tasks
+                if candidate.native is not task.native and inputs & self._targets(candidate, "outputs")]
+
+    def successors(self, task: TaskView) -> list[TaskView]:
+        outputs = self._targets(task, "outputs")
+        return [candidate for candidate in self.tasks
+                if candidate.native is not task.native and outputs & self._targets(candidate, "inputs")]
 
 
 def _quote(text: str) -> str:

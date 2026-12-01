@@ -13,6 +13,7 @@ import pytest
             "actual",
             "ConnectionLimits: Bound the client's connection pool and idle connection reuse.\n"
             "NetworkTimeouts: Set timeouts in seconds for the individual API network phases.\n"
+            "RetryPolicy: Bound retries for operations explicitly declared safe to replay.\n"
             "NomadClient: Use a bearer credential to call a NOMAD deployment.\n"
             "NomadTransport: Own a connection pool that several NOMAD clients can borrow.\n"
                 "OwnershipResourceRef: An explicit transferable resource type and identifier.\n"

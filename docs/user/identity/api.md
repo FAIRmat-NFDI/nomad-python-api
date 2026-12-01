@@ -26,7 +26,7 @@ HTTP endpoints.
     | --- | --- | --- |
     | [`NomadClient`](#nomad-client) | Class | Runs operations against the credential's deployment. |
     | [`NomadTransport`](#nomad-transport) | Class | Owns a connection pool that several clients can borrow. |
-    | [`ConnectionLimits`](#connection-limits) and [`NetworkTimeouts`](#network-timeouts) | Frozen data classes | Configure connections and phase timeouts for API requests. |
+    | [`ConnectionLimits`](#connection-limits), [`NetworkTimeouts`](#network-timeouts), and [`RetryPolicy`](#retry-policy) | Frozen data classes | Configure connections, phase timeouts, and safe-read retries. |
     | [`BearerTokenCredential`](#bearer-token-credential) | Class | Supplies an existing PAT or Keycloak access token. |
     | [`BrowserCredential`](#browser-credential) | Class | Signs in through the system browser and manages the token session. |
     | [`PasswordCredential`](#password-credential) | Class | Signs in using the deployment's password grant. |
@@ -55,6 +55,7 @@ NomadClient(
     ca_bundle: str | PathLike[str] | None = None,
     pool_limits: ConnectionLimits | None = None,
     timeouts: NetworkTimeouts | None = None,
+    retry_policy: RetryPolicy | None = None,
     transport: NomadTransport | None = None,
     http_client: httpx.Client | None = None,
 )
@@ -67,6 +68,7 @@ NomadClient(
 | `ca_bundle` | `str`, `PathLike[str]`, or `None` | `None` | Path to a trusted PEM CA bundle for API calls. With `None`, HTTPX uses its default trust bundle. |
 | `pool_limits` | [`ConnectionLimits`](#connection-limits) or `None` | `None` | Connection limits for this client. `None` uses the settings class defaults. |
 | `timeouts` | [`NetworkTimeouts`](#network-timeouts) or `None` | `None` | Per-phase timeouts for API calls. `None` uses the settings class defaults. |
+| `retry_policy` | [`RetryPolicy`](#retry-policy) or `None` | `None` | Retry controls for reads and operations explicitly registered as safe to replay. `None` uses the defaults. Mutations always have one attempt. |
 | `transport` | [`NomadTransport`](#nomad-transport) or `None` | `None` | **Advanced.** Caller-owned connection pool. Set `pool_limits` and `ca_bundle` on the transport. Set `timeouts` on each client as needed. |
 | `http_client` | Synchronous `httpx.Client` or `None` | `None` | **Advanced.** Trusted, caller-owned HTTPX client. Configure its network settings when you create it. Combining it with `transport`, `pool_limits`, `ca_bundle`, or `timeouts` raises `ValueError`. |
 
@@ -160,6 +162,31 @@ These limits apply to individual phases of the API request. Values above Python'
 <strong class="api-reference-label">Returns</strong> A frozen `NetworkTimeouts` instance.
 
 <strong class="api-reference-label">Raises</strong> `ValueError` for invalid or unrepresentable timeout values.
+
+### RetryPolicy data class { #retry-policy }
+
+Import from `nomad_python_api`. The policy is immutable. It applies only to GET
+operations and POST operations that the SDK registers as read-only searches or
+downloads. A mutation is never replayed, regardless of this policy.
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `max_attempts` | `int` | `2` | Total attempts including the first request. Use `1` to disable retries. |
+| `backoff_factor` | `float` | `0.25` | Initial exponential backoff in seconds. |
+| `max_backoff` | `float` | `2.0` | Upper bound for calculated backoff. |
+| `jitter` | `float` | `0.1` | Maximum random jitter added to calculated backoff. |
+| `retry_after_limit` | `float` | `10.0` | Maximum accepted `Retry-After` delay in seconds. |
+| `status_codes` | `frozenset[int]` | `408, 429, 500, 502, 503, 504` | HTTP statuses eligible for retry on a replay-safe operation. |
+
+Transport failures are retried only for replay-safe operations. An SDK-owned
+pool timeout is not retried because the request was not sent and the caller can
+decide when to reschedule it. Streaming retries stop after the first delivered
+byte. Retry waits share the operation's overall deadline when one is set.
+
+<strong class="api-reference-label">Returns</strong> A frozen `RetryPolicy` instance.
+
+<strong class="api-reference-label">Raises</strong> `ValueError` for invalid counts,
+delays, or HTTP statuses.
 
 ### NomadTransport class { #nomad-transport }
 

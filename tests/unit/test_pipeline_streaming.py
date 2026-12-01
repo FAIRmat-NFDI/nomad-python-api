@@ -57,6 +57,7 @@ def test_stream_writes_chunks_and_returns_size(pipeline, nomad_http):
     assert str(request.url) == CENTRAL + "/uploads/UP1/raw/relax%2FOUT%20CAR"
     assert request.headers["Authorization"] == "Bearer token-value"
     assert request.headers["Accept-Encoding"] == "identity"
+    assert request.headers["Accept"] == "application/octet-stream"
 
 
 @pytest.mark.parametrize("status, error", [(404, HttpResponseError), (403, AuthorizationError)])
@@ -100,10 +101,12 @@ def test_stream_rejects_encoded_bodies(pipeline, nomad_http):
 
 
 def test_stream_transport_failure_is_redacted(pipeline, nomad_http):
-    nomad_http.respond = lambda request: httpx.Response(200, stream=_Chunks(b"a", b"b", fail_after=1))
+    first = b"a" * (70 * 1024)  # force one 64 KiB chunk into the caller's sink before failure
+    nomad_http.respond = lambda request: httpx.Response(200, stream=_Chunks(first, b"b", fail_after=1))
     with pytest.raises(TransportError) as caught:
         pipeline.stream(DOWNLOAD, sink=lambda chunk: None, path_parameters={"upload_id": "U", "path": "x"})
     assert caught.value.__context__ is None and "slow" not in str(caught.value)
+    assert len(nomad_http.requests) == 1  # bytes reached the sink, so replay would duplicate data
 
 
 def test_stream_checks_scopes_before_any_request(nomad_http):
@@ -139,6 +142,7 @@ def test_send_uploads_multipart_files(pipeline, nomad_http):
     parts = _multipart(nomad_http.requests[0])
     assert [(name, filename) for name, filename, _ in parts] == [("file", "INCAR"), ("file", "KPOINTS")]
     assert parts[0][2] in ("ENCUT = 520\n", b"ENCUT = 520\n")
+    assert nomad_http.requests[0].headers["Accept"] == "application/json"
 
 
 def test_send_streams_content(pipeline, nomad_http):

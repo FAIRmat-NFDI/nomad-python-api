@@ -8,7 +8,7 @@ from httpx import Client as HttpClient
 
 from ._core._pipeline import RequestPipeline
 from ._core._transport import NomadTransport
-from ._network import ConnectionLimits, NetworkTimeouts
+from ._network import ConnectionLimits, NetworkTimeouts, RetryPolicy
 from ._scopes import Scope
 from .identity import BearerTokenCredential, BrowserCredential, PasswordCredential
 from .identity._operations import IdentityOperations
@@ -33,6 +33,8 @@ class NomadClient:
         ca_bundle: Optional PEM CA bundle for a deployment using a private CA.
         pool_limits: Optional limits for the client's API connection pool.
         timeouts: Optional per-phase timeouts for the client's API requests.
+        retry_policy: Optional bounded retry policy for reads and other operations
+            that the SDK explicitly marks safe to replay. Writes are never retried.
         transport: Optional caller-owned NOMAD connection pool.
         http_client: Optional trusted, caller-owned synchronous HTTPX client.
     """
@@ -45,6 +47,7 @@ class NomadClient:
         ca_bundle: str | PathLike[str] | None = None,
         pool_limits: ConnectionLimits | None = None,
         timeouts: NetworkTimeouts | None = None,
+        retry_policy: RetryPolicy | None = None,
         transport: NomadTransport | None = None,
         http_client: HttpClient | None = None,
     ) -> None:
@@ -55,6 +58,7 @@ class NomadClient:
             ca_bundle=ca_bundle,
             pool_limits=pool_limits,
             timeouts=timeouts,
+            retry_policy=retry_policy,
             transport=transport,
             http_client=http_client,
         )

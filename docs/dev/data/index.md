@@ -22,6 +22,8 @@ flowchart TB
     Resources --> Ops[REST operation groups]
     Resources --> Archive[ArchiveRoot]
     Archive --> Native[EntryArchive and MSection from nomad-lab]
+    Resources --> TypeGate[Entry data/archive model binding]
+    TypeGate --> Native
     Native --> Core[Core NOMAD definitions]
     Native --> Plugin[Installed schema-plugin classes]
     Native --> Mapping[Explicit mapping fallback]
@@ -34,6 +36,9 @@ flowchart TB
 | `ArchiveRoot` | Branch fetch/cache, SDK reference context | Metainfo definitions |
 | `nomad-lab` | Deserialization, units, references, inheritance | SDK network policy |
 | Oasis plugin | Custom classes and normalizers | SDK credentials |
+| Optional stub generator | Static declarations for explicitly imported classes | Runtime models or server code loading |
+| Local schema bundle tool | Exact plugin imports and trusted local Metainfo files | Remote code discovery or implicit schema merging |
+| Model bindings | Static narrowing plus native identity validation | Copies, coercion, or synthetic plugin inheritance |
 
 ## Native model contract
 
@@ -57,6 +62,22 @@ plugin becomes eligible only after local installation and import.
 Installed plugin packages are imported normally. When an archive names an unavailable
 deployment plugin, the SDK preserves its wire mapping. It never constructs a
 look-alike class from JSON Schema and never executes source received from a server.
+
+`Entry.data_as_model(ModelClass)` is a typed identity gate above that behavior. It does
+not deserialize again: it loads the normal `data` branch, returns the same object
+when it is an instance of `ModelClass`, and otherwise reports the expected and
+actual definition. The separate stub generator inspects only classes explicitly
+imported in the local environment and writes bounded `.pyi` files outside installed
+packages. Runtime behavior remains owned by NOMAD and the plugin.
+
+`DataModelBinding[T]` packages that gate as a dependency-injection value. A generated
+binding matches a deployment-created class by qualified definition plus a stable
+field-shape fingerprint; direct class arguments retain strict `isinstance` identity.
+`ArchiveModelBinding[T]` optionally carries a data binding and asks `ArchiveRoot` to
+load every top-level branch before returning its native `EntryArchive`. Generated
+`.pyi` files may refine the archive's `data` attribute for the editor; runtime class
+identity remains `nomad.datamodel.EntryArchive`. Binding shorthand delegates back to
+the entry, so both call forms share one validation and cache path.
 
 ## Loading state
 
@@ -124,6 +145,8 @@ redirect, retry, response-size, and streaming controls.
 
 - Remote archive and schema documents are data, never executable source.
 - Plugin execution requires explicit local installation/import.
+- CLI plugin modules and paths are explicit trusted local inputs; no working-directory scan occurs.
+- Duplicate qualified definitions or export names fail instead of using precedence.
 - References remain bound to the client's complete API endpoint.
 - Cross-deployment resolution is explicit and uses another client.
 - Unknown fields do not mutate native classes.

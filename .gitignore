@@ -9,6 +9,7 @@ dist/
 site/
 .pytest-tmp*/
 .wheel-smoke*/
+.typing-stubs*/
 .pytest-review*/
 /.pytest-*/
 /.base-smoke/

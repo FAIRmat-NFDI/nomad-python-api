@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import Iterator, Sequence
 from os import PathLike
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 from weakref import WeakValueDictionary
+
+from nomad.datamodel import EntryArchive
+from nomad.metainfo import MSection
+from nomad.metainfo.util import MSubSectionList
 
 from .._core._ids import EntryLike, UploadLike
 from ..entries._operations import entry_id as _entry_id
@@ -23,6 +28,7 @@ if TYPE_CHECKING:
     from ..ownership._models import OwnershipTransfer
     from ..ownership._operations import BoundOwnershipTransferOperations
     from ._admin import Dataset, Datasets, Members
+    from ._bindings import ArchiveModelBinding, DataModelBinding
     from ._deployment import Deployment
     from ._workflow import WorkflowGraph
     from ._schemas import ProjectSchemas
@@ -31,6 +37,8 @@ if TYPE_CHECKING:
     from ._files import RawDir, RawFile
 
 _EDITABLE = frozenset({"comment", "references", "external_id"})
+_ModelT = TypeVar("_ModelT", bound=MSection)
+_ArchiveT = TypeVar("_ArchiveT", bound=EntryArchive)
 
 
 def _data_for(client: NomadClient | None, target: object, kind: str) -> Data:
@@ -140,6 +148,34 @@ class Data:
 
         return import_bundle(self, file=file, embargo_months=embargo_months, wait=wait, timeout=timeout)
 
+    def generate_full_schema_local(
+        self,
+        output: str | _PathLike[str],
+        *,
+        schema_files: Sequence[str | _PathLike[str]] = (),
+        stubs: bool = False,
+        overwrite: bool = False,
+        max_models: int = 4096,
+        root_model: str | None = None,
+        binding_name: str | None = None,
+    ) -> tuple[Path, ...]:
+        """Write imports for all locally registered models plus trusted schema files.
+
+        This is a local operation. It neither contacts this client's deployment nor
+        downloads or executes server-provided Python code.
+        """
+        from ..schema_tools import generate_full_schema_local
+
+        return generate_full_schema_local(
+            output,
+            schema_files=schema_files,
+            stubs=stubs,
+            overwrite=overwrite,
+            max_models=max_models,
+            root_model=root_model,
+            binding_name=binding_name,
+        )
+
     def search(self, *, owner: str = "visible") -> EntryQuery:
         """Search with another ``owner``, such as ``"public"``, ``"user"``, or ``"shared"``."""
         from ._query import EntryQuery
@@ -151,12 +187,20 @@ class Data:
         return self._entry(self._key(entry, Entry, "entry_id"))
 
     # ── references ──────────────────────────────────────────────────────────
-    def resolve(self, reference: str | Reference) -> Project | Entry | Section | SectionList | Any:
+    def resolve(self, reference: str | Reference | SectionLocator) -> Project | Entry | Section | SectionList | Any:
         """Return the object a reference names.
 
         ``nomad:/uploads/UP1`` gives a project, ``…/archive/E1`` an entry, and
         ``…/archive/E1#/run/0/system/1`` that section of the entry's archive.
         """
+        from ._context import SectionLocator
+
+        if isinstance(reference, SectionLocator):
+            if reference.identity.deployment.rstrip("/") != self.endpoint.rstrip("/"):
+                raise ValueError("This locator belongs to another NOMAD deployment.")
+            entry = self.entry(reference.identity.entry_id)
+            entry._upload_id = reference.identity.upload_id
+            return entry.archive.m_resolve(reference.path)
         ref = reference if isinstance(reference, Reference) else Reference.parse(reference)
         if ref.entry_id is None:
             if ref.fragment:
@@ -165,6 +209,28 @@ class Data:
         entry = self.entry(ref.entry_id)
         entry._upload_id = ref.upload_id
         return entry.archive.m_resolve(ref.fragment[1:] or "/") if ref.fragment else entry
+
+    def locator(self, value: object) -> SectionLocator:
+        """Return a safe, serializable locator for a native archive section."""
+        from ._context import locator_for
+
+        locator = locator_for(value)
+        if locator.identity.deployment.rstrip("/") != self.endpoint.rstrip("/"):
+            raise ValueError("This section belongs to another NOMAD deployment.")
+        return locator
+
+    def entries_referencing(self, value: object, *, owner: str = "visible") -> EntryQuery:
+        """Find entries whose archives reference a native section or locator."""
+        from ._context import locator_for
+        from ._query import Entries, F
+
+        locator = locator_for(value)
+        if locator.identity.deployment.rstrip("/") != self.endpoint.rstrip("/"):
+            raise ValueError("This section belongs to another NOMAD deployment.")
+        return Entries(client=self._client, owner=owner).filter(
+            F.entry_references.target_entry_id == locator.identity.entry_id,
+            F.entry_references.target_path == locator.path,
+        )
 
     def __call__(self, target: object) -> Project | Entry:
         """Resolve a reference string or rebind an object from another client."""
@@ -329,6 +395,36 @@ class Project(_Bound):
     @property
     def entries(self) -> ProjectEntries:
         return ProjectEntries(self)
+
+    @property
+    def workflows(self) -> WorkflowOverview:
+        """A lazy project-level overview of entries containing ``workflow2``."""
+        from ._workflow import WorkflowOverview
+
+        return WorkflowOverview(self)
+
+    @property
+    def calculations(self) -> Iterator[MSection]:
+        """Lazily yield native calculations from the project's processed entries."""
+        for entry in self.entries.prefetch("run"):
+            for run in entry.run:
+                yield from run.calculation
+
+    @property
+    def methods(self) -> Iterator[MSection]:
+        """Lazily yield native computational methods from the project's runs."""
+        for entry in self.entries.prefetch("run"):
+            for run in entry.run:
+                yield from run.method
+
+    @property
+    def results(self) -> Iterator[MSection]:
+        """Lazily yield normalized result sections from entries that provide them."""
+        for entry in self.entries.prefetch("results"):
+            try:
+                yield entry.results
+            except AttributeError:
+                continue
 
     def __iter__(self) -> Iterator[Entry]:
         return iter(self.entries)
@@ -604,10 +700,136 @@ class Entry(_Bound):
         """``archive.workflow2``: the workflow, its tasks, inputs, outputs, and results."""
         return self.archive.workflow2
 
+    def workflow_view(self) -> WorkflowView:
+        """Return a contextual OO view while preserving the native workflow section."""
+        from ._workflow import WorkflowView
+
+        return WorkflowView(self, self.workflow2)
+
     @property
     def data(self) -> Section | dict[str, Any]:
         """``archive.data``: schema-defined data, such as ELN entries and custom schemas."""
         return self.archive.data
+
+    def at(self, path: str) -> Any:
+        """Resolve one archive path, loading only its complete top-level branch.
+
+        Accepts ``/run/0/system/0`` and the equivalent local fragment
+        ``#/run/0/system/0``. The returned value is the native NOMAD section or
+        terminal value; repeated access reuses this entry's archive cache.
+        """
+        if not isinstance(path, str) or not path:
+            raise ValueError("path must be a non-empty archive path.")
+        if path.startswith("#"):
+            path = path[1:]
+        if not path.startswith("/"):
+            raise ValueError("path must start with '/' or '#/'.")
+        return self.archive.m_resolve(path)
+
+    def find(self, name: str | None = None, *, branches: Sequence[str] = (),
+             type: type[MSection] | str | None = None) -> list[Any]:
+        """Find populated native sections by subsection name in loaded branches.
+
+        ``branches`` is explicit to keep network cost predictable; for example,
+        ``entry.find("dos_electronic", branches=("run",))`` loads only ``run``.
+        The result preserves native NOMAD objects and their archive context.
+        """
+        if name is not None and (not isinstance(name, str) or not name.isidentifier()):
+            raise ValueError("name must be a native archive field name.")
+        if name is None and type is None:
+            raise ValueError("Pass name= or type=.")
+        if type is not None and not isinstance(type, (str, builtins.type)):
+            raise TypeError("type must be a native MSection class or qualified definition name.")
+        if not branches:
+            raise ValueError("Pass at least one branch explicitly, for example branches=('run',).")
+        found: list[Any] = []
+
+        def visit(section: MSection) -> None:
+            for definition in section.m_def.all_sub_sections.values():
+                value = getattr(section, definition.name, None)
+                children = value if isinstance(value, (list, tuple, MSubSectionList)) else (value,)
+                for child in children:
+                    if not isinstance(child, MSection):
+                        continue
+                    definition_name = child.m_def.qualified_name()
+                    type_match = (type is None or
+                                  (isinstance(type, str) and definition_name == type) or
+                                  (isinstance(type, builtins.type) and isinstance(child, type)))
+                    if (name is None or definition.name == name) and type_match:
+                        found.append(child)
+                    visit(child)
+
+        for branch in branches:
+            value = getattr(self.archive, branch)
+            if isinstance(value, MSection):
+                visit(value)
+            elif isinstance(value, (list, tuple, MSubSectionList)):
+                for section in value:
+                    if isinstance(section, MSection):
+                        visit(section)
+        return found
+
+    def data_as_model(self, model: type[_ModelT] | DataModelBinding[_ModelT]) -> _ModelT:
+        """Return ``data`` as an explicitly expected native NOMAD model.
+
+        Pass a native class directly or a generated :class:`DataModelBinding`.
+        This validates identity for IDEs and type checkers; it never creates a
+        parallel SDK model or coerces an unknown wire mapping.
+        """
+        from ._bindings import DataModelBinding
+
+        binding = model if isinstance(model, DataModelBinding) else None
+        expected_model = binding.model if binding is not None else model
+        if not isinstance(expected_model, type) or not issubclass(expected_model, MSection):
+            raise TypeError("model must be a native NOMAD MSection class.")
+        try:
+            value = self.data
+        except AttributeError:
+            value = None
+        expected = expected_model.m_def.qualified_name()
+        if isinstance(value, expected_model):
+            return value
+        if isinstance(value, dict):
+            actual_value = value.get("m_def")
+            actual = actual_value if isinstance(actual_value, str) else None
+        elif isinstance(value, MSection):
+            actual = value.m_def.qualified_name()
+            if binding is not None and actual == binding.definition_name:
+                if not binding.matches_definition(type(value)):
+                    from ..exceptions import SchemaMismatchError
+
+                    raise SchemaMismatchError(
+                        expected,
+                        ["the local binding and deployment definition have different fields"],
+                    )
+                from typing import cast
+
+                return cast(_ModelT, value)
+        else:
+            actual = type(value).__name__ if value is not None else None
+        from ..exceptions import DataModelMismatchError
+
+        raise DataModelMismatchError(expected, actual)
+
+    def archive_as_model(self, binding: ArchiveModelBinding[_ArchiveT]) -> _ArchiveT:
+        """Return the complete native archive through an injected typed binding.
+
+        Loading ``'*'`` is deliberate: a statically complete archive view must not
+        represent unfetched branches as absent. The lazy ``entry.archive`` facade
+        remains available when callers want branch-at-a-time I/O.
+        """
+        from typing import cast
+        from ._bindings import ArchiveModelBinding, DataModelBinding
+
+        if not isinstance(binding, ArchiveModelBinding):
+            raise TypeError("binding must be an ArchiveModelBinding.")
+        root = self.archive.m_load("*")
+        expected_data = binding.data_model
+        if expected_data is not None:
+            self.data_as_model(
+                expected_data if isinstance(expected_data, DataModelBinding) else expected_data
+            )
+        return cast(_ArchiveT, root.native)
 
     @property
     def datasets(self) -> list[Dataset]:
@@ -728,7 +950,8 @@ class Entry(_Bound):
 
     def refresh(self) -> Entry:
         """Read the metadata again and forget the loaded archive sections."""
-        self._archive = None
+        if self._archive is not None:
+            self._archive.invalidate()
         result = self._data._client.entries.get(self.id)
         self._metadata = EntryMetadata(self, result.data)
         self._upload_id = result.data.get("upload_id", self._upload_id)

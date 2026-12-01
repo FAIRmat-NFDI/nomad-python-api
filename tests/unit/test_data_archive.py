@@ -1,5 +1,6 @@
 import json
 import pickle
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import numpy as np
@@ -7,7 +8,7 @@ import pytest
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient, units
-from nomad_python_api.data import ArchiveReference, Section, SectionList
+from nomad_python_api.data import ArchiveReference, Section, SectionList, SectionLocator
 from nomad_python_api.exceptions import EntryNotFoundError
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.uploads import _operations as upload_ops
@@ -24,8 +25,65 @@ ARCHIVES = {
                          "refs": ["#/run/0", "#/workflow2"]},
            "results": {"properties": {"electronic": {"band_gap": [{"value": 1.6e-19}]}}}},
     "E2": {"workflow2": {"name": "second"}},
+    "E3": {"data": {"m_def": "institute.zeiss.Measurement",
+                       "instrument": {"theta_x": 12.5},
+                       "measurements": [{"value": 42.0}]}},
     "E9": {"run": [{"program": {"name": "other upload"}}]},
 }
+
+
+def test_native_section_locator_round_trip(client, server):
+    entry = client.data.entry("E1")
+    section = entry.run[0].system[0]
+    locator = client.data.locator(section)
+
+    assert locator.path == "/run/0/system/0"
+    assert locator.identity.entry_id == "E1"
+    assert locator.reference().endswith("#/run/0/system/0")
+    assert client.data.resolve(locator) is section
+    assert SectionLocator.model_validate_json(locator.model_dump_json()) == locator
+
+
+def test_locator_rejects_other_deployment(client):
+    locator = SectionLocator(
+        identity={"deployment": "https://other.example/api/v1", "upload_id": "UP1", "entry_id": "E1"},
+        path="/run/0/system/0",
+    )
+    with pytest.raises(ValueError, match="another NOMAD deployment"):
+        client.data.resolve(locator)
+
+
+def test_entry_at_accepts_fragment_and_absolute_path(client, server):
+    entry = client.data.entry("E1")
+    assert entry.at("#/run/0/system/0") is entry.at("/run/0/system/0")
+    with pytest.raises(ValueError, match="start with"):
+        entry.at("run/0/system/0")
+
+
+def test_entry_at_traverses_unavailable_plugin_mapping(client, server):
+    entry = client.data.entry("E3")
+
+    assert entry.at("#/data/instrument/theta_x") == 12.5
+    assert entry.at("#/data/measurements/0/value") == 42.0
+    with pytest.raises(AttributeError, match="missing"):
+        entry.at("#/data/instrument/missing")
+
+
+def test_entry_find_requires_explicit_branch_and_preserves_native_sections(client, server):
+    entry = client.data.entry("E1")
+    with pytest.raises(ValueError, match="branch explicitly"):
+        entry.find("system")
+    found = entry.find("system", branches=("run",))
+    assert [section.m_path() for section in found] == ["/run/0/system/0", "/run/0/system/1"]
+    assert len(entry.find(type="runschema.calculation.Calculation", branches=("run",))) == 1
+
+
+def test_data_entries_referencing_accepts_native_section(client, server):
+    entry = client.data.entry("E1")
+    system = entry.run[0].system[0]
+    query = client.data.entries_referencing(system)
+    assert query.query["and"][0] == {"entry_references.target_entry_id": "E1"}
+    assert query.query["and"][1] == {"entry_references.target_path": "/run/0/system/0"}
 
 
 def upload(**fields):
@@ -102,6 +160,23 @@ def test_sections_load_once_per_top_level_name(client, server):
     assert archive_calls(server)[-1] == {"workflow2": "*"}
     entry.prefetch("run")
     assert len(archive_calls(server)) == 3
+
+
+def test_concurrent_branch_access_is_single_flight(client, server):
+    entry = client.data.entry("E1")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        values = list(pool.map(lambda _: entry.run[0].system[0].m_path(), range(4)))
+    assert values == ["/run/0/system/0"] * 4
+    assert archive_calls(server) == [{"run": "*"}]
+
+
+def test_refresh_invalidates_connected_archive(client, server):
+    entry = client.data.entry("E1")
+    first = entry.run[0].system[0]
+    entry.refresh()
+    second = entry.run[0].system[0]
+    assert first is not second
+    assert archive_calls(server) == [{"run": "*"}, {"run": "*"}]
 
 
 def test_absent_sections_are_remembered_and_star_completes(client, server):

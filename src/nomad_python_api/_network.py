@@ -38,6 +38,32 @@ class NetworkTimeouts:
                 raise ValueError(f"{setting.name} must not exceed the runtime timeout limit ({TIMEOUT_MAX:g} s).")
 
 
+@dataclass(frozen=True, kw_only=True)
+class RetryPolicy:
+    """Bound retries for operations explicitly declared safe to replay.
+
+    ``max_attempts`` includes the first request. Mutating operations are never
+    retried, regardless of this policy.
+    """
+
+    max_attempts: int = 2
+    backoff_factor: float = 0.25
+    max_backoff: float = 2.0
+    jitter: float = 0.1
+    retry_after_limit: float = 10.0
+    status_codes: frozenset[int] = frozenset({408, 429, 500, 502, 503, 504})
+
+    def __post_init__(self) -> None:
+        if type(self.max_attempts) is not int or self.max_attempts < 1:
+            raise ValueError("max_attempts must be a positive integer.")
+        for name in ("backoff_factor", "max_backoff", "jitter", "retry_after_limit"):
+            _validate_seconds(name, getattr(self, name), allow_zero=True)
+        if self.backoff_factor > self.max_backoff:
+            raise ValueError("backoff_factor must not exceed max_backoff.")
+        if any(type(code) is not int or not 400 <= code <= 599 for code in self.status_codes):
+            raise ValueError("status_codes must contain HTTP error status integers from 400 to 599.")
+
+
 def _validate_seconds(name: str, value: float, *, allow_zero: bool = False) -> None:
     if (
         type(value) not in (int, float)
