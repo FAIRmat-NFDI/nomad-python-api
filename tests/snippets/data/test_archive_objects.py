@@ -73,3 +73,17 @@ def test_exact_archive_path(client):
     # --8<-- [end:objects_at]
 
     assert energy.to("eV").magnitude < 0
+
+
+def test_find_named_sections(client):
+    # --8<-- [start:objects_find]
+    from nomad_python_api.data import Entry
+
+    entry = Entry("E_relax", client=client)
+    systems = entry.find("system", branches=("run",))
+
+    for system in systems:
+        print(system.m_path())
+    # --8<-- [end:objects_find]
+
+    assert systems

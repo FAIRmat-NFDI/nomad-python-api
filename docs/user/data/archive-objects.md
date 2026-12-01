@@ -20,6 +20,17 @@ branch and reuses the entry cache on later access.
 --8<-- "tests/snippets/data/test_archive_objects.py:objects_at"
 ```
 
+## Find a section by name { #find-by-name }
+
+When the path is unknown, use `entry.find()` with an explicit top-level branch.
+The explicit branch keeps the request cost visible: this example loads and searches
+`run`, not the complete archive. Multiple matches are returned because a field such
+as `system` can occur in several runs or calculations.
+
+```python
+--8<-- "tests/snippets/data/test_archive_objects.py:objects_find"
+```
+
 ## Native paths and definitions
 
 Use `section.m_path()` for its archive path, `section.m_def` for its canonical

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from weakref import WeakValueDictionary
 
 from nomad.metainfo import MSection
+from nomad.metainfo.util import MSubSectionList
 
 from .._core._ids import EntryLike, UploadLike
 from ..entries._operations import entry_id as _entry_id
@@ -643,6 +644,40 @@ class Entry(_Bound):
         if not path.startswith("/"):
             raise ValueError("path must start with '/' or '#/'.")
         return self.archive.m_resolve(path)
+
+    def find(self, name: str, *, branches: Sequence[str] = ()) -> list[Any]:
+        """Find populated native sections by subsection name in loaded branches.
+
+        ``branches`` is explicit to keep network cost predictable; for example,
+        ``entry.find("dos_electronic", branches=("run",))`` loads only ``run``.
+        The result preserves native NOMAD objects and their archive context.
+        """
+        if not isinstance(name, str) or not name.isidentifier():
+            raise ValueError("name must be a native archive field name.")
+        if not branches:
+            raise ValueError("Pass at least one branch explicitly, for example branches=('run',).")
+        found: list[Any] = []
+
+        def visit(section: MSection) -> None:
+            for definition in section.m_def.all_sub_sections.values():
+                value = getattr(section, definition.name, None)
+                children = value if isinstance(value, (list, tuple, MSubSectionList)) else (value,)
+                for child in children:
+                    if not isinstance(child, MSection):
+                        continue
+                    if definition.name == name:
+                        found.append(child)
+                    visit(child)
+
+        for branch in branches:
+            value = getattr(self.archive, branch)
+            if isinstance(value, MSection):
+                visit(value)
+            elif isinstance(value, (list, tuple, MSubSectionList)):
+                for section in value:
+                    if isinstance(section, MSection):
+                        visit(section)
+        return found
 
     def data_as(self, model: type[_ModelT]) -> _ModelT:
         """Return ``data`` as an explicitly expected native NOMAD model.
