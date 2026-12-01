@@ -1,5 +1,6 @@
 import json
 import pickle
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import numpy as np
@@ -147,6 +148,14 @@ def test_sections_load_once_per_top_level_name(client, server):
     assert archive_calls(server)[-1] == {"workflow2": "*"}
     entry.prefetch("run")
     assert len(archive_calls(server)) == 3
+
+
+def test_concurrent_branch_access_is_single_flight(client, server):
+    entry = client.data.entry("E1")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        values = list(pool.map(lambda _: entry.run[0].system[0].m_path(), range(4)))
+    assert values == ["/run/0/system/0"] * 4
+    assert archive_calls(server) == [{"run": "*"}]
 
 
 def test_absent_sections_are_remembered_and_star_completes(client, server):

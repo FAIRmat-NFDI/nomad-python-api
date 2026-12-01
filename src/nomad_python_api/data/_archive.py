@@ -7,6 +7,7 @@ deserialization, units, references, inheritance, and validation.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from threading import RLock
 
 from nomad.datamodel import EntryArchive
 from nomad.datamodel.context import Context
@@ -84,7 +85,7 @@ class ArchiveRoot:
     data.
     """
 
-    __slots__ = ("_entry", "_context", "_native", "_loaded", "_absent", "_raw", "_baseline", "_complete")
+    __slots__ = ("_entry", "_context", "_native", "_loaded", "_absent", "_raw", "_baseline", "_complete", "_load_lock")
 
     def __init__(self, entry: Entry) -> None:
         self._entry = entry
@@ -95,6 +96,7 @@ class ArchiveRoot:
         self._raw: dict[str, Any] = {}
         self._baseline: dict[str, int] = {}
         self._complete = False
+        self._load_lock = RLock()
 
     @property
     def native(self) -> EntryArchive:
@@ -133,6 +135,13 @@ class ArchiveRoot:
 
     def m_load(self, *items: Any) -> ArchiveRoot:
         """Load complete top-level branches, or ``'*'`` for the complete archive."""
+        from ._select import prefetch_plan
+
+        with self._load_lock:
+            return self._m_load_locked(*items)
+
+    def _m_load_locked(self, *items: Any) -> ArchiveRoot:
+        """Load under the entry-local single-flight lock."""
         from ._select import prefetch_plan
 
         if self._complete or not items:
