@@ -188,6 +188,19 @@ class Data:
             raise ValueError("This section belongs to another NOMAD deployment.")
         return locator
 
+    def entries_referencing(self, value: object, *, owner: str = "visible") -> EntryQuery:
+        """Find entries whose archives reference a native section or locator."""
+        from ._context import locator_for
+        from ._query import Entries, F
+
+        locator = locator_for(value)
+        if locator.identity.deployment.rstrip("/") != self.endpoint.rstrip("/"):
+            raise ValueError("This section belongs to another NOMAD deployment.")
+        return Entries(client=self._client, owner=owner).filter(
+            F.entry_references.target_entry_id == locator.identity.entry_id,
+            F.entry_references.target_path == locator.path,
+        )
+
     def __call__(self, target: object) -> Project | Entry:
         """Resolve a reference string or rebind an object from another client."""
         if isinstance(target, Project):

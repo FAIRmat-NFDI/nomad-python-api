@@ -65,6 +65,14 @@ def test_entry_find_requires_explicit_branch_and_preserves_native_sections(clien
     assert len(entry.find(type="runschema.calculation.Calculation", branches=("run",))) == 1
 
 
+def test_data_entries_referencing_accepts_native_section(client, server):
+    entry = client.data.entry("E1")
+    system = entry.run[0].system[0]
+    query = client.data.entries_referencing(system)
+    assert query.query["and"][0] == {"entry_references.target_entry_id": "E1"}
+    assert query.query["and"][1] == {"entry_references.target_path": "/run/0/system/0"}
+
+
 def upload(**fields):
     return {"upload_id": "UP1", "upload_name": "Si", "published": False, "process_running": False,
             "process_status": "SUCCESS", "errors": [], "warnings": [], **fields}

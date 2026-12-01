@@ -80,6 +80,16 @@ rather than injecting methods into upstream NOMAD classes:
 --8<-- "tests/snippets/data/test_archive_objects.py:objects_referenced_by"
 ```
 
+The same native object can be passed directly to the project-wide data query:
+
+```python
+system = entry.run[0].system[0]
+referencing_entries = client.data.entries_referencing(system)
+```
+
+The SDK derives the owning entry and archive path from the native context and uses
+NOMAD's indexed `entry_references` search; it does not scan every archive.
+
 ## Loading behavior { #loading }
 
 ```mermaid
