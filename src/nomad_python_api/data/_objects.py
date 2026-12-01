@@ -365,6 +365,13 @@ class Project(_Bound):
     def entries(self) -> ProjectEntries:
         return ProjectEntries(self)
 
+    @property
+    def workflows(self) -> WorkflowOverview:
+        """A lazy project-level overview of entries containing ``workflow2``."""
+        from ._workflow import WorkflowOverview
+
+        return WorkflowOverview(self)
+
     def __iter__(self) -> Iterator[Entry]:
         return iter(self.entries)
 

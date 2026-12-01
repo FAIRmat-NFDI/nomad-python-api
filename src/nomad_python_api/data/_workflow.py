@@ -13,6 +13,7 @@ from ..exceptions import AuthorizationError, EntryNotFoundError, RawFileNotFound
 if TYPE_CHECKING:
     from ._archive import ArchiveReference, Section
     from ._objects import Entry
+    from ._objects import Project
 
 _UNREADABLE = (EntryNotFoundError, AuthorizationError, RawFileNotFoundError)
 
@@ -94,6 +95,36 @@ class WorkflowGraph:
     def __repr__(self) -> str:
         suffix = ", truncated" if self.truncated else ""
         return f"<WorkflowGraph {self.root.name!r}: {len(self.walk())} nodes, {len(self.problems)} not followed{suffix}>"
+
+
+class WorkflowOverview:
+    """A bounded project-level overview using only metadata and ``workflow2``."""
+
+    def __init__(self, project: Project, *, page_size: int = 20) -> None:
+        if type(page_size) is not int or page_size < 1:
+            raise ValueError("page_size must be a positive integer.")
+        self.project = project
+        self.page_size = page_size
+
+    def lines(self) -> list[str]:
+        lines: list[str] = []
+        for entry in self.project.entries.prefetch("workflow2", page_size=self.page_size):
+            try:
+                workflow = entry.workflow2
+            except AttributeError:
+                continue
+            if workflow is None:
+                continue
+            names = [task.name or "task" for task in getattr(workflow, "tasks", None) or []]
+            lines.append(f"{workflow.name or entry.id}: " + " -> ".join(names) if names else workflow.name or entry.id)
+        return lines
+
+    def to_text(self) -> str:
+        """Render one compact line per workflow without loading calculation data."""
+        return "\n".join(self.lines())
+
+    def __str__(self) -> str:
+        return self.to_text()
 
 
 def _quote(text: str) -> str:
