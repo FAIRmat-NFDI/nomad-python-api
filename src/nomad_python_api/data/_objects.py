@@ -629,6 +629,21 @@ class Entry(_Bound):
         """``archive.data``: schema-defined data, such as ELN entries and custom schemas."""
         return self.archive.data
 
+    def at(self, path: str) -> Any:
+        """Resolve one archive path, loading only its complete top-level branch.
+
+        Accepts ``/run/0/system/0`` and the equivalent local fragment
+        ``#/run/0/system/0``. The returned value is the native NOMAD section or
+        terminal value; repeated access reuses this entry's archive cache.
+        """
+        if not isinstance(path, str) or not path:
+            raise ValueError("path must be a non-empty archive path.")
+        if path.startswith("#"):
+            path = path[1:]
+        if not path.startswith("/"):
+            raise ValueError("path must start with '/' or '#/'.")
+        return self.archive.m_resolve(path)
+
     def data_as(self, model: type[_ModelT]) -> _ModelT:
         """Return ``data`` as an explicitly expected native NOMAD model.
 

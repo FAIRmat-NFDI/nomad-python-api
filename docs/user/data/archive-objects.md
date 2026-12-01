@@ -9,6 +9,17 @@ native NOMAD `MSection`, `MSubSectionList`, `MProxy`, and Pint objects.
 --8<-- "tests/snippets/data/test_archive_objects.py:objects_chain"
 ```
 
+## Resolve an exact archive path { #exact-path }
+
+When a path is known, `entry.at()` is the simple object-oriented entry point. It
+accepts either NOMAD's local `#/...` fragment or the SDK's absolute `/...` path and
+returns the native section or terminal value. It loads only the path's top-level
+branch and reuses the entry cache on later access.
+
+```python
+--8<-- "tests/snippets/data/test_archive_objects.py:objects_at"
+```
+
 ## Native paths and definitions
 
 Use `section.m_path()` for its archive path, `section.m_def` for its canonical

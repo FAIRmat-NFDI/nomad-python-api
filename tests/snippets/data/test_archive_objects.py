@@ -60,3 +60,16 @@ def test_context_locator(client):
     assert restored is system
     assert SectionLocator.model_validate_json(locator.model_dump_json()) == locator
     # --8<-- [end:objects_locator]
+
+
+def test_exact_archive_path(client):
+    # --8<-- [start:objects_at]
+    from nomad_python_api.data import Entry
+
+    entry = Entry("E_relax", client=client)
+    energy = entry.at("#/run/0/calculation/1/energy/total/value")
+
+    print(energy.to("eV"))
+    # --8<-- [end:objects_at]
+
+    assert energy.to("eV").magnitude < 0

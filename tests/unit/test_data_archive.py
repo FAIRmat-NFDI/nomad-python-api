@@ -49,6 +49,13 @@ def test_locator_rejects_other_deployment(client):
         client.data.resolve(locator)
 
 
+def test_entry_at_accepts_fragment_and_absolute_path(client, server):
+    entry = client.data.entry("E1")
+    assert entry.at("#/run/0/system/0") is entry.at("/run/0/system/0")
+    with pytest.raises(ValueError, match="start with"):
+        entry.at("run/0/system/0")
+
+
 def upload(**fields):
     return {"upload_id": "UP1", "upload_name": "Si", "published": False, "process_running": False,
             "process_status": "SUCCESS", "errors": [], "warnings": [], **fields}
