@@ -8,6 +8,7 @@ from os import PathLike
 from typing import TYPE_CHECKING, Any, TypeVar
 from weakref import WeakValueDictionary
 
+from nomad.datamodel import EntryArchive
 from nomad.metainfo import MSection
 from nomad.metainfo.util import MSubSectionList
 
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from ..ownership._models import OwnershipTransfer
     from ..ownership._operations import BoundOwnershipTransferOperations
     from ._admin import Dataset, Datasets, Members
+    from ._bindings import ArchiveModelBinding, DataModelBinding
     from ._deployment import Deployment
     from ._workflow import WorkflowGraph
     from ._schemas import ProjectSchemas
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
 
 _EDITABLE = frozenset({"comment", "references", "external_id"})
 _ModelT = TypeVar("_ModelT", bound=MSection)
+_ArchiveT = TypeVar("_ArchiveT", bound=EntryArchive)
 
 
 def _data_for(client: NomadClient | None, target: object, kind: str) -> Data:
@@ -144,6 +147,34 @@ class Data:
         from ._admin import import_bundle
 
         return import_bundle(self, file=file, embargo_months=embargo_months, wait=wait, timeout=timeout)
+
+    def generate_full_schema_local(
+        self,
+        output: str | _PathLike[str],
+        *,
+        schema_files: Sequence[str | _PathLike[str]] = (),
+        stubs: bool = False,
+        overwrite: bool = False,
+        max_models: int = 4096,
+        root_model: str | None = None,
+        binding_name: str | None = None,
+    ) -> tuple[Path, ...]:
+        """Write imports for all locally registered models plus trusted schema files.
+
+        This is a local operation. It neither contacts this client's deployment nor
+        downloads or executes server-provided Python code.
+        """
+        from ..schema_tools import generate_full_schema_local
+
+        return generate_full_schema_local(
+            output,
+            schema_files=schema_files,
+            stubs=stubs,
+            overwrite=overwrite,
+            max_models=max_models,
+            root_model=root_model,
+            binding_name=binding_name,
+        )
 
     def search(self, *, owner: str = "visible") -> EntryQuery:
         """Search with another ``owner``, such as ``"public"``, ``"user"``, or ``"shared"``."""
@@ -738,29 +769,67 @@ class Entry(_Bound):
                         visit(section)
         return found
 
-    def data_as(self, model: type[_ModelT]) -> _ModelT:
+    def data_as_model(self, model: type[_ModelT] | DataModelBinding[_ModelT]) -> _ModelT:
         """Return ``data`` as an explicitly expected native NOMAD model.
 
-        Importing and passing an Oasis plugin class makes the return type precise
-        for IDEs and type checkers. This validates identity; it never creates a
+        Pass a native class directly or a generated :class:`DataModelBinding`.
+        This validates identity for IDEs and type checkers; it never creates a
         parallel SDK model or coerces an unknown wire mapping.
         """
-        if not isinstance(model, type) or not issubclass(model, MSection):
+        from ._bindings import DataModelBinding
+
+        binding = model if isinstance(model, DataModelBinding) else None
+        expected_model = binding.model if binding is not None else model
+        if not isinstance(expected_model, type) or not issubclass(expected_model, MSection):
             raise TypeError("model must be a native NOMAD MSection class.")
-        value = self.data
-        if isinstance(value, model):
+        try:
+            value = self.data
+        except AttributeError:
+            value = None
+        expected = expected_model.m_def.qualified_name()
+        if isinstance(value, expected_model):
             return value
-        expected = model.m_def.qualified_name()
         if isinstance(value, dict):
             actual_value = value.get("m_def")
             actual = actual_value if isinstance(actual_value, str) else None
         elif isinstance(value, MSection):
             actual = value.m_def.qualified_name()
+            if binding is not None and actual == binding.definition_name:
+                if not binding.matches_definition(type(value)):
+                    from ..exceptions import SchemaMismatchError
+
+                    raise SchemaMismatchError(
+                        expected,
+                        ["the local binding and deployment definition have different fields"],
+                    )
+                from typing import cast
+
+                return cast(_ModelT, value)
         else:
-            actual = type(value).__name__
+            actual = type(value).__name__ if value is not None else None
         from ..exceptions import DataModelMismatchError
 
         raise DataModelMismatchError(expected, actual)
+
+    def archive_as_model(self, binding: ArchiveModelBinding[_ArchiveT]) -> _ArchiveT:
+        """Return the complete native archive through an injected typed binding.
+
+        Loading ``'*'`` is deliberate: a statically complete archive view must not
+        represent unfetched branches as absent. The lazy ``entry.archive`` facade
+        remains available when callers want branch-at-a-time I/O.
+        """
+        from typing import cast
+        from ._bindings import ArchiveModelBinding, DataModelBinding
+
+        if not isinstance(binding, ArchiveModelBinding):
+            raise TypeError("binding must be an ArchiveModelBinding.")
+        root = self.archive.m_load("*")
+        expected_data = binding.data_model
+        if expected_data is not None:
+            self.data_as_model(
+                expected_data if isinstance(expected_data, DataModelBinding) else expected_data
+            )
+        return cast(_ArchiveT, root.native)
 
     @property
     def datasets(self) -> list[Dataset]:

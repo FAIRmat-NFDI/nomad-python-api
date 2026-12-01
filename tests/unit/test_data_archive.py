@@ -25,6 +25,9 @@ ARCHIVES = {
                          "refs": ["#/run/0", "#/workflow2"]},
            "results": {"properties": {"electronic": {"band_gap": [{"value": 1.6e-19}]}}}},
     "E2": {"workflow2": {"name": "second"}},
+    "E3": {"data": {"m_def": "institute.zeiss.Measurement",
+                       "instrument": {"theta_x": 12.5},
+                       "measurements": [{"value": 42.0}]}},
     "E9": {"run": [{"program": {"name": "other upload"}}]},
 }
 
@@ -55,6 +58,15 @@ def test_entry_at_accepts_fragment_and_absolute_path(client, server):
     assert entry.at("#/run/0/system/0") is entry.at("/run/0/system/0")
     with pytest.raises(ValueError, match="start with"):
         entry.at("run/0/system/0")
+
+
+def test_entry_at_traverses_unavailable_plugin_mapping(client, server):
+    entry = client.data.entry("E3")
+
+    assert entry.at("#/data/instrument/theta_x") == 12.5
+    assert entry.at("#/data/measurements/0/value") == 42.0
+    with pytest.raises(AttributeError, match="missing"):
+        entry.at("#/data/instrument/missing")
 
 
 def test_entry_find_requires_explicit_branch_and_preserves_native_sections(client, server):

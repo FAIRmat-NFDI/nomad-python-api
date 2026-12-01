@@ -64,15 +64,16 @@ def test_context_locator(client):
 
 def test_exact_archive_path(client):
     # --8<-- [start:objects_at]
+    from nomad_python_api import units as u
     from nomad_python_api.data import Entry
 
     entry = Entry("E_relax", client=client)
     energy = entry.at("#/run/0/calculation/1/energy/total/value")
 
-    print(energy.to("eV"))
+    print(energy.to(u.eV))
     # --8<-- [end:objects_at]
 
-    assert energy.to("eV").magnitude < 0
+    assert energy.to(u.eV).magnitude < 0
 
 
 def test_find_named_sections(client):

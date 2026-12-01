@@ -3,10 +3,12 @@ import ast
 import numpy as np
 import pytest
 from nomad.datamodel.metainfo.workflow import Workflow
-from nomad.metainfo import Quantity
+from nomad.datamodel import EntryArchive
+from nomad.datamodel.data import EntryData
+from nomad.metainfo import MSection, Quantity
 from runschema.calculation import Calculation
 
-from nomad_python_api.data import Entry
+from nomad_python_api.data import ArchiveModelBinding, DataModelBinding, Entry
 from nomad_python_api.exceptions import DataModelMismatchError
 from nomad_python_api import NomadClient
 from nomad_python_api.identity import BearerTokenCredential
@@ -19,24 +21,60 @@ def client(nomad_http):
         yield value
 
 
-def test_entry_data_as_returns_the_exact_native_instance(client, monkeypatch):
+def test_entry_data_as_model_returns_the_exact_native_instance(client, monkeypatch):
     value = Calculation(n_scf_iterations=4)
     monkeypatch.setattr(Entry, "data", property(lambda self: value))
     entry = Entry("E1", client=client)
 
-    assert entry.data_as(Calculation) is value
+    assert entry.data_as_model(Calculation) is value
     with pytest.raises(DataModelMismatchError, match="Workflow"):
-        entry.data_as(Workflow)
+        entry.data_as_model(Workflow)
     with pytest.raises(TypeError, match="native NOMAD"):
-        entry.data_as(dict)
+        entry.data_as_model(dict)
 
 
-def test_entry_data_as_reports_mapping_definition(client, monkeypatch):
+def test_entry_data_as_model_reports_mapping_definition(client, monkeypatch):
     value = {"m_def": "institute.schema.Measurement", "serial": "A-1"}
     monkeypatch.setattr(Entry, "data", property(lambda self: value))
     with pytest.raises(DataModelMismatchError) as caught:
-        Entry("E1", client=client).data_as(Calculation)
+        Entry("E1", client=client).data_as_model(Calculation)
     assert caught.value.actual == "institute.schema.Measurement"
+
+
+def test_model_bindings_delegate_to_entry_and_preserve_identity(client, monkeypatch):
+    value = EntryData()
+    archive = EntryArchive(data=value)
+    entry = Entry("E1", client=client)
+    monkeypatch.setattr(Entry, "data", property(lambda self: value))
+    monkeypatch.setattr(type(entry.archive), "m_load", lambda self, *items: self)
+    monkeypatch.setattr(type(entry.archive), "native", property(lambda self: archive))
+
+    data_binding = DataModelBinding(EntryData)
+    archive_binding = ArchiveModelBinding[EntryArchive](data_binding)
+
+    assert data_binding.bind(entry) is value
+    assert entry.data_as_model(data_binding) is value
+    assert archive_binding.bind(entry) is archive
+    assert entry.archive_as_model(archive_binding) is archive
+
+
+def test_model_bindings_reject_non_native_models():
+    with pytest.raises(TypeError, match="native NOMAD"):
+        DataModelBinding(dict)
+    with pytest.raises(TypeError, match="data_model"):
+        ArchiveModelBinding(dict)
+
+
+def test_generated_binding_accepts_same_qualified_native_definition(client, monkeypatch):
+    class LocalCalculationDeclaration(MSection):
+        pass
+
+    LocalCalculationDeclaration.m_def = Calculation.m_def
+    value = Calculation(n_scf_iterations=7)
+    monkeypatch.setattr(Entry, "data", property(lambda self: value))
+
+    binding = DataModelBinding(LocalCalculationDeclaration)
+    assert Entry("E1", client=client).data_as_model(binding) is value
 
 
 def test_generate_stubs_for_explicit_installed_models(tmp_path):

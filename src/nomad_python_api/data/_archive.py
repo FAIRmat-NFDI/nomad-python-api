@@ -12,6 +12,7 @@ from threading import RLock
 from nomad.datamodel import EntryArchive
 from nomad.datamodel.context import Context
 from nomad.metainfo import MProxy, MSection, Section as SectionDefinition
+from nomad.metainfo.metainfo import MetainfoError
 from nomad.metainfo.util import MSubSectionList
 
 from ._metainfo import section_class
@@ -179,7 +180,7 @@ class ArchiveRoot:
         for name, value in archive.items():
             try:
                 self._native.m_update_from_dict({name: value})
-            except (LookupError, NotImplementedError):
+            except (LookupError, MetainfoError, NotImplementedError):
                 # A deployment-only plugin without its matching local wheel cannot
                 # be represented as its original Python class. Preserve its wire
                 # mapping explicitly instead of synthesizing a look-alike class.
@@ -219,8 +220,9 @@ class ArchiveRoot:
         if not parts:
             return self._native
         self.m_load(parts[0])
-        node: Any = self._native
-        for part in parts:
+        raw = parts[0] in self._raw
+        node: Any = self._raw[parts[0]] if raw else self._native
+        for part in parts[1:] if raw else parts:
             if part.lstrip("-").isdigit():
                 if not isinstance(node, (list, tuple, MSubSectionList)):
                     raise ValueError(f"Archive path {path!r} indexes a value that is not a list.")
@@ -228,6 +230,12 @@ class ArchiveRoot:
             else:
                 if isinstance(node, (list, tuple, MSubSectionList)):
                     raise ValueError(f"Archive path {path!r} must index a list before reading {part!r}.")
+                if isinstance(node, dict):
+                    try:
+                        node = node[part]
+                    except KeyError:
+                        raise AttributeError(f"Archive path {path!r} has no field {part!r}.") from None
+                    continue
                 if not isinstance(node, MSection):
                     raise ValueError(f"Archive path {path!r} cannot read {part!r} below a value.")
                 node = getattr(node, part)

@@ -52,10 +52,7 @@ When a matching local schema package is installed, the simplest form is to use t
 archive branch directly:
 
 ```python
-entry = client.data.entry("ENTRY_ID")
-data = entry.data
-
-print(data.theta_x)
+--8<-- "tests/snippets/data/test_plugins.py:automatic_data"
 ```
 
 `entry.data` is the native NOMAD section selected by the archive's `m_def`. The SDK
@@ -64,30 +61,66 @@ name. Attribute access therefore follows the real archive structure. If the arch
 contains a `measurement` subsection, use `data.measurement.value`; if `value` is a
 direct quantity, use `data.value`.
 
-Use `entry.data_as(Model)` when a notebook, application, or IDE should state the
+Use `entry.data_as_model(Model)` when a notebook, application, or IDE should state the
 expected concrete class explicitly:
 
 ```python
 from institute_plugin.schema import VaspZeissMeasurement
 
-data: VaspZeissMeasurement = entry.data_as(VaspZeissMeasurement)
+data: VaspZeissMeasurement = entry.data_as_model(VaspZeissMeasurement)
 print(data.theta_x)
 ```
 
-`data_as` performs an identity check on the already-loaded native section. It does
+`data_as_model` performs an identity check on the already-loaded native section. It does
 not merge two unrelated classes, download plugin code, or create a second SDK model.
+Passing a class uses strict native `isinstance` identity. A generated
+`DataModelBinding` instead validates the qualified `m_def` and a stable fingerprint
+of its bases, quantities, units, shapes, and subsections. This allows the deployment's
+project-created native class to be returned under the structurally matching local
+stub type while rejecting schema drift.
 For a custom Oasis schema, the plugin may provide a model directly, generate one
 from trusted local Metainfo definitions, or expose a composed adapter. The returned
 model must still mirror the archive's actual `m_def` and subsection paths.
 
-If no matching local package is installed, the SDK preserves the wire data and the
-generic path API remains available:
+If no matching local package is installed, the SDK preserves the wire data. Use the
+generic path API when the path is already known:
 
 ```python
 theta_x = entry.at("#/data/instrument/theta_x")
 ```
 
 This mode is useful for inspection, but it cannot provide reliable IDE completion.
+
+## Type the complete archive { #archive-model }
+
+Use a generated `ArchiveModelBinding` when one local type should describe both the
+standard archive branches and a custom `data` section:
+
+```python
+from up1_schema import UP1_Archive
+
+entry = client.data.entry("ENTRY_ID_FROM_NOMAD")
+archive = entry.archive_as_model(UP1_Archive)
+
+print(archive.run[0].calculation[-1].energy.total.value)
+print(archive.data.peaks[0].position)
+```
+
+Unlike branch-at-a-time `entry.archive`, this call intentionally reads the complete
+archive. Static completeness must not confuse an unfetched branch with an absent
+branch. The result is the cached native `EntryArchive`, not the SDK's lazy facade and
+not a generated copy. Use `entry.run`, `entry.data`, and `entry.archive.project(...)`
+when bounded branch or narrow-projection I/O matters more than a complete typed view.
+
+Bindings are ordinary dependency-injection values. A pipeline may accept one without
+knowing the institute schema:
+
+```python
+def peak_positions(entries, archive_binding):
+    for entry in entries:
+        archive = archive_binding.bind(entry)
+        yield [peak.position for peak in archive.data.peaks]
+```
 
 ## Definitions, inheritance, and units { #schema }
 

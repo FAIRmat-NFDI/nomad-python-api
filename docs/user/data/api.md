@@ -93,6 +93,10 @@ raises `TypeError`.
 
 ### Data { #data }
 
+| Member | Returns | Network |
+| --- | --- | --- |
+| `Data(client=client).generate_full_schema_local(output, *, schema_files=(), stubs=False, overwrite=False, max_models=4096, root_model=None, binding_name=None)` | Generated `.py` path and optional companion `.pyi` path | None; uses registered local models and explicitly supplied trusted files |
+
 | Member | Parameters | Returns | Scope |
 | --- | --- | --- | --- |
 | `project(project)` | A project ID, `Project`, or `Upload` (whose data is reused). No request. | `Project` | — |
@@ -203,7 +207,8 @@ Read an entry's archive as connected sections; see
 | --- | --- | --- |
 | `entry.archive` | The [`ArchiveRoot`](#archive-root); top-level sections load on first use | `entries:read` |
 | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
-| `entry.data_as(ModelClass)` | Returns `entry.data` as the explicitly supplied native `MSection` subclass. It performs the same lazy branch read as `entry.data`, then validates Python inheritance. | `entries:read` |
+| `entry.data_as_model(ModelClassOrBinding)` | Returns `entry.data` as the explicitly supplied native `MSection` subclass. It performs the same lazy branch read as `entry.data`, then validates Python inheritance. | `entries:read` |
+| `entry.archive_as_model(ArchiveBinding)` | Loads the complete archive, validates the binding's optional `data` model, and returns the native `EntryArchive`. | `entries:read` |
 | `entry.prefetch(*items)` | Reads complete top-level branches (`"run"`, `"results"`) or `"*"` into the connected native archive. Use `entry.archive.project(A.… )` for a detached narrow projection. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
 | `entry.referenced_by(*, path=None, owner="visible")` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry, optionally at one absolute archive path | `entries:read` |
@@ -232,11 +237,27 @@ values. An unavailable Oasis plugin section is exposed as an explicit mapping.
 sections). `m_path()` and `m_to_dict()` as for `Section`. A non-integer index raises
 `TypeError`; an index out of range raises `IndexError`.
 
-`data_as()` returns the supplied model type to static analyzers and the unchanged
+`data_as_model()` returns the supplied model type to static analyzers and the unchanged
 native object at runtime. It raises `TypeError` if the argument is not an
 `MSection` class and `DataModelMismatchError` when the archive contains another
 native class or an unresolved mapping. See [Oasis plugin typing and local editor
-stubs](plugins.md#data-as).
+stubs](plugins.md#data-as-model).
+
+### Model-binding API
+
+| API | Parameter | Required | Return | Errors and I/O |
+| --- | --- | ---: | --- | --- |
+| `DataModelBinding(ModelClass)` | Native `type[MSection]` | Yes | Immutable reusable binding | `TypeError` for non-native classes; no network call |
+| `binding.bind(entry)` | `Entry` | Yes | The unchanged native `archive.data` instance | Performs the same lazy data read and mismatch validation as `data_as_model()` |
+| `entry.data_as_model(value)` | Native model class or `DataModelBinding[T]` | Yes | `T` | A class requires native `isinstance` identity; a generated binding requires the same qualified `m_def` and field fingerprint; otherwise raises `DataModelMismatchError` or `SchemaMismatchError` |
+| `ArchiveModelBinding(data_model=...)` | Data binding, native model class, or `None` | No | Immutable reusable archive binding | Construction performs no network call |
+| `entry.archive_as_model(binding)` | `ArchiveModelBinding[T]` | Yes | Native `EntryArchive` typed as `T` | Loads `required="*"`; then validates the optional data model |
+| `archive_binding.bind(entry)` | `Entry` | Yes | Same result as `entry.archive_as_model(binding)` | Convenience syntax for dependency-injected processing |
+
+`archive_as_model()` may transfer substantially more data than accessing one branch.
+It reuses the entry's connected archive cache and client connection pool, but callers
+should prefer branch access or projections in large HPC loops unless complete archive
+typing is genuinely required.
 
 ### Local stub generation { #stub-generation }
 
@@ -257,6 +278,43 @@ objects. <strong class="api-reference-label">Raises</strong> `TypeError` for
 non-Metainfo models, `ValueError` for invalid bounds or an unsafe module path, and
 `FileExistsError` before writing when a target exists and overwrite is disabled.
 The equivalent CLI is `python -m nomad_python_api.stubs MODULE:CLASS --output DIR`.
+
+### Local schema bundle generation { #schema-bundle-api }
+
+`nomad_python_api.schema_tools.generate_schema_bundle(output, *, plugins=(),
+plugin_paths=(), schema_files=(), include_registered=False, stubs=False,
+overwrite=False, max_models=4096, root_model=None, binding_name=None)` combines
+explicit trusted local sources.
+`generate_full_schema_local(...)` selects all models already registered in the
+process plus optional schema files.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `output` | `str | Path` | **Required** | Generated `.py` module. |
+| `plugins` | `Iterable[str]` | `()` | Installed Python plugin import paths. |
+| `plugin_paths` | `Iterable[str | Path]` | `()` | Explicit trusted local package directories or `.py` modules. |
+| `schema_files` | `Iterable[str | Path]` | `()` | Explicit trusted NOMAD Metainfo YAML/JSON documents. |
+| `include_registered` | `bool` | `False` | Include every native model currently registered locally. |
+| `stubs` | `bool` | `False` | Also write `output` with the `.pyi` suffix. |
+| `overwrite` | `bool` | `False` | Replace both generated targets explicitly. |
+| `max_models` | `int` | `4096` | Hard bound on the generated model count. |
+| `root_model` | `str | None` | `None` | Qualified or unique short name of the model used for generated bindings. |
+| `binding_name` | `str | None` | `None` | Valid Python prefix for `<name>_Data` and `<name>_Archive`; requires `root_model`. |
+
+<strong class="api-reference-label">Returns</strong> A tuple of written `Path`
+objects. <strong class="api-reference-label">Raises</strong> `ImportError` or
+`FileNotFoundError` for missing sources, `ValueError` for malformed schemas,
+conflicting qualified definitions, unsafe paths, or exceeded bounds,
+and `FileExistsError` before writing when overwrite is disabled.
+
+The generated module exports `MODELS: dict[str, type[MSection]]`, keyed by qualified
+`m_def`. Short class names are exported only when unambiguous. With `root_model` and
+`binding_name="UP1"`, it also exports `UP1_Data` and `UP1_Archive`; the companion
+stub makes their precise return types visible to an IDE.
+
+The installed command is `nomad-api schema generate`; use
+`nomad-api schema generate-full-local` for the registered local environment. Both
+commands accept `--config pyproject.toml`.
 
 ### ArchiveRoot { #archive-root }
 
