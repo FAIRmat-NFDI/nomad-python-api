@@ -46,6 +46,49 @@ There is intentionally no SDK model namespace. The module path tells readers and
 checkers whether a class comes from NOMAD core, a Central schema package, or an Oasis
 plugin.
 
+## Automatic access for installed schemas { #automatic }
+
+When a matching local schema package is installed, the simplest form is to use the
+archive branch directly:
+
+```python
+entry = client.data.entry("ENTRY_ID")
+data = entry.data
+
+print(data.theta_x)
+```
+
+`entry.data` is the native NOMAD section selected by the archive's `m_def`. The SDK
+does not add a `vasp`, `custom`, or other wrapper purely because a package has that
+name. Attribute access therefore follows the real archive structure. If the archive
+contains a `measurement` subsection, use `data.measurement.value`; if `value` is a
+direct quantity, use `data.value`.
+
+Use `entry.data_as(Model)` when a notebook, application, or IDE should state the
+expected concrete class explicitly:
+
+```python
+from institute_plugin.schema import VaspZeissMeasurement
+
+data: VaspZeissMeasurement = entry.data_as(VaspZeissMeasurement)
+print(data.theta_x)
+```
+
+`data_as` performs an identity check on the already-loaded native section. It does
+not merge two unrelated classes, download plugin code, or create a second SDK model.
+For a custom Oasis schema, the plugin may provide a model directly, generate one
+from trusted local Metainfo definitions, or expose a composed adapter. The returned
+model must still mirror the archive's actual `m_def` and subsection paths.
+
+If no matching local package is installed, the SDK preserves the wire data and the
+generic path API remains available:
+
+```python
+theta_x = entry.at("#/data/instrument/theta_x")
+```
+
+This mode is useful for inspection, but it cannot provide reliable IDE completion.
+
 ## Definitions, inheritance, and units { #schema }
 
 Every section uses NOMAD's `m_def`; quantities and subsections are available through
