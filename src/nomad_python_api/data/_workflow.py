@@ -164,10 +164,11 @@ class LinkView:
 class TaskView:
     """Contextual view over one native workflow task; the native object stays authoritative."""
 
-    def __init__(self, entry: Entry, native: Any) -> None:
+    def __init__(self, entry: Entry, native: Any, workflow: WorkflowView | None = None) -> None:
         self.entry = entry
         self.project = entry.project
         self.native = native
+        self.workflow = workflow
 
     @property
     def name(self) -> str:
@@ -180,6 +181,14 @@ class TaskView:
     @property
     def outputs(self) -> list[Any]:
         return [LinkView(self.entry, link) for link in getattr(self.native, "outputs", None) or []]
+
+    @property
+    def predecessors(self) -> list[TaskView]:
+        return [] if self.workflow is None else self.workflow.predecessors(self)
+
+    @property
+    def successors(self) -> list[TaskView]:
+        return [] if self.workflow is None else self.workflow.successors(self)
 
 
 class WorkflowView:
@@ -196,7 +205,27 @@ class WorkflowView:
 
     @property
     def tasks(self) -> list[TaskView]:
-        return [TaskView(self.entry, task) for task in getattr(self.native, "tasks", None) or []]
+        return [TaskView(self.entry, task, self) for task in getattr(self.native, "tasks", None) or []]
+
+    @staticmethod
+    def _targets(task: TaskView, field: str) -> set[str]:
+        targets = set()
+        for link in getattr(task.native, field, None) or []:
+            section = getattr(link, "section", None)
+            value = getattr(section, "m_proxy_value", None)
+            if isinstance(value, str):
+                targets.add(value)
+        return targets
+
+    def predecessors(self, task: TaskView) -> list[TaskView]:
+        inputs = self._targets(task, "inputs")
+        return [candidate for candidate in self.tasks
+                if candidate.native is not task.native and inputs & self._targets(candidate, "outputs")]
+
+    def successors(self, task: TaskView) -> list[TaskView]:
+        outputs = self._targets(task, "outputs")
+        return [candidate for candidate in self.tasks
+                if candidate.native is not task.native and outputs & self._targets(candidate, "inputs")]
 
 
 def _quote(text: str) -> str:
