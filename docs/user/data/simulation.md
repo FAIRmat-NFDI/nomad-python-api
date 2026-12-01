@@ -51,6 +51,16 @@ for method in project.methods:
 normalized `entry.results.method` summary; the SDK does not claim that they are the
 same native object.
 
+For normalized, code-independent summaries, iterate `project.results`:
+
+```python
+for results in project.results:
+    print(results.m_path(), results.m_def.qualified_name())
+```
+
+This collection skips entries without a populated `results` branch and does not load
+the detailed `run` branch.
+
 For a single entry, direct navigation is more selective:
 
 ```python

@@ -386,6 +386,15 @@ class Project(_Bound):
             for run in entry.run:
                 yield from run.method
 
+    @property
+    def results(self) -> Iterator[MSection]:
+        """Lazily yield normalized result sections from entries that provide them."""
+        for entry in self.entries.prefetch("results"):
+            try:
+                yield entry.results
+            except AttributeError:
+                continue
+
     def __iter__(self) -> Iterator[Entry]:
         return iter(self.entries)
 
