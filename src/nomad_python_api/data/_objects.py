@@ -154,12 +154,20 @@ class Data:
         return self._entry(self._key(entry, Entry, "entry_id"))
 
     # ── references ──────────────────────────────────────────────────────────
-    def resolve(self, reference: str | Reference) -> Project | Entry | Section | SectionList | Any:
+    def resolve(self, reference: str | Reference | SectionLocator) -> Project | Entry | Section | SectionList | Any:
         """Return the object a reference names.
 
         ``nomad:/uploads/UP1`` gives a project, ``…/archive/E1`` an entry, and
         ``…/archive/E1#/run/0/system/1`` that section of the entry's archive.
         """
+        from ._context import SectionLocator
+
+        if isinstance(reference, SectionLocator):
+            if reference.identity.deployment.rstrip("/") != self.endpoint.rstrip("/"):
+                raise ValueError("This locator belongs to another NOMAD deployment.")
+            entry = self.entry(reference.identity.entry_id)
+            entry._upload_id = reference.identity.upload_id
+            return entry.archive.m_resolve(reference.path)
         ref = reference if isinstance(reference, Reference) else Reference.parse(reference)
         if ref.entry_id is None:
             if ref.fragment:
@@ -168,6 +176,15 @@ class Data:
         entry = self.entry(ref.entry_id)
         entry._upload_id = ref.upload_id
         return entry.archive.m_resolve(ref.fragment[1:] or "/") if ref.fragment else entry
+
+    def locator(self, value: object) -> SectionLocator:
+        """Return a safe, serializable locator for a native archive section."""
+        from ._context import locator_for
+
+        locator = locator_for(value)
+        if locator.identity.deployment.rstrip("/") != self.endpoint.rstrip("/"):
+            raise ValueError("This section belongs to another NOMAD deployment.")
+        return locator
 
     def __call__(self, target: object) -> Project | Entry:
         """Resolve a reference string or rebind an object from another client."""

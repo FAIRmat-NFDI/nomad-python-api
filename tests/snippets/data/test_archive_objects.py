@@ -44,3 +44,19 @@ def test_reference_search_stays_on_entry(client):
     # --8<-- [end:objects_referenced_by]
 
     assert "and" in query.query
+
+
+def test_context_locator(client):
+    # --8<-- [start:objects_locator]
+    from nomad_python_api.data import Entry, SectionLocator
+
+    entry = Entry("E_relax", client=client)
+    system = entry.run[0].system[-1]
+    locator = client.data.locator(system)
+
+    print(locator.path)
+    print(locator.definition)
+    restored = client.data.resolve(locator)
+    assert restored is system
+    assert SectionLocator.model_validate_json(locator.model_dump_json()) == locator
+    # --8<-- [end:objects_locator]

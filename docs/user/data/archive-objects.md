@@ -21,6 +21,23 @@ definition, and `section.m_to_dict(with_meta=False)` for a plain representation.
 | Pint quantity | `units`, `magnitude`, `to(...)` |
 | `MProxy` reference | `m_proxy_value`, `m_proxy_resolve()` |
 
+## Reuse a native object in another operation { #context-locator }
+
+Every connected native section has an SDK context: its deployment, project/upload,
+entry, archive path, and `m_def`. The SDK can turn that context into a safe,
+serializable `SectionLocator`. This is useful when a worker or another query needs
+to refer to a section without manually reconstructing a `#/...` reference.
+
+```python
+--8<-- "tests/snippets/data/test_archive_objects.py:objects_locator"
+```
+
+`locator()` and `resolve()` do not contain credentials. Resolving a locator uses the
+bound client's deployment and cache. A locator from another deployment is rejected;
+bind it explicitly to a client for that deployment instead. The native object is
+still the scientific model—`SectionLocator` is only its identity and transport-safe
+context.
+
 ## References
 
 ### Portable references { #portable-references }

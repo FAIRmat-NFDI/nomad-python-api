@@ -7,7 +7,7 @@ import pytest
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient, units
-from nomad_python_api.data import ArchiveReference, Section, SectionList
+from nomad_python_api.data import ArchiveReference, Section, SectionList, SectionLocator
 from nomad_python_api.exceptions import EntryNotFoundError
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.uploads import _operations as upload_ops
@@ -26,6 +26,27 @@ ARCHIVES = {
     "E2": {"workflow2": {"name": "second"}},
     "E9": {"run": [{"program": {"name": "other upload"}}]},
 }
+
+
+def test_native_section_locator_round_trip(client, server):
+    entry = client.data.entry("E1")
+    section = entry.run[0].system[0]
+    locator = client.data.locator(section)
+
+    assert locator.path == "/run/0/system/0"
+    assert locator.identity.entry_id == "E1"
+    assert locator.reference().endswith("#/run/0/system/0")
+    assert client.data.resolve(locator) is section
+    assert SectionLocator.model_validate_json(locator.model_dump_json()) == locator
+
+
+def test_locator_rejects_other_deployment(client):
+    locator = SectionLocator(
+        identity={"deployment": "https://other.example/api/v1", "upload_id": "UP1", "entry_id": "E1"},
+        path="/run/0/system/0",
+    )
+    with pytest.raises(ValueError, match="another NOMAD deployment"):
+        client.data.resolve(locator)
 
 
 def upload(**fields):
