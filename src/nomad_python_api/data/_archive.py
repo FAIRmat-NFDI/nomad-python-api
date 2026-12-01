@@ -199,6 +199,16 @@ class ArchiveRoot:
         value = getattr(self._native, name, None)
         return isinstance(value, MSection) and value.m_mod_count != self._baseline.get(name, value.m_mod_count)
 
+    def invalidate(self) -> None:
+        """Discard all connected branch state; the next access reads from NOMAD."""
+        with self._load_lock:
+            self._loaded.clear()
+            self._absent.clear()
+            self._raw.clear()
+            self._baseline.clear()
+            self._native = EntryArchive(m_context=self._context)
+            self._complete = False
+
     def m_to_dict(self) -> dict[str, Any]:
         """Serialize the branches currently cached in the connected archive."""
         return {**self._native.m_to_dict(), **self._raw}

@@ -158,6 +158,15 @@ def test_concurrent_branch_access_is_single_flight(client, server):
     assert archive_calls(server) == [{"run": "*"}]
 
 
+def test_refresh_invalidates_connected_archive(client, server):
+    entry = client.data.entry("E1")
+    first = entry.run[0].system[0]
+    entry.refresh()
+    second = entry.run[0].system[0]
+    assert first is not second
+    assert archive_calls(server) == [{"run": "*"}, {"run": "*"}]
+
+
 def test_absent_sections_are_remembered_and_star_completes(client, server):
     entry = client.data.entry("E2")
     assert "data" not in entry.archive and "data" not in entry.archive

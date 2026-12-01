@@ -852,7 +852,8 @@ class Entry(_Bound):
 
     def refresh(self) -> Entry:
         """Read the metadata again and forget the loaded archive sections."""
-        self._archive = None
+        if self._archive is not None:
+            self._archive.invalidate()
         result = self._data._client.entries.get(self.id)
         self._metadata = EntryMetadata(self, result.data)
         self._upload_id = result.data.get("upload_id", self._upload_id)

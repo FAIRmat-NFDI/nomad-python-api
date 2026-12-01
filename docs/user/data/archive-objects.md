@@ -103,3 +103,7 @@ stateDiagram-v2
 
 Unknown Oasis plugin data remains a mapping when its package is not installed. The
 SDK does not mutate native classes or create an imitation class to hide that fact.
+
+Call `entry.refresh()` when another process may have changed the archive. This
+invalidates the connected native branches; the next property access fetches them
+again. Ordinary repeated access remains cached and does not refresh implicitly.
