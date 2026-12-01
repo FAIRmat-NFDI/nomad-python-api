@@ -379,6 +379,13 @@ class Project(_Bound):
             for run in entry.run:
                 yield from run.calculation
 
+    @property
+    def methods(self) -> Iterator[MSection]:
+        """Lazily yield native computational methods from the project's runs."""
+        for entry in self.entries.prefetch("run"):
+            for run in entry.run:
+                yield from run.method
+
     def __iter__(self) -> Iterator[Entry]:
         return iter(self.entries)
 

@@ -40,6 +40,17 @@ for calculation in project.calculations:
     print(calculation.m_path(), calculation.m_def.qualified_name())
 ```
 
+Detailed computational methods are available through the matching lazy collection:
+
+```python
+for method in project.methods:
+    print(method.m_path(), method.m_def.qualified_name())
+```
+
+`run.method` is the detailed parser-produced method. It is distinct from the
+normalized `entry.results.method` summary; the SDK does not claim that they are the
+same native object.
+
 For a single entry, direct navigation is more selective:
 
 ```python
