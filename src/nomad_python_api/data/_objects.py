@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from os import PathLike
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 from weakref import WeakValueDictionary
+
+from nomad.metainfo import MSection
 
 from .._core._ids import EntryLike, UploadLike
 from ..entries._operations import entry_id as _entry_id
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
     from ._files import RawDir, RawFile
 
 _EDITABLE = frozenset({"comment", "references", "external_id"})
+_ModelT = TypeVar("_ModelT", bound=MSection)
 
 
 def _data_for(client: NomadClient | None, target: object, kind: str) -> Data:
@@ -608,6 +611,30 @@ class Entry(_Bound):
     def data(self) -> Section | dict[str, Any]:
         """``archive.data``: schema-defined data, such as ELN entries and custom schemas."""
         return self.archive.data
+
+    def data_as(self, model: type[_ModelT]) -> _ModelT:
+        """Return ``data`` as an explicitly expected native NOMAD model.
+
+        Importing and passing an Oasis plugin class makes the return type precise
+        for IDEs and type checkers. This validates identity; it never creates a
+        parallel SDK model or coerces an unknown wire mapping.
+        """
+        if not isinstance(model, type) or not issubclass(model, MSection):
+            raise TypeError("model must be a native NOMAD MSection class.")
+        value = self.data
+        if isinstance(value, model):
+            return value
+        expected = model.m_def.qualified_name()
+        if isinstance(value, dict):
+            actual_value = value.get("m_def")
+            actual = actual_value if isinstance(actual_value, str) else None
+        elif isinstance(value, MSection):
+            actual = value.m_def.qualified_name()
+        else:
+            actual = type(value).__name__
+        from ..exceptions import DataModelMismatchError
+
+        raise DataModelMismatchError(expected, actual)
 
     @property
     def datasets(self) -> list[Dataset]:

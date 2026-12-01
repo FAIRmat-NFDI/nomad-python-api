@@ -761,10 +761,13 @@ class FakeNomad:
             return self._zip((f"{e['entry_id']}.json", json.dumps(self.archives[e["entry_id"]]))
                              for e in self._visible(owner, query))
         if path == "/entries/edit":
-            selected = body.get("entries") or [e["entry_id"] for e in self._visible("visible", query)]
+            explicit = body.get("entries")
+            changes = explicit or {
+                e["entry_id"]: body["metadata"] for e in self._visible("visible", query)
+            }
             if not body.get("verify_only"):
-                for entry_id in selected:
-                    for key, value in body["metadata"].items():
+                for entry_id, actions in changes.items():
+                    for key, value in actions.items():
                         if isinstance(value, dict) and "add" in value:
                             self.entries[entry_id][key] = self.entries[entry_id].get(key) or []
                             self.entries[entry_id][key] += value["add"]

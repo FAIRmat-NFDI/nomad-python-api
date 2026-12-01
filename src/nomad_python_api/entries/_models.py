@@ -81,6 +81,6 @@ class EntryEditResult(_Model):
     owner: str | None = None
     query: Any = None
     metadata: dict[str, Any] | None = None
-    entries: Any = None
+    entries: dict[str, dict[str, Any]] | None = None
     entries_key: str | None = None
     verify_only: bool | None = None

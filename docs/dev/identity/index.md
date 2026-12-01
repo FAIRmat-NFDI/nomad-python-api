@@ -265,7 +265,7 @@ sequenceDiagram
     end
 ```
 
-Construction and inspection are local. A policy denial, a known-grant denial, or a deployment mismatch occurs before the first HTTP request. On this feature, server `401`, `403`, and `429` map to different errors. No automatic retry occurs.
+Construction and inspection are local. A policy denial, a known-grant denial, or a deployment mismatch occurs before the first HTTP request. Server `401`, `403`, and `429` map to different errors. Replay-safe reads use the client's bounded `RetryPolicy`; mutations always have one attempt.
 
 ## Browser sign-in and refresh
 

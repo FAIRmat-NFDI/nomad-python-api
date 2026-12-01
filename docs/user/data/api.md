@@ -203,6 +203,7 @@ Read an entry's archive as connected sections; see
 | --- | --- | --- |
 | `entry.archive` | The [`ArchiveRoot`](#archive-root); top-level sections load on first use | `entries:read` |
 | `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
+| `entry.data_as(ModelClass)` | Returns `entry.data` as the explicitly supplied native `MSection` subclass. It performs the same lazy branch read as `entry.data`, then validates Python inheritance. | `entries:read` |
 | `entry.prefetch(*items)` | Reads complete top-level branches (`"run"`, `"results"`) or `"*"` into the connected native archive. Use `entry.archive.project(A.… )` for a detached narrow projection. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
 | `entry.referenced_by(*, path=None, owner="visible")` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry, optionally at one absolute archive path | `entries:read` |
@@ -230,6 +231,32 @@ values. An unavailable Oasis plugin section is exposed as an explicit mapping.
 `len()`, iteration, `[i]` (negative counts from the end), and slices (a list of
 sections). `m_path()` and `m_to_dict()` as for `Section`. A non-integer index raises
 `TypeError`; an index out of range raises `IndexError`.
+
+`data_as()` returns the supplied model type to static analyzers and the unchanged
+native object at runtime. It raises `TypeError` if the argument is not an
+`MSection` class and `DataModelMismatchError` when the archive contains another
+native class or an unresolved mapping. See [Oasis plugin typing and local editor
+stubs](plugins.md#data-as).
+
+### Local stub generation { #stub-generation }
+
+`nomad_python_api.stubs.generate_stubs(models, destination, *,
+include_related=True, overwrite=False, max_models=256)` writes editor-only `.pyi`
+files that mirror explicitly supplied, installed model modules.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `models` | `Iterable[type[MSection]]` | **Required** | Trusted native classes already imported by the caller. |
+| `destination` | `str | Path` | **Required** | Stub search root; created as needed. |
+| `include_related` | `bool` | `True` | Follow subsection classes in the same top-level package. |
+| `overwrite` | `bool` | `False` | Explicitly replace target stub modules. |
+| `max_models` | `int` | `256` | Bound on selected and related classes. |
+
+<strong class="api-reference-label">Returns</strong> A tuple of written `Path`
+objects. <strong class="api-reference-label">Raises</strong> `TypeError` for
+non-Metainfo models, `ValueError` for invalid bounds or an unsafe module path, and
+`FileExistsError` before writing when a target exists and overwrite is disabled.
+The equivalent CLI is `python -m nomad_python_api.stubs MODULE:CLASS --output DIR`.
 
 ### ArchiveRoot { #archive-root }
 

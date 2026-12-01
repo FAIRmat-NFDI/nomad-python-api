@@ -85,8 +85,13 @@ jobs:
           require-checksums: true
           enable-cache: false
       - run: uv lock --check
-      - run: uv sync --locked --extra data
+      - run: uv sync --locked --extra data --group typing
       - run: uv run --offline --no-sync python -m pytest tests/unit tests/snippets
+      - name: Check native model type narrowing
+        run: |
+          uv run --offline --no-sync python -m nomad_python_api.stubs \
+            runschema.calculation:Calculation --output .typing-stubs --no-related
+          MYPYPATH=.typing-stubs uv run --offline --no-sync mypy --strict tests/typing/native_usage.py
       - name: Check native model imports
         run: |
           uv run --offline --no-sync python -c '

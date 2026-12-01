@@ -22,6 +22,8 @@ The scaffold and authentication foundation are on `develop`, including PAT and b
 
 The PyPI distribution is `nomad-python-api` and the import package is `nomad_python_api`. This SDK covers NOMAD's core data, app, and platform operations. Workflow authoring, workflow YAML generation, and orchestration belong to the separate planned `nomad-workflow` library. Use `nomad-utility-workflows` as a reference for core API use cases. [Existing NOMAD utilities](https://github.com/FAIRmat-NFDI/nomad-utility-workflows)
 
+- **Native typing and live-contract hardening (current increment).** `Entry.data_as(ModelClass)` narrows and validates an already loaded native model without coercion. An explicit local stub API/CLI generates bounded editor-only `.pyi` files from trusted installed classes; it never loads deployment code. The package carries `py.typed`, and the data CI job checks one generated native-model call site with mypy. Safe reads have a configurable bounded `RetryPolicy`; mutations remain one-attempt and streamed reads stop retrying after delivery begins. JSON writes advertise `Accept: application/json`, and explicit entry edits use NOMAD 2.0.1's entry-ID-to-actions mapping. Offline, docs, build, wheel, and scoped live verification are required before review.
+
 ## Approval gates
 
 1. **Plan.** Inspect the working tree, current tests, and upstream contract. Compare viable approaches when there is a material tradeoff. Cover affected areas, acceptance criteria, tests, docs, diagrams, and security. Wait for explicit scope approval before editing.

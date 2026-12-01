@@ -11,7 +11,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from nomad_python_api import ConnectionLimits, NetworkTimeouts, NomadClient, NomadTransport, Scope
+from nomad_python_api import ConnectionLimits, NetworkTimeouts, NomadClient, NomadTransport, RetryPolicy, Scope
 from nomad_python_api._core import _pipeline
 from nomad_python_api.exceptions import (
     AuthorizationError,
@@ -266,7 +266,11 @@ def test_response_hook_preserves_confirmed_nomad_error(status, sdk_error):
         transport=httpx.MockTransport(respond),
         event_hooks={"response": [httpx.Response.raise_for_status]},
     ) as external:
-        with NomadClient(credential=BearerTokenCredential(_TOKEN), http_client=external) as client:
+        with NomadClient(
+            credential=BearerTokenCredential(_TOKEN),
+            http_client=external,
+            retry_policy=RetryPolicy(max_attempts=1),
+        ) as client:
             with pytest.raises(sdk_error) as caught:
                 client.identity.me()
 
@@ -278,6 +282,51 @@ def test_response_hook_preserves_confirmed_nomad_error(status, sdk_error):
     assert error.__cause__ is None
     assert _TOKEN not in str(error) + repr(error)
     assert len(requests) == 1
+
+
+def test_safe_read_retries_borrowed_client_transport_failure(monkeypatch):
+    attempts = 0
+
+    def respond(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.ReadTimeout("temporary", request=request)
+        return httpx.Response(200, json={"user_id": "example"})
+
+    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", lambda seconds: None)
+    with httpx.Client(transport=httpx.MockTransport(respond)) as external:
+        with NomadClient(
+            credential=BearerTokenCredential(_TOKEN),
+            http_client=external,
+            retry_policy=RetryPolicy(backoff_factor=0, max_backoff=0, jitter=0),
+        ) as client:
+            assert client.identity.me().user_id == "example"
+
+    assert attempts == 2
+
+
+def test_safe_read_retries_confirmed_status_from_borrowed_response_hook(monkeypatch):
+    attempts = 0
+
+    def respond(request):
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(503 if attempts == 1 else 200, json={"user_id": "example"})
+
+    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", lambda seconds: None)
+    with httpx.Client(
+        transport=httpx.MockTransport(respond),
+        event_hooks={"response": [httpx.Response.raise_for_status]},
+    ) as external:
+        with NomadClient(
+            credential=BearerTokenCredential(_TOKEN),
+            http_client=external,
+            retry_policy=RetryPolicy(backoff_factor=0, max_backoff=0, jitter=0),
+        ) as client:
+            assert client.identity.me().user_id == "example"
+
+    assert attempts == 2
 
 
 @pytest.mark.parametrize("hook_error", [RuntimeError, httpx.PoolTimeout, httpx.HTTPStatusError])
@@ -364,7 +413,7 @@ def test_http_errors_never_replay_or_leak_server_payload(nomad_http, caplog, sta
         status, text=_TOKEN, headers={"Location": "https://other.example.org/api/v1"}
     )
     credential = BearerTokenCredential(_TOKEN, endpoint="prod")
-    with NomadClient(credential=credential) as client:
+    with NomadClient(credential=credential, retry_policy=RetryPolicy(max_attempts=1)) as client:
         with pytest.raises(error) as caught:
             client.identity.me()
     assert caught.value.status_code == status
@@ -405,18 +454,65 @@ def test_does_not_read_a_compressed_account_response(nomad_http):
     assert nomad_http.requests[0].headers["accept-encoding"] == "identity"
 
 
-def test_timeout_does_not_retry_or_expose_transport_error(nomad_http):
+def test_timeout_can_disable_retry_and_does_not_expose_transport_error(nomad_http):
     def timeout(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout(_TOKEN, request=request)
 
     nomad_http.respond = timeout
     credential = BearerTokenCredential(_TOKEN, endpoint="prod")
-    with NomadClient(credential=credential) as client:
+    with NomadClient(credential=credential, retry_policy=RetryPolicy(max_attempts=1)) as client:
         with pytest.raises(TransportError, match="timeout") as caught:
             client.identity.me()
     assert caught.value.__context__ is None
     assert _TOKEN not in str(caught.value)
     assert len(nomad_http.requests) == 1
+
+
+def test_safe_read_retries_transport_failure(nomad_http, monkeypatch):
+    attempts = 0
+
+    def respond(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.ReadTimeout("temporary", request=request)
+        return httpx.Response(200, json={"user_id": "example"})
+
+    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", lambda seconds: None)
+    nomad_http.respond = respond
+    with NomadClient(
+        credential=BearerTokenCredential(_TOKEN, endpoint="prod"),
+        retry_policy=RetryPolicy(backoff_factor=0, max_backoff=0, jitter=0),
+    ) as client:
+        assert client.identity.me().user_id == "example"
+    assert attempts == 2
+
+
+def test_safe_read_honors_bounded_retry_after(nomad_http, monkeypatch):
+    responses = iter([
+        httpx.Response(503, headers={"Retry-After": "30"}),
+        httpx.Response(200, json={"user_id": "example"}),
+    ])
+    waits = []
+    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", waits.append)
+    nomad_http.respond = lambda request: next(responses)
+    with NomadClient(
+        credential=BearerTokenCredential(_TOKEN, endpoint="prod"),
+        retry_policy=RetryPolicy(retry_after_limit=2),
+    ) as client:
+        assert client.identity.me().user_id == "example"
+    assert waits == [2]
+
+
+@pytest.mark.parametrize("options", [
+    {"max_attempts": 0},
+    {"backoff_factor": -1},
+    {"backoff_factor": 2, "max_backoff": 1},
+    {"status_codes": frozenset({200})},
+])
+def test_retry_policy_validates_bounds(options):
+    with pytest.raises(ValueError):
+        RetryPolicy(**options)
 
 
 def test_secret_objects_do_not_display_or_serialize_credentials(nomad_http):

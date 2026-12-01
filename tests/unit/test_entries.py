@@ -114,11 +114,18 @@ def test_iter_archives_and_bad_requests(client, nomad_http):
 def test_edit_needs_a_selection_and_maps_outcomes(client, nomad_http):
     with pytest.raises(ValueError, match="query= or entries="):
         client.entries.edit(metadata={"comment": "x"})
-    nomad_http.respond = lambda r: httpx.Response(200, json={"metadata": {"comment": "PBE"}, "entries": ["E1"],
-                                                             "verify_only": True})
+    nomad_http.respond = lambda r: httpx.Response(200, json={
+        "owner": "visible", "query": {"entry_id": {"any": ["E1"]}},
+        "metadata": {"comment": "PBE"}, "entries": {}, "verify_only": True,
+    })
     result = client.entries.edit(metadata={"comment": "PBE"}, entries=["E1"], verify_only=True)
     assert result.verify_only and bodies(nomad_http)[0] == {
-        "metadata": {"comment": "PBE"}, "entries": ["E1"], "verify_only": True}
+        "owner": "visible", "query": {"entry_id": {"any": ["E1"]}},
+        "metadata": {"comment": "PBE"}, "verify_only": True}
+    nomad_http.requests.clear()
+    with pytest.raises(ValueError, match="owner must be one of"):
+        client.entries.edit(metadata={"comment": "PBE"}, entries=["E1"], owner="", verify_only=True)
+    assert nomad_http.requests == []
     nomad_http.respond = lambda r: httpx.Response(502)
     with pytest.raises(DataWriteOutcomeUnknownError):
         client.entries.edit(metadata={"comment": "PBE"}, entries=["E1"])

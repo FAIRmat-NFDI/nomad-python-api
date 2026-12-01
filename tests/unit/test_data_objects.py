@@ -133,7 +133,12 @@ def test_entry_metadata_reads_and_saves_changes(client, server):
     assert metadata.save_changes(verify_only=True) is metadata and server["entry"]["comment"] is None
     saved = metadata.save_changes()
     assert saved.comment == "converged" and not saved.unsaved_changes
-    assert server["edits"][-1] == {"metadata": {"comment": "converged"}, "entries": ["E1"], "verify_only": False}
+    assert server["edits"][-1] == {
+        "owner": "visible",
+        "query": {"entry_id": {"any": ["E1"]}},
+        "metadata": {"comment": "converged"},
+        "verify_only": False,
+    }
     assert saved.to_rest()["comment"] == "converged"
 
 

@@ -111,6 +111,16 @@ def test_create_streams_files_with_rest_query(client, nomad_http, tmp_path):
                     "query": {"upload_name": "Si study", "embargo_length": "6"}}
 
 
+def test_create_requests_the_documented_json_write_response(client, nomad_http):
+    def respond(request):
+        if request.headers.get("Accept") != "application/json":
+            return httpx.Response(200, text="UP1")
+        return snapshot(status="PENDING", running=True)
+
+    route(nomad_http, {("POST", "/uploads"): respond})
+    assert client.uploads.create(upload_name="contract").upload_id == "UP1"
+
+
 def test_create_validates_inputs(client, tmp_path):
     with pytest.raises(ValueError, match="0 to 36"):
         client.uploads.create(embargo_length=40)
@@ -184,6 +194,7 @@ def test_delete_maps_write_outcomes(client, nomad_http, response, error):
     route(nomad_http, {("DELETE", "/uploads/UP1"): response})
     with pytest.raises(error):
         client.uploads.delete("UP1")
+    assert len(nomad_http.requests) == 1
 
 
 def test_transport_failure_on_write_is_outcome_unknown(client, nomad_http):
@@ -194,6 +205,7 @@ def test_transport_failure_on_write_is_outcome_unknown(client, nomad_http):
     with pytest.raises(DataWriteOutcomeUnknownError) as caught:
         client.uploads.delete("UP1")
     assert caught.value.__context__ is None
+    assert len(nomad_http.requests) == 1
 
 
 def test_upload_entries_listing_and_lookup(client, nomad_http):

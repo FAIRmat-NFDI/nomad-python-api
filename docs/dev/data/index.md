@@ -22,6 +22,8 @@ flowchart TB
     Resources --> Ops[REST operation groups]
     Resources --> Archive[ArchiveRoot]
     Archive --> Native[EntryArchive and MSection from nomad-lab]
+    Resources --> TypeGate[Entry.data_as expected native class]
+    TypeGate --> Native
     Native --> Core[Core NOMAD definitions]
     Native --> Plugin[Installed schema-plugin classes]
     Native --> Mapping[Explicit mapping fallback]
@@ -34,6 +36,7 @@ flowchart TB
 | `ArchiveRoot` | Branch fetch/cache, SDK reference context | Metainfo definitions |
 | `nomad-lab` | Deserialization, units, references, inheritance | SDK network policy |
 | Oasis plugin | Custom classes and normalizers | SDK credentials |
+| Optional stub generator | Static declarations for explicitly imported classes | Runtime models or server code loading |
 
 ## Native model contract
 
@@ -57,6 +60,13 @@ plugin becomes eligible only after local installation and import.
 Installed plugin packages are imported normally. When an archive names an unavailable
 deployment plugin, the SDK preserves its wire mapping. It never constructs a
 look-alike class from JSON Schema and never executes source received from a server.
+
+`Entry.data_as(ModelClass)` is a typed identity gate above that behavior. It does
+not deserialize again: it loads the normal `data` branch, returns the same object
+when it is an instance of `ModelClass`, and otherwise reports the expected and
+actual definition. The separate stub generator inspects only classes explicitly
+imported in the local environment and writes bounded `.pyi` files outside installed
+packages. Runtime behavior remains owned by NOMAD and the plugin.
 
 ## Loading state
 

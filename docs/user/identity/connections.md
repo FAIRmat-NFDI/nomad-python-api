@@ -79,7 +79,7 @@ For either example, set `NOMAD_PAT` to a Central token. Each call returns the au
 
 ## Configure an HPC worker { #configure-an-hpc-worker }
 
-Create the credential and client **inside each Slurm, pyiron, or multiprocessing worker after it starts**. Pass resource IDs and job inputs between processes. Supply the PAT through the site's secret mechanism and use the minimum scopes the job needs. The example uses `endpoint = "prod"` for NOMAD Central. Replace it with the full HTTPS API v1 URL for an Oasis.
+Create the credential and client **inside each Slurm, pyiron, or multiprocessing worker after it starts**. Pass resource IDs and job inputs between processes. Supply the PAT through the site's secret mechanism and use the minimum scopes the job needs. The example uses `endpoint = "prod"` for NOMAD Central. Replace it with the full HTTPS API v1 URL for an Oasis. `RetryPolicy` retries only reads and explicitly registered read-like operations. It never replays uploads, edits, deletes, publishing, or other mutations.
 
 ```python
 --8<-- "tests/snippets/identity/test_authentication.py:hpc_worker"
@@ -92,6 +92,7 @@ A successful check returns the worker's account. In a real worker, keep subseque
 | **Four processes contact NOMAD directly** | Two connections per worker means up to eight across the job. Share a client among threads in each process. Set the number of active workers in the scheduler or workflow. |
 | **Compute workers all need the same input** | Let a coordinator fetch the input once and give workers the resulting file reference. This reduces duplicate requests and transfers. |
 | **Short status calls run alongside long transfers** | Keep capacity for status calls by limiting simultaneous transfers. If all connections are busy, a call can raise `PoolTimeoutError` before it reaches NOMAD. A worker can defer that call until capacity is available. |
-| **NOMAD returns `429`** | Handle `RateLimitError` in the application or workflow. The connection limit controls simultaneous connections. The deployment can impose a separate request-rate limit. |
+| **NOMAD returns `429`** | Eligible reads honor a bounded `Retry-After` and raise `RateLimitError` when attempts are exhausted. The connection limit controls simultaneous connections; the deployment imposes a separate request-rate limit. |
+| **A read times out before a result is delivered** | The default policy makes one bounded retry. Set `RetryPolicy(max_attempts=1)` to disable this. Streaming downloads retry only before the first byte reaches the destination. |
 
 A shared transport works within one process. A job-wide concurrency budget belongs in the scheduler or coordinator. See the [API reference](api.md#nomad-transport) for ownership and configuration rules.

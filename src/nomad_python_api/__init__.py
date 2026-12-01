@@ -2,7 +2,7 @@
 
 from ._client import NomadClient
 from ._core._transport import NomadTransport
-from ._network import ConnectionLimits, NetworkTimeouts
+from ._network import ConnectionLimits, NetworkTimeouts, RetryPolicy
 from ._scopes import Scope
 from .ownership import (
     OwnershipResourceRef,
@@ -17,6 +17,7 @@ from .ownership import (
 __all__ = [
     "ConnectionLimits",
     "NetworkTimeouts",
+    "RetryPolicy",
     "NomadClient",
     "NomadTransport",
     "OwnershipResourceRef",

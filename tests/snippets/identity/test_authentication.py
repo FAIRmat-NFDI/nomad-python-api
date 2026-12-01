@@ -77,7 +77,7 @@ def test_configure_client_network_settings(nomad_http):
     # --8<-- [start:client_network_settings]
     import os
 
-    from nomad_python_api import ConnectionLimits, NetworkTimeouts, NomadClient
+    from nomad_python_api import ConnectionLimits, NetworkTimeouts, NomadClient, RetryPolicy
     from nomad_python_api.identity import BearerTokenCredential
 
     # Tune the pool and timeouts for this client.
@@ -86,6 +86,7 @@ def test_configure_client_network_settings(nomad_http):
         credential=credential,
         pool_limits=ConnectionLimits(max_connections=4, max_keepalive_connections=2),
         timeouts=NetworkTimeouts(pool=3, read=20),
+        retry_policy=RetryPolicy(max_attempts=3),
     ) as client:
         account = client.identity.me()
     # --8<-- [end:client_network_settings]
