@@ -372,6 +372,13 @@ class Project(_Bound):
 
         return WorkflowOverview(self)
 
+    @property
+    def calculations(self) -> Iterator[MSection]:
+        """Lazily yield native calculations from the project's processed entries."""
+        for entry in self.entries.prefetch("run"):
+            for run in entry.run:
+                yield from run.calculation
+
     def __iter__(self) -> Iterator[Entry]:
         return iter(self.entries)
 

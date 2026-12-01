@@ -27,3 +27,21 @@ it is not injected as a method on `runschema.system.System`.
 
 For batch analysis, prefetch complete `run`/`results` branches per page or use a
 detached projection for only the required energies and structures.
+# Simulation
+
+## Project calculations
+
+Use the project collection when you need every native computational calculation.
+It loads `run` one entry page at a time and yields native NOMAD calculation objects;
+it does not build a duplicate SDK calculation model.
+
+```python
+for calculation in project.calculations:
+    print(calculation.m_path(), calculation.m_def.qualified_name())
+```
+
+For a single entry, direct navigation is more selective:
+
+```python
+calculation = entry.run[0].calculation[-1]
+```
