@@ -36,6 +36,9 @@ __all__ = [
     "RawFileNotFoundError",
     "RateLimitError",
     "ReauthenticationRequiredError",
+    "ModelNotInstalledError",
+    "PluginNotInstalledError",
+    "SchemaNotStoredError",
     "ProcessingFailedError",
     "SchemaMismatchError",
     "UntypedDataWarning",
@@ -304,6 +307,47 @@ class SchemaNotFoundError(DefinitionNotFoundError):
     """The deployment has no installed section definition with this class name."""
 
     _guidance = "Check the full class name; the deployment may not have the plugin installed (deployment.plugins)."
+
+
+class ModelNotInstalledError(NomadError, AttributeError):
+    """Typed access to data whose model is not available here (plugin not installed, schema not readable).
+
+    The data stays readable by key (``entry.data["peaks"]``) and path (``entry.at("#/data/peaks")``);
+    ``fixes`` says how to get the model. Subclasses ``AttributeError``, so ``hasattr`` and
+    ``getattr(..., default)`` behave as usual.
+    """
+
+    def __init__(self, where: str, model: str | None, attribute: str | None, fixes: list[str]) -> None:
+        self.where, self.model, self.attribute, self.fixes = where, model, attribute, fixes
+        what = f"{model}, whose model is not available here" if model else "a section whose model is not available here"
+        access = f" (.{attribute})" if attribute else ""
+        lines = [f"{where} is {what}, so typed access{access} is not possible."]
+        lines += [f"  {fix}" for fix in fixes]
+        lines.append(f"  Read it untyped: entry.at(\"#{where}\"), keys like [\"name\"], or .raw for dot access.")
+        super().__init__("\n".join(lines))
+
+
+class PluginNotInstalledError(NomadError, AttributeError):
+    """A plugin named in ``plugins.<name>`` (or by data) is not installed in this Python environment."""
+
+    def __init__(self, plugin: str, fixes: list[str]) -> None:
+        self.plugin, self.fixes = plugin, fixes
+        lines = [f"The plugin {plugin!r} is not installed here."] + [f"  {fix}" for fix in fixes]
+        super().__init__("\n".join(lines))
+
+
+class SchemaNotStoredError(NomadError, ValueError):
+    """The schema for data you are writing is not available on the deployment.
+
+    A class defined in your script or notebook is unknown to NOMAD until it is stored as a
+    schema file, and a plugin class is unknown when the deployment does not run the plugin.
+    ``options`` lists what to do.
+    """
+
+    def __init__(self, name: str, reason: str, options: list[str]) -> None:
+        self.name, self.reason, self.options = name, reason, options
+        lines = [f"{name}: {reason}"] + [f"  - {option}" for option in options]
+        super().__init__("\n".join(lines))
 
 
 class ProcessingFailedError(NomadError):

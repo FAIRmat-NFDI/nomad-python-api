@@ -31,3 +31,12 @@ def analyse(entry_id: str, client: NomadClient, schema: type[T]) -> T:
 
 def use_analyse(client: NomadClient) -> None:
     assert_type(analyse("E1", client, Calculation), Calculation)
+
+
+def any_schema_form(client: NomadClient, definition_id: str) -> None:
+    """Strings, entries, packages, and plugin scopes name a model too; they give Entry[Any]."""
+    by_id = Entry.get("E1", client=client, schema=definition_id)
+    assert_type(by_id, Entry[Any])
+    scoped = Entry.get("E1", client=client, schema=client.data.plugins.runschema)
+    assert_type(scoped, Entry[Any])
+    assert_type(Entry.get("E1", client=client), Entry[Any])

@@ -79,16 +79,23 @@ class Entry(_Bound, Generic[_DataT]):
     @classmethod
     def get(cls, entry: EntryLike, /, *, client: NomadClient | None = None,
             schema: None = None, prefetch: Sequence[Any] | str = ()) -> Entry[Any]: ...
+    @overload
+    @classmethod
+    def get(cls, entry: EntryLike, /, *, client: NomadClient | None = None,
+            schema: object, prefetch: Sequence[Any] | str = ()) -> Entry[Any]: ...
     @classmethod
     def get(cls, entry: EntryLike, /, *, client: NomadClient | None = None, schema: Any = None,
             prefetch: Sequence[Any] | str = ()) -> Entry[Any]:
         """The entry, with ``data`` checked against an injected schema: ``Entry.get("E1", client=c, schema=ELNSample)``.
 
-        Returns the same object as ``Entry("E1", client=c)`` (one per ID), typed
-        ``Entry[ELNSample]`` so ``entry.data`` is an ``ELNSample`` for the editor and mypy.
-        ``schema`` is a section class or a ``DataModelBinding``; a mismatch raises
-        ``DataModelMismatchError`` (or ``SchemaMismatchError`` for a binding whose fields
-        differ). ``prefetch`` loads archive sections first (``"*"`` for all), in one request.
+        Returns the same object as ``Entry("E1", client=c)`` (one per ID). ``schema`` is
+        optional (data is typed from its stored schema anyway) and accepts anything that names
+        a model: a class (typed ``Entry[ELNSample]`` for the editor and mypy), a
+        ``DataModelBinding``, a ``SchemaPackage``, an ``Entry``, a definition ID, a schema
+        reference, ``entry_id:<schema entry>.<Name>``, a class name, or ``plugins.<name>``
+        (these give ``Entry[Any]``). A mismatch raises ``DataModelMismatchError`` (or
+        ``SchemaMismatchError`` when a class of the same name has other fields).
+        ``prefetch`` loads archive sections first (``"*"`` for all), in one request.
         Other slots are checked with ``entry.section(name, schema=...)``.
         """
         found = cls(entry, client=client)
@@ -100,14 +107,17 @@ class Entry(_Bound, Generic[_DataT]):
 
     @classmethod
     def create(cls, *, project: Any, data: Any, file_name: str, schema: Any = None, format: Any = None,
-               folder: str = "", m_def: str | None = None, strict: bool = True, wait: bool = True,
+               folder: str = "", m_def: str | None = None, strict: bool = True,
+               replace_existing: bool = False, check_deployment: bool = True, wait: bool = True,
                timeout: float = 600) -> Entry[Any] | None:
         """Write new data into ``project`` as an archive file and return the entry NOMAD made from it.
 
         ``data``: a section (``LabSample(...)``) or a dict checked against ``schema``.
-        ``schema``: a section class, a ``DataModelBinding``, a schema package from
-        ``project.schemas`` (your local class is checked against it), or ``"embed"``
-        (the class is written into the same file). ``file_name`` may be bare; ``format``
+        ``schema``: anything that names a model — a section class (installed, generated, or
+        written with ``project.schemas.create``), a ``SchemaPackage``, an ``Entry``, a
+        definition ID, a schema reference, ``entry_id:<schema entry>.<Name>``,
+        ``plugins.<name>``, a ``DataModelBinding``, or ``"embed"`` (the class is written into
+        the same file). ``check_deployment``: compare a plugin class with the deployment's. ``file_name`` may be bare; ``format``
         is ``ArchiveFormat.JSON`` (default) or ``ArchiveFormat.YAML``. Unknown fields,
         and with ``strict`` (default) converted types, raise ``SchemaMismatchError``
         before anything is uploaded; failed processing raises ``ProcessingFailedError``.
@@ -118,7 +128,8 @@ class Entry(_Bound, Generic[_DataT]):
         if not isinstance(project, Project):
             raise TypeError("project= must be a Project, such as Project('UP1', client=client).")
         return create_entry(project, data, file_name=file_name, schema=schema, format=format, folder=folder,
-                            m_def=m_def, strict=strict, wait=wait, timeout=timeout)
+                            m_def=m_def, strict=strict, replace_existing=replace_existing,
+                            check_deployment=check_deployment, wait=wait, timeout=timeout)
 
     @classmethod
     def _make(cls, data: Data, entry_id: str) -> Entry:
@@ -163,7 +174,11 @@ class Entry(_Bound, Generic[_DataT]):
     @property
     def data(self) -> _DataT:
         """``archive.data``: schema-defined data (ELN, custom schemas, plugin data); an ``EntryData``."""
-        return self._slot("data")  # type: ignore[no-any-return]
+        value = self._slot("data")
+        from ._namespaces import warn_if_stale
+
+        warn_if_stale(self._data, value)
+        return value  # type: ignore[no-any-return]
 
     @property
     def workflow2(self) -> Workflow:
@@ -232,7 +247,9 @@ class Entry(_Bound, Generic[_DataT]):
     def section(self, name: str, *, schema: type[_SectionT]) -> _SectionT: ...
     @overload
     def section(self, name: str, *, schema: None = None) -> Any: ...
-    def section(self, name: str, *, schema: type[MSection] | None = None) -> Any:
+    @overload
+    def section(self, name: str, *, schema: object) -> Any: ...
+    def section(self, name: str, *, schema: Any = None) -> Any:
         """One archive slot by name, checked against an injected class: ``entry.section("WKlogic", schema=WKlogic)``.
 
         For repeating slots (``run``) use :meth:`sections`.
@@ -240,17 +257,19 @@ class Entry(_Bound, Generic[_DataT]):
         value = self._slot(name)
         if isinstance(value, (list, tuple, MSubSectionList)):
             raise TypeError(f"{name!r} repeats; use entry.sections({name!r}, schema=...).")
-        return _checked(value, schema, name)
+        return _checked(value, schema, name, self)
 
     @overload
     def sections(self, name: str, *, schema: type[_SectionT]) -> list[_SectionT]: ...
     @overload
     def sections(self, name: str, *, schema: None = None) -> list[Any]: ...
-    def sections(self, name: str, *, schema: type[MSection] | None = None) -> list[Any]:
+    @overload
+    def sections(self, name: str, *, schema: object) -> list[Any]: ...
+    def sections(self, name: str, *, schema: Any = None) -> list[Any]:
         """A repeating archive slot by name, every item checked: ``entry.sections("run", schema=Run2)``."""
         value = self._slot(name)
         items = list(value) if isinstance(value, (list, tuple, MSubSectionList)) else [value]
-        return [_checked(item, schema, f"{name}[{index}]") for index, item in enumerate(items)]
+        return [_checked(item, schema, f"{name}[{index}]", self) for index, item in enumerate(items)]
 
     def context(self, section: Any) -> SectionContext[Any]:
         """The section's place in the archive (path, parent, entry, reference): ``entry.context(entry.data)``."""
@@ -331,12 +350,24 @@ class Entry(_Bound, Generic[_DataT]):
 
         binding = model if isinstance(model, DataModelBinding) else None
         expected_model = binding.model if binding is not None else model
-        if not isinstance(expected_model, type) or not issubclass(expected_model, MSection):
-            raise TypeError("model must be a native NOMAD MSection class.")
         try:
             value = self.data
         except AttributeError:
             value = None
+        _refuse_untyped(value, "/data")
+        if binding is None:
+            from ._schema_arg import check_read
+
+            check_read(value, expected_model, "/data", self._data, self)
+            from typing import cast
+
+            return cast(_ModelT, value)
+        if not isinstance(expected_model, type) or not issubclass(expected_model, MSection):
+            raise TypeError("model must be a native NOMAD MSection class.")
+        if isinstance(value, MSection) and _matches_origin(value, expected_model, self._data):
+            from typing import cast
+
+            return cast(_ModelT, value)
         expected = expected_model.m_def.qualified_name()
         if isinstance(value, expected_model):
             return value
@@ -497,23 +528,59 @@ class Entry(_Bound, Generic[_DataT]):
         return f"<Entry {self.id}{' ' + mainfile if mainfile else ''}>"
 
 
-def _checked(value: Any, schema: type[MSection] | None, where: str) -> Any:
-    """``value`` when it is an instance of the injected ``schema`` (or no schema was given)."""
+def _checked(value: Any, schema: Any, where: str, entry: Entry | None = None) -> Any:
+    """``value`` when it is what the injected ``schema`` names (or no schema was given)."""
     if schema is None:
         return value
-    if not isinstance(schema, type) or not issubclass(schema, MSection):
-        raise TypeError("schema must be a native NOMAD section class.")
-    if isinstance(value, schema):
-        return value
-    from ..exceptions import DataModelMismatchError
+    _refuse_untyped(value, where)
+    from ._bindings import DataModelBinding
+    from ._schema_arg import check_read
 
-    if isinstance(value, dict):
-        actual = value.get("m_def") if isinstance(value.get("m_def"), str) else None
-    elif isinstance(value, MSection):
-        actual = value.m_def.qualified_name()
-    else:
-        actual = type(value).__name__
-    raise DataModelMismatchError(f"{schema.m_def.qualified_name()} (at {where})", actual)
+    if isinstance(schema, DataModelBinding):
+        schema = schema.model
+    check_read(value, schema, where, entry._data if entry is not None else None, entry)
+    return value
+
+
+def _matches_origin(value: MSection, model: type, data: Any) -> bool:
+    """For a class from a generated module: is ``value`` that schema (same file), with the same fields?
+
+    The runtime object is NOMAD's class built from the project's schema file; the generated class
+    is its local copy. Same file, different fields → ``SchemaMismatchError`` (regenerate).
+    """
+    from ._origins import origin_for
+
+    root = value.m_root()
+    context = getattr(root, "m_context", None)
+    owner = getattr(context, "_entry", None)
+    client_data = owner._data if owner is not None else data
+    origin = origin_for(client_data, model)
+    if origin is None:
+        return False
+    reference = client_data._schemas.reference_for(type(value)) if client_data is not None else None
+    from ._schemas import CUSTOM_REF, _field_differences
+
+    match = CUSTOM_REF.match(reference or "")
+    same_file = bool(match) and match["path"] == origin.path and (match["upload"] in (None, origin.upload_id))
+    if not same_file or value.m_def.name != origin.name:
+        return False
+    problems = _field_differences(model, type(value))
+    if problems:
+        from ..exceptions import SchemaMismatchError
+
+        raise SchemaMismatchError(origin.name, [*problems, "the schema changed since the module was generated; "
+                                                           "generate it again (nomad-api schema generate ...)"])
+    return True
+
+
+def _refuse_untyped(value: Any, where: str) -> None:
+    """A schema check cannot run on data whose model is not available: say why, and how to fix it."""
+    from ._untyped import UntypedSection, _fix
+
+    if isinstance(value, UntypedSection):
+        from ..exceptions import ModelNotInstalledError
+
+        raise ModelNotInstalledError(value._where, value.model, None, _fix(value._data, value.model, value._where))
 
 
 def _warn_collisions(slots: dict[str, Any]) -> None:

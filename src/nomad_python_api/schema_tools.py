@@ -112,7 +112,7 @@ def _check_conflicts(classes: Iterable[type[MSection]]) -> list[type[MSection]]:
 
 def _source(
     imported: list[type[MSection]], documents: list[dict[str, Any]], plugin_roots: list[Path],
-    *, root_model: str | None, binding_name: str | None,
+    *, root_model: str | None, binding_name: str | None, origins: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     lines = [
         '"""Generated from trusted local NOMAD schemas; do not edit."""',
@@ -171,6 +171,18 @@ def _source(
             f"        if _definition.name in {sorted(name for name, count in counts.items() if count == 1)!r}:",
             "            globals()[_definition.name] = _definition.section_cls",
             "del _document, _package, _definition, _Package",
+        ])
+    if origins:
+        lines.extend([
+            "",
+            "# Where each class came from: lets schema=<Class> find the stored schema without IDs.",
+            "from nomad_python_api.data import register_schema_origin as _register_origin",
+            f"_ORIGINS = {pprint.pformat(origins, sort_dicts=True, width=100)}",
+            "for _package in _PACKAGES:",
+            "    for _definition in _package.section_definitions:",
+            "        if _definition.name in _ORIGINS:",
+            "            _register_origin(_definition.section_cls, **_ORIGINS[_definition.name])",
+            "del _register_origin, _package, _definition",
         ])
     names = sorted(name for name, count in counts.items() if count == 1)
     exports = ["MODELS", *names]
@@ -296,12 +308,68 @@ def _is_importable(cls: type[MSection]) -> bool:
         return False
 
 
+def _plain(document: dict[str, Any]) -> dict[str, Any]:
+    """Definitions as plain JSON values, so they can be written into a module as Python literals.
+
+    Definitions read from an archive may hold objects such as annotation enums
+    (``TabularMode.row``); they are written as their values, as NOMAD stores them.
+    """
+    import enum
+
+    def value(item: Any) -> Any:
+        if isinstance(item, enum.Enum):
+            return item.value
+        if hasattr(item, "m_to_dict"):
+            return item.m_to_dict()
+        if hasattr(item, "isoformat"):
+            return item.isoformat()
+        return str(item)
+
+    return json.loads(json.dumps(document, default=value))
+
+
+def schema_cache_dir() -> Path:
+    """The per-user folder for generated schema modules (``nomad_schemas.<name>``)."""
+    import os
+    import sys
+
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "nomad-python-api"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches" / "nomad-python-api"
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "nomad-python-api"
+    return base / "schemas"
+
+
+def enable_schema_cache(*, permanent: bool = False) -> Path:
+    """Make ``import nomad_schemas.<name>`` work: now, and with ``permanent=True`` in every new process.
+
+    ``permanent=True`` writes ``nomad_schemas.pth`` into the active environment's site-packages
+    (Python's standard way to add an import folder); returns the folder that is importable.
+    """
+    import sys
+    import sysconfig
+
+    folder = schema_cache_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    if str(folder) not in sys.path:
+        sys.path.append(str(folder))
+    if permanent:
+        pth = Path(sysconfig.get_paths()["purelib"]) / "nomad_schemas.pth"
+        if not pth.exists() or pth.read_text(encoding="utf-8").strip() != str(folder):
+            pth.write_text(f"{folder}\n", encoding="utf-8")
+    return folder
+
+
 def generate_schema_bundle(
     output: str | Path,
     *,
     plugins: Iterable[str] = (),
     plugin_paths: Iterable[str | Path] = (),
     schema_files: Iterable[str | Path] = (),
+    schema_documents: Iterable[dict[str, Any]] = (),
+    origins: dict[str, dict[str, Any]] | None = None,
     include_registered: bool = False,
     stubs: bool = False,
     overwrite: bool = False,
@@ -309,7 +377,12 @@ def generate_schema_bundle(
     root_model: str | None = None,
     binding_name: str | None = None,
 ) -> tuple[Path, ...]:
-    """Generate one importable schema module from explicit trusted local sources."""
+    """Generate one importable schema module from explicit trusted sources.
+
+    ``schema_documents`` are definitions already in memory (for example read from a
+    deployment by ``SchemaPackage.to_module()``); ``origins`` records, per section name,
+    where it came from (see ``nomad_python_api.data.register_schema_origin``).
+    """
     if type(max_models) is not int or max_models < 1:
         raise ValueError("max_models must be a positive integer.")
     imported: list[type[MSection]] = list(_registered_classes()) if include_registered else []
@@ -324,6 +397,11 @@ def generate_schema_bundle(
     for path in schema_files:
         document = _load_document(path)
         documents.append(document)
+    for document in schema_documents:
+        definitions = document.get("definitions", document) if isinstance(document, dict) else None
+        if not isinstance(definitions, dict) or not isinstance(definitions.get("section_definitions"), list):
+            raise ValueError("A schema document needs definitions.section_definitions.")
+        documents.append(_plain(definitions))
     imported = _check_conflicts(imported)
     custom_names: list[str] = []
     for document in documents:
@@ -358,7 +436,7 @@ def generate_schema_bundle(
     target.write_text(
         _source(
             imported, documents, plugin_roots,
-            root_model=root_model, binding_name=binding_name,
+            root_model=root_model, binding_name=binding_name, origins=origins,
         ),
         encoding="utf-8",
     )

@@ -127,7 +127,9 @@ class ArchiveRoot:
         if name in self._absent:
             raise AttributeError(f"Entry {self._entry.id} has no {name!r} section in its archive.")
         if name in self._raw:
-            return self._raw[name]
+            from ._untyped import untyped
+
+            return untyped(self._raw[name], f"/{name}", self._entry._data)
         return getattr(self._native, name)
 
     def __getitem__(self, name: str) -> Any:
@@ -246,7 +248,12 @@ class ArchiveRoot:
             return self._native
         self.m_load(parts[0])
         raw = parts[0] in self._raw
-        node: Any = self._raw[parts[0]] if raw else self._native
+        if raw:
+            from ._untyped import untyped
+
+            node: Any = untyped(self._raw[parts[0]], f"/{parts[0]}", self._entry._data)
+        else:
+            node = self._native
         for part in parts[1:] if raw else parts:
             if part.lstrip("-").isdigit():
                 if not isinstance(node, (list, tuple, MSubSectionList)):

@@ -432,6 +432,19 @@ class Deployment:
     def _forget(self) -> None:
         self._info, self._cache, self._read_at = None, {}, None
 
+    def sync_plugins(self, *, only: tuple[str, ...] | list[str] = (), dry_run: bool = False, yes: bool = False,
+                     requirements: str | None = None, allow_system: bool = False) -> Any:
+        """Install this deployment's schema plugins, in its versions, into the current Python environment.
+
+        Without ``yes=True`` nothing is installed and the report lists the planned commands. Same as
+        ``nomad-api plugins sync``. Returns a ``PluginSyncReport`` (per plugin: requirement and
+        ``matching``/``planned``/``installed``/``failed``).
+        """
+        from ._compat import sync_plugins
+
+        return sync_plugins(self, only=only, dry_run=dry_run, yes=yes, requirements=requirements,
+                            allow_system=allow_system)
+
     def compatibility(self) -> Compatibility:
         """How the installed nomad-lab and plugin distributions compare with this deployment.
 

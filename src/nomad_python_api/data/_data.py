@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from os import PathLike
 from threading import RLock
 from typing import TYPE_CHECKING, Any, TypeVar, overload
-from weakref import WeakValueDictionary
+from weakref import WeakKeyDictionary, WeakValueDictionary
 
 from nomad.metainfo import MProxy, MSection
 
@@ -85,6 +85,7 @@ class Data:
         data._lock = RLock()
         data._warned: set[str] = set()
         data._schemas = SchemaRegistry(data)
+        data._origins = WeakKeyDictionary()      # classes stored with project.schemas.create on this client
         data._deployment = None
         return data
 
@@ -129,6 +130,35 @@ class Data:
                 if self._deployment is None:
                     self._deployment = Deployment._make(self)
         return self._deployment
+
+    @property
+    def plugins(self) -> Any:
+        """The plugins installed here: ``plugins.zeiss_lab`` (a scope for ``schema=``), ``plugins.zeiss_lab.ZeissSample``."""
+        from ._namespaces import Plugins
+
+        return Plugins(self)
+
+    @property
+    def custom_schemas(self) -> Any:
+        """Classes cached with ``nomad-api schema generate --cache`` for this deployment: ``custom_schemas.LabS``.
+
+        A short name must be unique; otherwise ``custom_schemas.<module>.LabS`` or
+        ``custom_schemas["entry_id:<schema entry>.LabS"]``. ``list()``, ``find(...)``, ``describe()``.
+        """
+        from ._namespaces import CustomSchemas
+
+        return CustomSchemas(self)
+
+    def check_schema(self, cls: type, source: Any = None) -> Any:
+        """Compare your class with a stored schema field by field: ``.ok`` and ``.differences`` (never raises for a mismatch).
+
+        ``source`` is anything ``schema=`` accepts (a definition ID, an entry, a package, a reference,
+        ``entry_id:<schema entry>.<Name>``, a class); omitted, the class's recorded origin or, for a
+        plugin class, the deployment's definition.
+        """
+        from ._schema_arg import check_schema
+
+        return check_schema(self, cls, source)
 
     @property
     def datasets(self) -> Datasets:
@@ -273,6 +303,18 @@ class Data:
         if attribute == "upload_id":
             return _upload_id(target)
         return _entry_id(target)
+
+    def schema_package(self, source: Any, *, path: str | None = None) -> Any:
+        """The schema package of a project's schema file, from any starting point.
+
+        ``source`` is a definition ID, a reference (``../uploads/<id>/raw/<file>#/definitions/…``),
+        a schema file (``RawFile``), an ``Entry`` (the schema file's own entry, or one whose data
+        uses the schema), a class from a generated module, a ``SchemaPackage``, or a ``Project``
+        (or project ID) with ``path=``. Every way gives the same ``SchemaPackage``.
+        """
+        from ._packages import schema_package
+
+        return schema_package(self, source, path=path)
 
     def refresh(self) -> Data:
         """Forget what this client read about the deployment and schemas; the next use reads again.

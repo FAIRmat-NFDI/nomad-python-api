@@ -29,7 +29,7 @@ def test_entry_data_as_model_returns_the_exact_native_instance(client, monkeypat
     assert entry.data_as_model(Calculation) is value
     with pytest.raises(DataModelMismatchError, match="Workflow"):
         entry.data_as_model(Workflow)
-    with pytest.raises(TypeError, match="native NOMAD"):
+    with pytest.raises(TypeError, match="schema= must be a section class"):
         entry.data_as_model(dict)
 
 

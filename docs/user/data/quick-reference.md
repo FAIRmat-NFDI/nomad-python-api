@@ -31,6 +31,16 @@ pip install "nomad-python-api[core]"    # foundation only; bring your own models
 | Checked archive path | `A.of(XRDMeasurement).peaks.position` |
 | Whole archive | `Entry.get(entry_id, client=client, prefetch="*").archive.native` |
 | Compatibility with an Oasis | `client.data.deployment.compatibility()` |
+| Install an Oasis's plugins | `nomad-api plugins sync --url …`, `deployment.sync_plugins(yes=True)` |
+| A schema from anywhere | `client.data.schema_package(definition_id / entry / project, path=… / reference)` |
+| Someone else's schema as a module | `package.to_module("lab.py")`, `nomad-api schema generate --entry E1 --output lab.py` |
+| Data without its model | `entry.data["key"]`, `entry.at("#/data/…")`, `entry.data.raw.key` |
+| Re-run a script | `Entry.create(..., replace_existing=True)` |
+| Every `schema=` value | [Using schemas: every case](using-schemas.md#schema-values) |
+| Write with someone else's schema, no files | `Entry.create(..., data={...}, schema="<definition ID>" / "entry_id:…" / entry)` |
+| An installed plugin by name | `client.data.plugins.zeiss_lab`, `schema=client.data.plugins.zeiss_lab` |
+| A cached schema by name | `client.data.custom_schemas.HisPy`, `custom_schemas["entry_id:<schema entry>.HisPy"]` |
+| Does my class match? | `client.data.check_schema(HisPy, entry)` → `.ok`, `.differences` |
 | Definition | `node.definition` |
 | Archive path | `node.path` |
 | Containing section | `node.parent` |

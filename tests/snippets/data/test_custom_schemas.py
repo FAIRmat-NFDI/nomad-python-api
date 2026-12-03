@@ -278,7 +278,7 @@ def test_create_entry_refuses_an_unpublished_class(client):
     import pytest
 
     project = Project("UP1", client=client)
-    with pytest.raises(ValueError, match="Write the schema first and inject it"):
+    with pytest.raises(ValueError, match="store it once, then use it everywhere"):
         project.create_entry(LabSample(sample_id="s-9", mass=1.0), file_name="s_9")
 
 

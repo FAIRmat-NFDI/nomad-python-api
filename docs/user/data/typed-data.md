@@ -107,7 +107,9 @@ Pass the class you expect; the SDK checks the entry against it and types the res
 `Entry("…", client=client)` — one per ID — typed `Entry[ELNSample]`, so the editor and
 mypy know `entry.data` is an `ELNSample`. A different class raises
 `DataModelMismatchError`. A generated `DataModelBinding` is accepted too and compares
-fields, so a local copy of a deployment's class works when the fields match.
+fields, so a local copy of a deployment's class works when the fields match. `schema=` also
+takes a definition ID, an entry, a schema package, `plugins.<name>`, and more — see
+[Using schemas: every case](using-schemas.md#schema-values).
 
 **What the editor knows without stubs:** every SDK operation, its parameters and
 return types; which class `entry.data` is (from `schema=`); the class's field names.
@@ -235,6 +237,42 @@ Navigation, units, references across entries, `A` paths, checks, and writing all
 What NOMAD itself cannot do for such concepts is *interpret* them: its workflow view and
 `results` summary know `Workflow`, `Entity`, `Activity` — not `Chain`. The more of your
 model builds on NOMAD's concepts, the more NOMAD shows for it.
+
+## When a model is not installed { #not-installed }
+
+Typed access needs the model on your machine. When it is missing — a plugin not installed,
+a schema file you cannot read, or one written by another NOMAD version — the data is still
+there: read it by key or by path. Attribute access says what is missing and how to get it.
+
+```python
+--8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_untyped"
+```
+
+Output:
+
+```text
+XPS of W-03
+XPS of W-03
+XPS of W-03
+/data is hu_lab.schema_packages.xps.XPSMeasurement, whose model is not available here, so typed access (.name) is not possible.
+  Install the plugin that provides it: nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1 (lists and installs the deployment's plugins).
+  Read it untyped: entry.at("#/data"), keys like ["name"], or .raw for dot access.
+```
+
+| Access | Without the model |
+| --- | --- |
+| `entry.data["regions"][0]["peaks"]` | ✓ stored values (an `UntypedSection`, which is a `dict`) |
+| `entry.at("#/data/regions/0/peaks")` | ✓ |
+| `entry.data.raw.regions[0].peaks` | ✓ dot access, explicitly raw: values as stored (SI), no units |
+| `entry.data.regions`, `Entry.get(..., schema=X)` | `ModelNotInstalledError` with the fix |
+| `hasattr(entry.data, "regions")` | `False` (the error is an `AttributeError`) |
+
+The suggested fix depends on where the model comes from: a plugin
+(`nomad-api plugins sync --url … --only <plugin>`, with the version once the deployment's
+`/info` has been read), a schema file in a project you cannot see (ask its owner or use a
+published copy), a pinned definition (`nomad-api schema generate --definition-id …`), or a
+schema file that this nomad-lab cannot read. Building the message never sends a request.
+NOMAD's `results` summary stays typed in every case: it is part of NOMAD itself.
 
 ## Reading and writing { #read-write }
 

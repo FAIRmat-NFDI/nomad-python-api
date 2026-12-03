@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from ._project import Project
     from ._schemas import _Package
 
-__all__ = ["ProcessingStatus", "Schema", "SchemaPackage"]
+__all__ = ["ProcessingStatus", "Schema", "SchemaPackage", "schema_package"]
 
 _DEFINITION_ID = re.compile(r"[a-f0-9]{40}")
 
@@ -39,7 +39,7 @@ class SchemaPackage(_Bound):
     is read with.
     """
 
-    __slots__ = ("id", "_record", "_upload_id", "_path", "_read_at")
+    __slots__ = ("id", "_record", "_upload_id", "_path", "_read_at", "_schema_entry_id", "_located")
 
     def __new__(cls, definition_id: str, /, *, client: NomadClient | None = None) -> SchemaPackage:
         data = _data_for(client, definition_id, "SchemaPackage")
@@ -50,19 +50,45 @@ class SchemaPackage(_Bound):
 
     @classmethod
     def _make(cls, data: Data, *, definition_id: str | None = None, upload_id: str | None = None,
-              path: str | None = None) -> SchemaPackage:
+              path: str | None = None, schema_entry_id: str | None = None) -> SchemaPackage:
         package = object.__new__(cls)
         package._data, package.id, package._record = data, definition_id, None
         package._upload_id, package._path, package._read_at = upload_id, path, None
+        package._schema_entry_id, package._located = schema_entry_id, False
         return package
 
     @property
     def record(self) -> PackageDefinitionResponse | None:
-        """NOMAD's stored package (``PackageDefinitionResponse``); ``None`` for one listed from a project."""
-        if self._record is None and self.id is not None:
-            self._record = self._data._client.metainfo.get_package(self.id)
+        """NOMAD's stored package (``PackageDefinitionResponse``) when ``/metainfo`` has it, else ``None``."""
+        if self._record is None and self.id is not None and not self._located:
+            from ..exceptions import DefinitionNotFoundError
+
+            try:
+                self._record = self._data._client.metainfo.get_package(self.id)
+            except DefinitionNotFoundError:
+                self._locate_by_search()          # /metainfo does not serve every schema file's IDs
             self._read_at = time.time()
         return self._record
+
+    def _locate_by_search(self) -> None:
+        """Find the schema file through NOMAD's search index: an entry that uses the definition names it."""
+        self._located = True
+        page = self._data._client.entries.query(
+            owner="visible", query={"section_defs.definition_id": self.id}, pagination={"page_size": 1},
+            required={"include": ["entry_id", "upload_id", "section_defs.definition_qualified_name",
+                                  "section_defs.definition_id"]})
+        hits = list(getattr(page, "data", None) or [])
+        if not hits:
+            from ..exceptions import DefinitionNotFoundError
+
+            raise DefinitionNotFoundError("metainfo.get_package", 404)
+        hit = hits[0] if isinstance(hits[0], dict) else hits[0].model_dump()
+        qualified = next((d.get("definition_qualified_name") for d in hit.get("section_defs") or []
+                          if d.get("definition_id") == self.id), None)
+        if not qualified or not qualified.startswith("entry_id:"):
+            raise TypeError(f"Definition {self.id} is {qualified or 'not a schema file class'}: a class of NOMAD or "
+                            f"a plugin, not of a project's schema file; use Schema(...) or install the plugin.")
+        self._schema_entry_id = qualified[len("entry_id:"):].split(".", 1)[0]
 
     def refresh(self) -> SchemaPackage:
         """Forget the stored package and the classes read from its schema file; the next use reads again."""
@@ -75,15 +101,30 @@ class SchemaPackage(_Bound):
     def project(self) -> Project:
         """The project whose schema file defines the package."""
         if self._upload_id is None:
-            self._upload_id = self.record.upload_id  # type: ignore[union-attr]
+            record = self.record
+            if record is not None and record.upload_id:
+                self._upload_id = record.upload_id
+            elif self._schema_entry_id is not None:
+                schema_entry = self._data.entry(self._schema_entry_id)
+                self._upload_id = schema_entry.project.id
         return self._data.project(self._upload_id)
 
     @property
     def entry(self) -> Entry:
         """The schema file's entry (of type ``Schema``)."""
-        if self.record is not None and self.record.entry_id:
-            return self._data.entry(self.record.entry_id)
-        return self.project[self.path].entry
+        if self._schema_entry_id is None:
+            record = self.record
+            if record is not None and record.entry_id:
+                self._schema_entry_id = record.entry_id
+        if self._schema_entry_id is not None:
+            return self._data.entry(self._schema_entry_id)
+        entry = self.project[self.path].entry
+        self._schema_entry_id = entry.id
+        return entry
+
+    def qualified_name(self, section: str) -> str:
+        """How NOMAD's search index names a class of this file: ``entry_id:<schema entry>.<section>``."""
+        return f"entry_id:{self.entry.id}.{section}"
 
     @property
     def path(self) -> str:
@@ -95,11 +136,77 @@ class SchemaPackage(_Bound):
     @property
     def definition_ids(self) -> tuple[str, ...]:
         """NOMAD's IDs of the package's section definitions (known for packages found by ID)."""
-        return tuple(self.record.snapshot_section_ids) if self.record is not None else ()
+        if self.record is not None:
+            return tuple(self.record.snapshot_section_ids)
+        return (self.id,) if self.id else ()
+
+    def section_name(self, definition_id: str) -> str:
+        """The name of the package's section with this definition ID."""
+        ids = self.definition_ids
+        names = self._package().names()
+        if definition_id in ids and len(ids) == len(names):
+            return names[ids.index(definition_id)]
+        if len(names) == 1:
+            return names[0]
+        raise KeyError(f"{self.name} has no section with definition ID {definition_id}; pass the class name: "
+                       f"schema='{self.qualified_name(names[0])}'.")
+
+    def to_module(self, output: str | None = None, *, cache: bool = False, name: str | None = None,
+                  binding_name: str | None = None, root_model: str | None = None, stubs: bool = False,
+                  replace_existing: bool = False) -> tuple[Any, ...]:
+        """Write an importable Python module with this schema's classes (``from lab_zeiss import LabZeiss``).
+
+        ``output`` is a ``.py`` file; with ``cache=True`` the module goes to the per-user schema cache
+        as ``nomad_schemas.<name>``: ``name`` (or ``output``), by default the file's name and the start
+        of the schema entry's ID (``lab_zeiss_x7k2qa``), so two files of the same name do not collide.
+        An existing module is replaced only with ``replace_existing=True``.
+        Each class records where it came from, so ``schema=LabZeiss`` needs no IDs. Only definitions
+        are downloaded, never code. Returns the written paths.
+        """
+        from ..schema_tools import generate_schema_bundle, schema_cache_dir
+        from ._origins import SchemaOrigin
+
+        package = self._package()
+        names = package.names()
+        origins = {name: SchemaOrigin(name=name, upload_id=self.project.id, path=self.path,
+                                      schema_entry_id=self.entry.id,
+                                      definition_id=self.id if self.id and len(names) == 1 else None,
+                                      endpoint=self._data.endpoint).__dict__ for name in names}
+        if cache:
+            module = (name or output or self.module_name()).removesuffix(".py")
+            if not module.isidentifier():
+                raise ValueError(f"{module!r} is not a Python module name; pass name='lab_zeiss' (letters, digits, _).")
+            folder = schema_cache_dir() / "nomad_schemas"
+            folder.mkdir(parents=True, exist_ok=True)
+            init = folder / "__init__.py"
+            if not init.exists():
+                init.write_text('"""Schema modules generated by nomad-api schema generate --cache."""\n',
+                                encoding="utf-8")
+            target = folder / f"{module}.py"
+        elif output:
+            target = output if str(output).endswith(".py") else f"{output}.py"
+        else:
+            raise ValueError("Pass output='module.py', or cache=True for the per-user schema cache.")
+        if binding_name is not None and root_model is None:
+            root_model = names[0] if len(names) == 1 else None
+        return generate_schema_bundle(target, schema_documents=[package.raw], origins=origins, stubs=stubs,
+                                      overwrite=replace_existing, root_model=root_model, binding_name=binding_name)
+
+    def module_name(self) -> str:
+        """The default cache module name: the file's name and the start of the schema entry's ID."""
+        stem = re.sub(r"\W+", "_", self.path.rsplit("/", 1)[-1].split(".", 1)[0]).strip("_").lower() or "schema"
+        if stem[0].isdigit():
+            stem = f"schema_{stem}"
+        prefix = re.sub(r"\W+", "_", self.entry.id[:6]).strip("_").lower()
+        return f"{stem}_{prefix}"
 
     def _package(self) -> _Package:
         package = self._data._schemas.package(self.project.id, self.path)
         if package is None:
+            why = self._data._schemas.failures.get((self.project.id, self.path))
+            if why:
+                raise LookupError(f"{self.path} in project {self.project.id} could not be read by the installed "
+                                  f"nomad-lab ({why}); it was probably written by another NOMAD version.")
             raise LookupError(f"{self.path} in project {self.project.id} has no definitions.")
         return package
 
@@ -160,6 +267,57 @@ class ProcessingStatus:
     @property
     def ok(self) -> bool:
         return self.status == "SUCCESS"
+
+
+def schema_package(data: Data, source: Any, *, path: str | None = None) -> SchemaPackage:
+    """The schema package behind any starting point: an ID, a project file, an entry, or a reference."""
+    from ._entry import Entry
+    from ._files import RawFile
+    from ._origins import origin_for
+    from ._project import Project
+    from ._schemas import CUSTOM_REF
+    from ._untyped import UntypedSection
+
+    if isinstance(source, SchemaPackage):
+        return source
+    origin = origin_for(data, source)
+    if origin is not None:
+        return SchemaPackage._make(data, upload_id=origin.upload_id, path=origin.path,
+                                   schema_entry_id=origin.schema_entry_id, definition_id=origin.definition_id)
+    if isinstance(source, str) and _DEFINITION_ID.fullmatch(source):
+        return SchemaPackage(source, client=data._client)
+    if isinstance(source, str) and CUSTOM_REF.match(source):
+        match = CUSTOM_REF.match(source)
+        if match["upload"] is None:
+            raise ValueError("This reference is relative to its entry's project (../upload/...); pass the entry, "
+                             "or the project and path.")
+        return SchemaPackage._make(data, upload_id=match["upload"], path=match["path"])
+    if isinstance(source, RawFile):
+        return SchemaPackage._make(data, upload_id=source._project.id, path=source.path)
+    if isinstance(source, (Project, str)) and path is not None:
+        project = source if isinstance(source, Project) else data.project(source)
+        return SchemaPackage._make(data, upload_id=project.id, path=path)
+    if isinstance(source, Entry):
+        entry = source
+        upload_id = entry.project.id
+        if entry.metadata["entry_type"] == "Schema" if "entry_type" in entry.metadata else False:
+            return SchemaPackage._make(data, upload_id=upload_id, path=entry.mainfile, schema_entry_id=entry.id)
+        value = entry.data
+        if isinstance(value, UntypedSection):
+            reference = value.model or ""
+        else:
+            reference = data._schemas.reference_for(type(value), relative_to=upload_id) or ""
+            if not reference:
+                if "definitions" in entry.archive:              # definitions embedded in the entry's file
+                    return SchemaPackage._make(data, upload_id=upload_id, path=entry.mainfile, schema_entry_id=entry.id)
+                raise TypeError(f"{entry.id}'s data is {type(value).m_def.qualified_name()}, a class of NOMAD or a "
+                                f"plugin, not of a project's schema file; use Schema(...) or install the plugin.")
+        match = CUSTOM_REF.match(reference)
+        if match is None:
+            raise TypeError(f"{entry.id}'s data does not name a schema file ({reference or 'no m_def'}).")
+        return SchemaPackage._make(data, upload_id=match["upload"] or upload_id, path=match["path"])
+    raise TypeError("Pass a definition ID, a schema reference, a schema RawFile, an Entry, a SchemaPackage, "
+                    "or a Project (or project ID) with path=.")
 
 
 class Schema(_Bound):

@@ -1,0 +1,314 @@
+"""Executable examples for "Using schemas: every case" (docs/user/data/using-schemas.md)."""
+
+import sys
+import warnings
+from pathlib import Path
+
+import pytest
+from nomad.datamodel.data import EntryData
+from nomad.metainfo import Quantity
+
+from nomad_python_api.data import Entry, Project
+
+sys.path.insert(0, str(Path(__file__).parent / "fixtures" / "oasis_plugins"))   # stand-in plugins
+
+pytestmark = pytest.mark.snippet
+
+
+class HisPy(EntryData):
+    """User 1's sample, written in a notebook."""
+
+    sample_id = Quantity(type=str)
+    thickness = Quantity(type=float, unit="nm")
+
+
+@pytest.fixture
+def plugins_installed(monkeypatch):
+    """Treat the stand-in plugins as pip-installed (NOMAD imports them by name)."""
+    from nomad_python_api.data import _schemas
+
+    real = _schemas._importable
+    monkeypatch.setattr(_schemas, "_importable",
+                        lambda cls: cls.__module__.split(".")[0] in ("zeiss_lab", "sim_lab", "wk_lab") or real(cls))
+
+
+@pytest.fixture
+def cache(tmp_path, monkeypatch):
+    """A per-user schema cache in a temporary folder."""
+    import sys
+
+    from nomad_python_api import schema_tools
+
+    monkeypatch.setattr(schema_tools, "schema_cache_dir", lambda: tmp_path / "cache" / "schemas")
+    yield tmp_path / "cache" / "schemas"
+    for name in [m for m in sys.modules if m == "nomad_schemas" or m.startswith("nomad_schemas.")]:
+        sys.modules.pop(name)
+
+
+def _stored(client):
+    project = Project("UP1", client=client)
+    project.schemas.create(HisPy, file_name="his_py")
+    entry = Entry.create(project=project, data=HisPy(sample_id="S-1", thickness=120.0), file_name="s_1")
+    return project, entry
+
+
+def test_own_class(client, capsys):
+    # --8<-- [start:using_own]
+    from nomad_python_api.data import Entry, Project
+
+    project = Project("UP1", client=client)
+    project.schemas.create(HisPy, file_name="his_py")       # store your class once
+
+    entry = Entry.create(project=project, data=HisPy(sample_id="S-1", thickness=120.0),
+                         schema=HisPy, file_name="s_1")      # schema= is optional here
+    typed = Entry.get(entry.id, client=client, schema=HisPy)  # Entry[HisPy] for the editor
+    print(typed.data.sample_id, typed.data.thickness)
+    # --8<-- [end:using_own]
+
+    assert capsys.readouterr().out.splitlines() == ["S-1 120.0 nanometer"]
+
+
+def test_unknown_class(client, capsys):
+    class Draft(EntryData):
+        note = Quantity(type=str)
+
+    # --8<-- [start:using_unknown]
+    from nomad_python_api.exceptions import SchemaNotStoredError
+
+    try:
+        Entry.create(project=Project("UP1", client=client), data=Draft(note="x"), file_name="draft")
+    except SchemaNotStoredError as error:
+        print(error)
+    # --8<-- [end:using_unknown]
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("Draft: NOMAD cannot find")
+    assert [line.strip()[:20] for line in out[1:]] == [
+        "- store it once, the", "- use a stored schem", "- put the definition"]
+
+
+def test_someone_elses_schema_without_files(client, capsys):
+    _, used = _stored(client)
+    schema_entry = Project("UP1", client=client)["his_py.archive.json"].entry
+    definition_id = next(d["definition_id"] for d in client.entries.get(used.id).data["section_defs"]
+                         if d["definition_qualified_name"].endswith(".HisPy"))
+    # --8<-- [start:using_no_files]
+    mine = Project("UPL", client=client)                       # your project, user 1's schema
+    values = {"sample_id": "S-7", "thickness": 95.0}           # no class needed: a dict is checked
+
+    a = Entry.create(project=mine, data=values, schema=definition_id, file_name="s_7")
+    b = Entry.create(project=mine, data=values, schema=f"entry_id:{schema_entry.id}.HisPy", file_name="s_8")
+    c = Entry.create(project=mine, data=values, schema=schema_entry, file_name="s_9")
+    for entry in (a, b, c):
+        print(client.data.schema_package(entry).path, entry.data.thickness)
+    # --8<-- [end:using_no_files]
+
+    assert capsys.readouterr().out.splitlines() == ["his_py.archive.json 95.0 nanometer"] * 3
+
+
+def test_read_with_any_schema_form(client, capsys):
+    _, entry = _stored(client)
+    schema_entry = Project("UP1", client=client)["his_py.archive.json"].entry
+    definition_id = next(d["definition_id"] for d in client.entries.get(entry.id).data["section_defs"]
+                         if d["definition_qualified_name"].endswith(".HisPy"))
+    # --8<-- [start:using_read_forms]
+    forms = [
+        None,                                            # nothing: typed from the stored schema
+        HisPy,                                           # a class (Entry[HisPy] for the editor)
+        definition_id,                                   # NOMAD's definition ID
+        f"entry_id:{schema_entry.id}.HisPy",             # NOMAD's qualified name
+        schema_entry,                                    # the schema file's entry
+        client.data.schema_package(schema_entry),        # the schema package
+        "../uploads/UP1/raw/his_py.archive.json#/definitions/section_definitions/0",
+        "nomad.datamodel.data.EntryData",                # a base class by name
+    ]
+    for form in forms:
+        print(Entry.get(entry.id, client=client, schema=form).data.sample_id, end=" ")
+    # --8<-- [end:using_read_forms]
+
+    assert capsys.readouterr().out.split() == ["S-1"] * 8
+
+
+def test_class_handed_over(client, capsys):
+    _, entry = _stored(client)
+    entry_id = entry.id
+    # --8<-- [start:using_handed_over]
+    # User 2 got user 1's class as code (same name and fields), not generated by the SDK.
+    class HisPy(EntryData):
+        sample_id = Quantity(type=str)
+        thickness = Quantity(type=float, unit="nm")
+
+    entry = Entry.get(entry_id, client=client, schema=HisPy)     # same fields: accepted
+    print(entry.data.sample_id)
+    print(client.data.check_schema(HisPy, entry))                # check without raising
+    # --8<-- [end:using_handed_over]
+
+    # --8<-- [start:using_handed_over_changed]
+    from nomad_python_api.exceptions import SchemaMismatchError
+
+    class HisPy(EntryData):                                       # an older copy
+        sample_id = Quantity(type=str)
+        operator = Quantity(type=str)
+
+    check = client.data.check_schema(HisPy, entry)
+    print(check.ok, check.differences)
+    try:
+        Entry.get(entry_id, client=client, schema=HisPy)
+    except SchemaMismatchError as error:
+        print(type(error).__name__)
+    # --8<-- [end:using_handed_over_changed]
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "S-1"
+    assert out[1] == "matches his_py.archive.json in project UP1"
+    assert out[2] == ("False ('HisPy.operator: only in your class', 'HisPy.thickness: only in the stored schema')")
+    assert out[3] == "SchemaMismatchError"
+
+
+def test_plugins(client, plugins_installed, nomad_data, capsys):
+    # --8<-- [start:using_plugins]
+    plugins = client.data.plugins
+    ZeissSample = plugins.zeiss_lab.ZeissSample             # the installed plugin's own class
+
+    project = Project("UP1", client=client)
+    entry = Entry.create(project=project, data=ZeissSample(name="Wafer W-03", thickness=120.0),
+                         file_name="wafer_w03")              # fields compared with the deployment's first
+    read = Entry.get(entry.id, client=client, schema=plugins.zeiss_lab)   # "data from this plugin"
+    print(type(read.data).__name__, read.data.thickness)
+    # --8<-- [end:using_plugins]
+
+    from zeiss_lab.schema import ZeissSample as Imported
+
+    assert ZeissSample is Imported
+    assert capsys.readouterr().out.splitlines() == ["ZeissSample 120.0 nanometer"]
+
+
+def test_plugin_differs_from_the_deployment(client, plugins_installed, nomad_data, capsys):
+    from zeiss_lab.schema import ZeissSample
+
+    nomad_data.plugin_fields["zeiss_lab.schema.ZeissSample"] = {"thickness", "substrate", "orientation"}
+    project = Project("UP1", client=client)
+    # --8<-- [start:using_plugin_differs]
+    from nomad_python_api.exceptions import SchemaMismatchError
+
+    try:
+        Entry.create(project=project, data=ZeissSample(name="W-04"), file_name="wafer_w04")
+    except SchemaMismatchError as error:
+        print(error)
+    print(client.data.check_schema(ZeissSample).ok)
+    # --8<-- [end:using_plugin_differs]
+
+    out = capsys.readouterr().out.splitlines()
+    assert "ZeissSample.orientation: only in the deployment's zeiss_lab" in out[0]
+    assert "nomad-api plugins sync --url" in out[0] and "--only zeiss_lab" in out[0]
+    assert out[1] == "False"
+    entry = Entry.create(project=project, data=ZeissSample(name="W-04"), file_name="wafer_w04",
+                         check_deployment=False)
+    assert entry.data.name == "W-04"
+
+
+def test_plugin_missing(client, plugins_installed, nomad_data):
+    from zeiss_lab.schema import ZeissSample
+
+    from nomad_python_api.exceptions import PluginNotInstalledError, SchemaNotStoredError
+
+    nomad_data.missing_plugins.add("zeiss_lab")
+    with pytest.raises(SchemaNotStoredError, match="does not have this class"):
+        Entry.create(project=Project("UP1", client=client), data=ZeissSample(name="W"), file_name="w")
+    with pytest.raises(PluginNotInstalledError, match="nomad-api plugins sync --url .* --only hu_lab"):
+        client.data.plugins.hu_lab
+    assert not hasattr(client.data.plugins, "hu_lab")
+
+
+def test_custom_schemas_namespace(client, cache, capsys):
+    project_a, _ = _stored(client)
+    project_b = Project("UPL", client=client)
+    project_b.schemas.create(HisPy, file_name="his_py")
+    for project in (project_a, project_b):
+        client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True)
+    a_entry = project_a["his_py.archive.json"].entry.id
+    # --8<-- [start:using_namespace]
+    custom = client.data.custom_schemas                   # this deployment's cached schemas
+    for item in custom.list():
+        print(item.module, item.key)
+    try:
+        custom.HisPy                                      # two cached schemas define HisPy
+    except LookupError as error:
+        print(error.args[0].splitlines()[0])
+    exact = custom[f"entry_id:{a_entry}.HisPy"]           # exact, always unique
+    print(exact.__name__, client.data.check_schema(exact).ok)
+    # --8<-- [end:using_namespace]
+
+    out = capsys.readouterr().out.splitlines()
+    modules = sorted(line.split()[0] for line in out[:2])
+    assert all(m.startswith("his_py_") for m in modules) and modules[0] != modules[1]
+    assert all(line.split()[1].startswith("entry_id:") and line.endswith(".HisPy") for line in out[:2])
+    assert out[2] == "2 cached schemas define 'HisPy'; name one exactly:"
+    assert out[3] == "HisPy True"
+    module = next(item.module for item in custom.list() if item.origin.upload_id == "UP1")
+    assert getattr(custom, module).HisPy is custom[f"entry_id:{a_entry}.HisPy"]
+    assert custom.find(project="UPL")[0] is not custom[f"entry_id:{a_entry}.HisPy"]
+
+
+def test_cached_module_types_reads(client, cache, capsys):
+    project, entry = _stored(client)
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="lab")
+    # --8<-- [start:using_cached]
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()                       # or once: nomad-api schema generate ... --cache --yes
+    from nomad_schemas.lab import HisPy         # static types for the editor
+
+    typed = Entry.get(entry.id, client=client, schema=HisPy)
+    print(typed.data.sample_id, client.data.custom_schemas.HisPy is HisPy)
+    # --8<-- [end:using_cached]
+
+    assert capsys.readouterr().out.splitlines() == ["S-1 True"]
+
+
+def test_stale_cached_module_warns(client, cache):
+    project, _ = _stored(client)
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="old_lab")
+
+    class HisPyV2(EntryData):
+        sample_id = Quantity(type=str)
+        thickness = Quantity(type=float, unit="nm")
+        operator = Quantity(type=str)
+
+    HisPyV2.m_def.name = "HisPy"
+    project.schemas.create(HisPyV2, file_name="his_py", replace_existing=True)
+    client.data.refresh()
+    newer = Entry.create(project=project, data={"sample_id": "S-2", "operator": "ann"},
+                         schema=project.schemas.packages[0], file_name="s_2")
+    client.data.custom_schemas.list()                       # imports the cached modules
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        Entry(newer.id, client=client).refresh().data
+    assert any("old_lab.HisPy differs" in str(w.message) and "--cache --force" in str(w.message) for w in caught)
+
+
+def test_of_type_by_id_and_name(client):
+    _, entry = _stored(client)
+    definition_id = next(d["definition_id"] for d in client.entries.get(entry.id).data["section_defs"]
+                         if d["definition_qualified_name"].endswith(".HisPy"))
+    qualified = next(d["definition_qualified_name"] for d in client.entries.get(entry.id).data["section_defs"]
+                     if d["definition_qualified_name"].endswith(".HisPy"))
+    assert [e.id for e in client.data.entries.of_type(definition_id)] == [entry.id]
+    assert [e.id for e in client.data.entries.of_type(qualified)] == [entry.id]
+
+
+def test_wrong_schema_forms(client):
+    from nomad_python_api.exceptions import DataModelMismatchError
+
+    _, entry = _stored(client)
+    with pytest.raises(DataModelMismatchError):
+        Entry.get(entry.id, client=client, schema="entry_id:OTHER.HisPy")
+    with pytest.raises(DataModelMismatchError):
+        Entry.get(entry.id, client=client, schema="nomad.datamodel.metainfo.eln.ELNSample")
+    with pytest.raises(ValueError, match="'embed' is for writing"):
+        Entry.get(entry.id, client=client, schema="embed")
+    with pytest.raises(ValueError, match="schema='nonsense'"):
+        Entry.create(project=Project("UP1", client=client), data={"x": 1}, schema="nonsense", file_name="n")
+    with pytest.raises(ValueError, match="section inside"):
+        Entry.create(project=Project("UP1", client=client), data={"x": 1}, schema="entry_id:E.A.B",
+                     file_name="n")

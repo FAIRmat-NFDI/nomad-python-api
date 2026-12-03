@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from ._deployment import Deployment
     from ._data import Data
 
-__all__ = ["Compatibility", "PackageCheck"]
+__all__ = ["Compatibility", "PackageCheck", "PluginSyncItem", "PluginSyncReport"]
 
 Status = Literal["ok", "different_minor", "different_major", "missing", "unknown"]
 
@@ -270,3 +270,134 @@ def warn_version(data: Data) -> None:
         warnings.warn(f"{data.endpoint} runs NOMAD {info.version}, but nomad-lab {installed} is installed; "
                       f"typed data may not match. Install the deployment's release line, e.g. "
                       f'pip install "nomad-lab=={info.version}".', DeploymentVersionWarning, stacklevel=4)
+
+
+# ── syncing the environment with the deployment's plugins ─────────────────────
+#: Central's schema plugins: the name NOMAD reports → the distribution on the package index.
+KNOWN_DISTRIBUTIONS = {
+    "runschema": "nomad-schema-plugin-run",
+    "simulationworkflowschema": "nomad-schema-plugin-simulation-workflow",
+    "nomad_simulations": "nomad-simulations",
+}
+
+
+@dataclass(frozen=True)
+class PluginSyncItem:
+    """One plugin: what the deployment runs, what is installed, and what was (or would be) done."""
+
+    name: str
+    deployed: str | None
+    installed: str | None
+    status: Literal["matching", "planned", "installed", "failed", "skipped"]
+    requirement: str | None = None      # the pip requirement, e.g. 'hu_lab==0.3.0' or 'git+https://...@v0.3.0'
+    confirmed: bool = True              # False when the distribution name is a guess
+    message: str = ""
+
+
+@dataclass(frozen=True)
+class PluginSyncReport:
+    """What ``sync_plugins`` found and did, per plugin."""
+
+    endpoint: str
+    items: tuple[PluginSyncItem, ...]
+    installer: tuple[str, ...] | None
+
+    @property
+    def ok(self) -> bool:
+        return all(item.status in ("matching", "installed") for item in self.items)
+
+    @property
+    def requirements(self) -> list[str]:
+        return [item.requirement for item in self.items if item.requirement]
+
+    def describe(self) -> Description:
+        rows = tuple(Row(item.name, item.status, f"deployment {item.deployed or '?'} · installed {item.installed or '—'}",
+                         item.message or item.requirement) for item in self.items)
+        return Description(self.endpoint, "plugin sync", groups=(("Plugins", rows),))
+
+    def __str__(self) -> str:
+        return str(self.describe())
+
+
+def _requirement(check: PackageCheck, repository: str | None) -> tuple[str | None, bool]:
+    """(pip requirement, whether the distribution name is confirmed) for the deployment's version."""
+    version = check.deployed
+    if check.distribution:
+        name, confirmed = check.distribution, True
+    elif check.name in KNOWN_DISTRIBUTIONS:
+        name, confirmed = KNOWN_DISTRIBUTIONS[check.name], True
+    elif repository and repository.startswith(("https://github.com/", "https://gitlab.", "git@")):
+        return (f"git+{repository.rstrip('/')}@v{version}" if version else f"git+{repository.rstrip('/')}"), True
+    else:
+        name, confirmed = check.name, False
+    return (f"{name}=={version}" if version else name), confirmed
+
+
+def installer_command() -> tuple[str, ...] | None:
+    """The install command for this Python environment: pip if present, else uv, else None."""
+    import importlib.util
+    import shutil
+    import sys
+
+    if importlib.util.find_spec("pip") is not None:
+        return (sys.executable, "-m", "pip", "install")
+    uv = shutil.which("uv")
+    if uv:
+        return (uv, "pip", "install", "--python", sys.executable)
+    return None
+
+
+def sync_plugins(deployment: Deployment, *, only: tuple[str, ...] | list[str] = (), dry_run: bool = False,
+                 yes: bool = False, requirements: str | None = None, allow_system: bool = False,
+                 run: Any = None) -> PluginSyncReport:
+    """Install the deployment's schema plugins, in its versions, into this Python environment.
+
+    Without ``yes=True`` nothing is installed: the report lists the planned commands (as with
+    ``dry_run``). ``only`` limits it to some plugins. ``requirements`` writes pinned lines to a file.
+    Installing into a system Python outside a virtual environment needs ``allow_system=True``.
+    """
+    import subprocess
+    import sys
+
+    result = check(deployment)
+    infos = {package.name: package for package in deployment.info.plugin_packages}
+    wanted = [c for c in result.plugins if not only or c.name in only]
+    unknown = sorted(set(only) - {c.name for c in result.plugins})
+    command = installer_command()
+    execute = yes and not dry_run
+    if execute and sys.prefix == getattr(sys, "base_prefix", sys.prefix) and not allow_system:
+        raise RuntimeError("This Python is not a virtual environment; installing plugins here would change the "
+                           "system Python. Activate a virtual environment, or pass allow_system=True.")
+    if execute and command is None:
+        raise RuntimeError("Neither pip nor uv is available to install plugins; install them by hand with the "
+                           "requirements in the dry-run report.")
+    runner = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True))
+    items: list[PluginSyncItem] = []
+    for name in unknown:
+        items.append(PluginSyncItem(name, None, None, "skipped",
+                                    message="not a schema plugin of this deployment"))
+    for item in wanted:
+        if item.status == "ok":
+            items.append(PluginSyncItem(item.name, item.deployed, item.installed, "matching"))
+            continue
+        info = infos.get(item.name)
+        requirement, confirmed = _requirement(item, getattr(info, "repository", None))
+        note = "" if confirmed else "distribution name not confirmed; check the plugin's documentation"
+        if not execute:
+            items.append(PluginSyncItem(item.name, item.deployed, item.installed, "planned", requirement, confirmed,
+                                        note))
+            continue
+        done = runner([*command, requirement])
+        if getattr(done, "returncode", 1) == 0:
+            items.append(PluginSyncItem(item.name, item.deployed, item.deployed, "installed", requirement, confirmed,
+                                        "restart running notebook kernels to import it"))
+        else:
+            tail = (getattr(done, "stderr", "") or "").strip().splitlines()[-1:] or ["no output"]
+            items.append(PluginSyncItem(item.name, item.deployed, item.installed, "failed", requirement, confirmed,
+                                        f"pip: {tail[0]}"))
+    report = PluginSyncReport(deployment.endpoint, tuple(items), command)
+    if requirements:
+        from pathlib import Path
+
+        Path(requirements).write_text("".join(f"{line}\n" for line in report.requirements), encoding="utf-8")
+    return report

@@ -7,7 +7,9 @@ does not define. You define them as ordinary NOMAD classes, write them into a pr
 as a **schema file**, and **inject** them when you create or read entries. The SDK
 checks every write against the injected schema before anything is uploaded, and reports
 NOMAD's own message if processing fails. It never executes Python received from a
-deployment. Background: [Foundation and your models](typed-data.md).
+deployment. Background: [Foundation and your models](typed-data.md). Every way to pass a
+schema — a class, an ID, an entry, a plugin — and when to use which:
+[Using schemas: every case](using-schemas.md).
 
 | Task | Call |
 | --- | --- |
@@ -19,6 +21,9 @@ deployment. Background: [Foundation and your models](typed-data.md).
 | Schema and data in one file | `Entry.create(..., schema="embed", file_name="s6")` |
 | Read with an expected class | `Entry.get(entry_id, client=client, schema=LabSample)` |
 | Change data and save | `entry.data.mass = 11.0`, then `entry.save_changes()` |
+| Find a schema from anywhere | `client.data.schema_package(definition_id / entry / project + path / reference)` |
+| Use someone else's schema | `package.to_module("lab_zeiss.py")`, then `schema=LabZeiss` |
+| Re-run a script on purpose | `Entry.create(..., replace_existing=True)` |
 
 ```bash
 pip install "nomad-python-api[core]"     # or [data] for Central's simulation schemas
@@ -178,6 +183,125 @@ If the schema is not available locally, `data` is a plain mapping and an
 --8<-- "tests/snippets/data/test_custom_schemas.py:custom_unknown"
 ```
 
+## Schemas from other users and projects { #other-schemas }
+
+Any schema file you can read can type your entries — a published project's (readable by
+everyone) or one shared with you. Prefer published schemas for anything shared: an
+unpublished schema file can still be changed or deleted by its owner.
+
+### Find the schema, from wherever you start { #find-schema }
+
+`client.data.schema_package(...)` accepts every way to a schema and always gives the same
+schema package:
+
+```python
+--8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_resolve"
+```
+
+Output:
+
+```text
+UP1 lab_zeiss.archive.json ['LabZeiss']
+UP1 lab_zeiss.archive.json ['LabZeiss']
+UP1 lab_zeiss.archive.json ['LabZeiss']
+UP1 lab_zeiss.archive.json ['LabZeiss']
+UP1 lab_zeiss.archive.json ['LabZeiss']
+UP1 lab_zeiss.archive.json ['LabZeiss']
+```
+
+A definition ID is found through NOMAD's search index (`/metainfo` does not serve every
+schema file's IDs). Starting from an entry you are looking at is often the easiest: it
+gives the schema that entry's data uses.
+
+### Generate a module once, then pass the class { #schema-module }
+
+=== "Python"
+
+    ```python
+    --8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_module"
+    ```
+
+=== "Command line"
+
+    ```bash
+    export NOMAD_PAT=...        # never on the command line
+    nomad-api schema generate --definition-id 9f1e2d3c… --output lab_zeiss_module.py
+    nomad-api schema generate --entry E_xrd --output lab_zeiss_module.py
+    nomad-api schema generate --project UP1 --path lab_zeiss.archive.json --output lab_zeiss_module.py
+    nomad-api schema generate --reference "../uploads/UP1/raw/lab_zeiss.archive.json#/definitions/section_definitions/0" \
+        --output lab_zeiss_module.py
+    ```
+
+=== "Per-user cache"
+
+    ```bash
+    nomad-api schema generate --definition-id 9f1e2d3c… --cache      # → nomad_schemas.<name>
+    ```
+
+    Writes to your per-user schema cache and, after asking, makes `nomad_schemas`
+    importable in every new Python process of the environment
+    (`nomad_python_api.schema_tools.enable_schema_cache(permanent=True)` in Python):
+    `from nomad_schemas.lab_zeiss import LabZeiss`.
+
+The module contains only the schema's definitions — no code from the deployment — and
+records where each class came from. Pass the class; the SDK finds the stored schema:
+
+```python
+--8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_inject"
+```
+
+Output:
+
+```text
+UP1 lab_zeiss.archive.json
+C-1 95.0 nanometer
+['UP1', 'UPL']
+```
+
+The new entry in your project `UPL` references the schema file in `UP1`
+(`../uploads/UP1/raw/lab_zeiss.archive.json#/definitions/section_definitions/0`). If the
+schema has changed since the module was generated, `Entry.get(..., schema=LabZeiss)` raises
+`SchemaMismatchError` listing the differences and asking you to generate the module again.
+
+### The same class name in two projects { #same-name }
+
+Two users can both call their class `LabZeiss`; entries never mix them up, because each
+entry references its schema *file*. Search by class, not by name: NOMAD indexes a schema
+file's class as `entry_id:<schema entry>.LabZeiss`, so `of_type` finds only that schema's
+entries, while a search for the name `LabZeiss` would match both users'.
+
+```python
+--8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_two_users"
+```
+
+Output:
+
+```text
+['UP1']
+```
+
+Within one project, two schema files defining the same name make
+`project.schemas["LabZeiss"]` raise `LookupError` naming both files.
+
+## Re-running a script { #rerun }
+
+Writing a file that already exists raises `FileExistsError` instead of replacing someone's
+work (for example edits made in NOMAD's ELN). Pass `replace_existing=True` to replace it on
+purpose; NOMAD then reprocesses it as the same entry.
+
+```python
+--8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_replace"
+```
+
+Output:
+
+```text
+wafer_w11.archive.json already exists in project UP1. Pass replace_existing=True to replace it (NOMAD then reprocesses it as the same entry).
+Wafer W-11 (rerun)
+```
+
+`schemas.create()` and `schemas.upload()` behave the same way.
+
 ## Checks before writing { #errors }
 
 The schema is the contract. These all raise before anything is uploaded.
@@ -246,6 +370,8 @@ The schema is the contract. These all raise before anything is uploaded.
 | Local class differs from the stored schema | `SchemaMismatchError` listing the differing fields |
 | Class NOMAD cannot find (script-only, no `schema=`) | `ValueError` before upload |
 | Two schema files define the same class name | `LookupError` naming both files |
+| The file already exists | `FileExistsError`; pass `replace_existing=True` to replace it |
+| A generated module's schema has changed | `SchemaMismatchError` asking to generate it again |
 | NOMAD's processing failed | `ProcessingFailedError` with NOMAD's messages; the file stays |
 | Reading with the wrong expected class | `DataModelMismatchError` |
 

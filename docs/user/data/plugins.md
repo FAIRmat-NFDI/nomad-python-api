@@ -6,6 +6,8 @@
     `Entry.get(entry_id, client=client, schema=MyModel)` checks the entry against it
     and types `entry.data` as `MyModel` for the editor and mypy. Optional `.pyi`
     generation adds field value types; it does not replace or execute the plugin.
+    `client.data.plugins.<name>` reaches an installed plugin by name; see
+    [Using schemas: every case](using-schemas.md#write-plugin).
 
 An Oasis plugin is regular Python software installed alongside NOMAD. Install the same
 plugin in your environment and inject its classes. To write your own models next to a
@@ -17,7 +19,8 @@ plugin's, see [Foundation and your models](typed-data.md#your-models).
    plugin that provides schema packages, with a `pip install` command for each one you
    lack ([Check compatibility](#compatibility)).
 2. **Install** those plugins (and `nomad-python-api[core]`, or `[data]` if you also read
-   Central's simulation sections).
+   Central's simulation sections): `nomad-api plugins sync`
+   ([Install the deployment's plugins](#plugins-sync)).
 3. **Read** with the class injected: `Entry.get(entry_id, client=client, schema=ZeissMeasurement)`.
 4. **Write** with the plugin's classes: `Entry.create(project=project, data=ZeissMeasurement(...), file_name="m1")`.
 5. **Extend** a plugin class with your own fields and write that schema into your project:
@@ -357,6 +360,45 @@ does not generate class bodies from a server response.
 ```python
 --8<-- "tests/snippets/data/test_plugins.py:plugins_import_source"
 ```
+
+## Install the deployment's plugins { #plugins-sync }
+
+`plugins sync` installs every plugin the deployment uses for its schemas, in the
+deployment's versions, into the Python environment you run it from.
+
+=== "Command line"
+
+    ```bash
+    export NOMAD_PAT=...                                     # never on the command line
+    nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1 --dry-run
+    nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1          # shows, asks, installs
+    nomad-api plugins sync --url ... --only hu_lab --yes --requirements requirements-oasis.txt
+    ```
+
+=== "Python"
+
+    ```python
+    report = client.data.deployment.sync_plugins()           # plans only: nothing installed
+    print(report)
+    report = client.data.deployment.sync_plugins(yes=True)   # installs
+    print(report.ok, report.requirements)
+    ```
+
+For each plugin the report says `matching`, `planned`, `installed`, or `failed` (with
+pip's message), and the requirement used:
+
+| Source of the install command | Example |
+| --- | --- |
+| The distribution already installed (another version) | `nomad-schema-plugin-run==1.1.2` |
+| Central's known plugins | `runschema` → `nomad-schema-plugin-run` |
+| The plugin's repository, from the deployment's `/info` | `git+https://github.com/example/zeiss-lab@v1.4.0` |
+| Otherwise the plugin's name, marked "not confirmed" | `hu_lab==0.3.0` |
+
+It installs with `pip` when available, otherwise `uv pip install --python <this Python>`,
+and refuses a Python that is not a virtual environment unless `--allow-system`
+(`allow_system=True`). Nothing is installed without `--yes`/`yes=True` or your answer.
+Running notebooks see a new plugin after a kernel restart. Private plugins without a
+public source are listed with the command to run by hand.
 
 ## Check compatibility { #compatibility }
 

@@ -74,6 +74,7 @@ class _Package:
 
     def __init__(self, data: Data, upload_id: str, path: str, raw: Mapping[str, Any]) -> None:
         self._data, self.upload_id, self.path = data, upload_id, path
+        self.raw = dict(raw)
         self.native = Package.m_from_dict(dict(raw))
         self.name = self.native.name or path
 
@@ -105,6 +106,7 @@ class SchemaRegistry:
     def __init__(self, data: Data) -> None:
         self._data = data
         self._packages: dict[tuple[str, str], _Package | None] = {}
+        self.failures: dict[tuple[str, str], str] = {}     # (project, file) -> why it could not be read
 
     def package(self, upload_id: str, path: str) -> _Package | None:
         key = (upload_id, path)
@@ -122,7 +124,11 @@ class SchemaRegistry:
             return None
         definitions = entry.archive["definitions"]
         raw = definitions.m_to_dict() if isinstance(definitions, MSection) else definitions
-        return _Package(self._data, upload_id, path, raw)
+        try:
+            return _Package(self._data, upload_id, path, raw)
+        except Exception as error:                 # e.g. written by another NOMAD version
+            self.failures[(upload_id, path)] = f"{type(error).__name__}: {error}"
+            return None
 
     def lookup(self, reference: str, *, upload_id: str | None = None) -> type[MSection] | None:
         match = CUSTOM_REF.match(reference)
@@ -149,13 +155,35 @@ class SchemaRegistry:
             for index, definition in enumerate(package.native.section_definitions):
                 if definition.section_cls is cls:
                     return package.reference(index, relative_to=relative_to)
-        return None
+        return _loaded_reference(cls, relative_to)
 
     def forget(self, upload_id: str | None = None, path: str | None = None) -> None:
         """Forget the packages of one project (or one file of it), or all of them."""
         for key in [key for key in self._packages
                     if (upload_id is None or key[0] == upload_id) and (path is None or key[1] == path)]:
             del self._packages[key]
+            self.failures.pop(key, None)
+
+
+def _loaded_reference(cls: type, relative_to: str | None) -> str | None:
+    """The reference for a class nomad-lab built from a schema entry it loaded while reading data.
+
+    Reading an entry resolves its ``m_def`` through the SDK's context, which loads the schema
+    file's archive; such classes live in that archive's ``definitions``, not in ``project.schemas``.
+    """
+    from nomad.datamodel import EntryArchive
+
+    from ._archive import SdkContext
+
+    definition = getattr(cls, "m_def", None)
+    root = definition.m_root() if definition is not None else None
+    context = getattr(root, "m_context", None)
+    if not isinstance(root, EntryArchive) or not isinstance(context, SdkContext):
+        return None
+    entry = context._entry
+    upload = entry._upload_id or entry.project.id
+    prefix = "../upload" if relative_to == upload else f"../uploads/{upload}"
+    return f"{prefix}/raw/{entry.mainfile}#{definition.m_path()}"
 
 
 class ProjectSchemas:
@@ -212,6 +240,7 @@ class ProjectSchemas:
         format: ArchiveFormat | str | None = None,
         package_name: str | None = None,
         folder: str = "",
+        replace_existing: bool = False,
         wait: bool = True,
         timeout: float = 600,
     ) -> SchemaPackage | None:
@@ -226,21 +255,25 @@ class ProjectSchemas:
             raise ValueError("Name the section classes to write, such as project.schemas.create(LabSample, ...).")
         name = package_name or (file_name.split(".")[0] if file_name else classes[0].m_def.name.lower())
         target = archive_file_name(file_name or name, format)
+        _refuse_existing(self._project, folder, target, replace_existing)
         document = {"definitions": definitions_document(classes, name)}
         mainfile = _upload_document(self._project, document, target, folder, wait=wait, timeout=timeout)
         self._project._data._schemas.forget(self._project.id)
         if not wait:
             return None
-        check_processed(self._project, mainfile)
+        entry = check_processed(self._project, mainfile)
+        _record_origins(self._project, classes, mainfile, entry.id)
         return self._package_object(mainfile)
 
-    def upload(self, path: str | Path, *, folder: str = "", wait: bool = True, timeout: float = 600) -> SchemaPackage | None:
+    def upload(self, path: str | Path, *, folder: str = "", replace_existing: bool = False, wait: bool = True,
+               timeout: float = 600) -> SchemaPackage | None:
         """Upload an existing schema file (``*.archive.yaml``/``*.archive.json`` with ``definitions``)."""
         source = Path(path)
         if not any(source.name.endswith(suffix) for suffix in _SUFFIXES):
             raise ValueError(f"{source.name!r}: NOMAD reads schema files named *.archive.yaml or *.archive.json.")
         if not source.is_file():
             raise FileNotFoundError(source)
+        _refuse_existing(self._project, folder, source.name, replace_existing)
         target = self._project.files if not folder else _folder(self._project, folder)
         target.upload_files(files=[source], replace_existing=True, extract_archives=False, wait=wait, timeout=timeout)
         self._project._data._schemas.forget(self._project.id)
@@ -259,6 +292,20 @@ class ProjectSchemas:
         return f"<ProjectSchemas {self._project.id}>"
 
 
+def _record_origins(project: Project, classes: Sequence[type[MSection]], path: str, schema_entry_id: str) -> None:
+    """Remember where your classes are stored, so ``schema=HisPy`` finds them without IDs (this session).
+
+    Only classes NOMAD could not import by name are recorded (yours, not nomad-lab's or a plugin's).
+    """
+    from ._origins import SchemaOrigin
+
+    for cls in classes:
+        if _importable(cls):
+            continue
+        project._data._origins[cls] = SchemaOrigin(name=cls.m_def.name, upload_id=project.id, path=path,
+                                                   schema_entry_id=schema_entry_id, endpoint=project._data.endpoint)
+
+
 def _name_of(target: str | type[MSection]) -> str:
     return target if isinstance(target, str) else target.m_def.name
 
@@ -272,6 +319,22 @@ def definitions_document(classes: Sequence[type[MSection]], name: str) -> dict[s
             raise TypeError(f"{getattr(cls, '__name__', cls)!r} is not a native NOMAD section class.")
         definitions.append(definition.m_to_dict())
     return {"name": name, "section_definitions": definitions}
+
+
+def _refuse_existing(project: Project, folder: str, file_name: str, replace_existing: bool) -> None:
+    """``FileExistsError`` when the file is already in the project, unless replacing is asked for."""
+    if replace_existing:
+        return
+    from ..exceptions import RawFileNotFoundError
+
+    path = f"{folder.strip('/')}/{file_name}" if folder else file_name
+    try:
+        project.files.refresh()
+        project[path]
+    except (RawFileNotFoundError, KeyError):
+        return
+    raise FileExistsError(f"{path} already exists in project {project.id}. Pass replace_existing=True to "
+                          f"replace it (NOMAD then reprocesses it as the same entry).")
 
 
 def _folder(project: Project, folder: str) -> Any:
@@ -307,6 +370,8 @@ def check_processed(project: Project, mainfile: str) -> Entry:
     entry = project[mainfile].entry
     if entry is None:
         raise ProcessingFailedError(mainfile, None, ["NOMAD did not create an entry for this file"])
+    if entry._archive is not None:              # the file was rewritten: what was read from it is stale
+        entry._archive.invalidate()
     entry._read_metadata()
     status = entry.metadata["process_status"] if "process_status" in entry.metadata else None
     if status == "FAILURE":
@@ -316,7 +381,7 @@ def check_processed(project: Project, mainfile: str) -> Entry:
 
 
 # ── writing entries ────────────────────────────────────────────────────────
-SchemaLike = Any        # a section class, a DataModelBinding, a SchemaPackage, or "embed"
+SchemaLike = Any        # anything schema= accepts (see _schema_arg)
 
 
 def create_entry(
@@ -329,14 +394,18 @@ def create_entry(
     folder: str = "",
     m_def: str | None = None,
     strict: bool = True,
+    replace_existing: bool = False,
+    check_deployment: bool = True,
     wait: bool = True,
     timeout: float = 600,
 ) -> Entry | None:
     """Write ``data`` as an archive entry file, checked against ``schema`` first.
 
-    ``schema`` is a section class (built-in, plugin, or from ``project.schemas``), a
-    ``DataModelBinding``, a schema package from ``project.schemas``, or ``"embed"`` (the
-    data's class is written into the same file). ``data`` is an instance or a dict; a
+    ``schema`` is anything ``schema=`` accepts: a section class (built-in, plugin, generated,
+    or written with ``project.schemas.create``), a ``SchemaPackage``, an ``Entry``, a definition
+    ID, a schema reference, ``entry_id:<schema entry>.<Name>``, ``plugins.<name>``, a
+    ``DataModelBinding``, or ``"embed"`` (the data's class is written into the same file).
+    ``check_deployment``: compare a plugin class's fields with the deployment's first. ``data`` is an instance or a dict; a
     dict is checked field by field (``strict``: no type conversions). ``m_def`` defaults
     to what NOMAD resolves: the schema-file reference for a class from a project's
     schema file, else the class name of a nomad-lab or installed plugin class.
@@ -344,6 +413,7 @@ def create_entry(
     from ._validate import check_data_section, check_instance, check_values, raise_problems
 
     target = archive_file_name(file_name, format)
+    _refuse_existing(project, folder, target, replace_existing)
     cls, package = _schema_class(project, data, schema)
     if isinstance(data, Mapping):
         raise_problems(cls.m_def.name, check_values(cls, data, strict=strict))
@@ -374,6 +444,10 @@ def create_entry(
             m_def = project._data._schemas.reference_for(type(section), relative_to=project.id)
         if m_def is None:
             _require_importable(type(section))
+            if check_deployment:
+                from ._schema_arg import check_deployment as check
+
+                check(project._data, type(section))
         if m_def is not None:
             values["m_def"] = m_def
         document = {"data": values}
@@ -448,31 +522,10 @@ def _external_references(section: MSection, project: Project) -> dict[str, Any]:
 
 
 def _schema_class(project: Project, data: Any, schema: SchemaLike) -> tuple[type[MSection], Any]:
-    """``(class to build/check with, schema package or None)`` for an injected ``schema``."""
-    from ._bindings import DataModelBinding
-    from ._packages import SchemaPackage
+    """``(class to build/check with, schema package or None)`` for an injected ``schema`` (see ``_schema_arg``)."""
+    from ._schema_arg import for_create
 
-    if schema is None or schema == "embed":
-        if isinstance(data, Mapping):
-            raise TypeError("Pass schema= (a section class or a schema package) to write a dict of values.")
-        return type(data), None
-    if isinstance(schema, str):
-        raise ValueError(f"schema={schema!r}: pass a section class, a schema package, or 'embed'.")
-    if isinstance(schema, DataModelBinding):
-        return schema.model, None
-    if isinstance(schema, SchemaPackage):
-        classes = schema.sections
-        if isinstance(data, MSection):
-            name = type(data).m_def.name
-        elif isinstance(data, Mapping) and len(classes) == 1:
-            name = classes[0].__name__
-        else:
-            raise ValueError(f"Schema package {schema.name!r} has several sections; pass the class, "
-                             f"e.g. schema=package.section('Name').")
-        return schema.section(name), schema
-    if isinstance(schema, type) and issubclass(schema, MSection):
-        return schema, None
-    raise TypeError("schema must be a section class, a DataModelBinding, a schema package, or 'embed'.")
+    return for_create(project, data, schema)
 
 
 def _as_stored(local: MSection, stored_cls: type[MSection]) -> MSection:
@@ -566,12 +619,17 @@ def _require_importable(cls: type[MSection]) -> None:
     """
     if _importable(cls):
         return
+    from ..exceptions import SchemaNotStoredError
+
     name = cls.m_def.qualified_name()
-    raise ValueError(
-        f"NOMAD cannot find {cls.__name__} ({name}): it is not part of an installed package or of a "
-        f"schema file in a project. Write the schema first and inject it: "
-        f"lab = project.schemas.create({cls.__name__}, file_name=...), then schema=lab. "
-        f"Or use schema='embed' to put the definition into the entry's own file.")
+    raise SchemaNotStoredError(
+        cls.__name__, f"NOMAD cannot find {name}: it is not part of an installed package or of a schema file "
+                      f"in a project. Choose one:", [
+            f"store it once, then use it everywhere: project.schemas.create({cls.__name__}, file_name=...), "
+            f"then schema={cls.__name__}",
+            "use a stored schema: schema='<definition ID>', schema='entry_id:<schema entry>.<Name>', "
+            "an Entry, or a SchemaPackage (client.data.schema_package(...))",
+            "put the definition into the entry's own file: schema='embed'"])
 
 
 def save_entry_changes(entry: Entry, *, wait: bool = True, timeout: float = 600) -> Entry:

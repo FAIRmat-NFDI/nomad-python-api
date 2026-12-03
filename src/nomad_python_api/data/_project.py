@@ -202,7 +202,8 @@ class Project(_Bound):
 
     def create_entry(self, data: Any, *, file_name: str, schema: Any = None, format: Any = None,
                      folder: str = "", m_def: str | None = None, strict: bool = True,
-                     wait: bool = True, timeout: float = 600) -> Entry | None:
+                     replace_existing: bool = False, check_deployment: bool = True, wait: bool = True,
+                     timeout: float = 600) -> Entry | None:
         """Write new data as an archive file; the same as ``Entry.create(project=project, ...)``.
 
         ``data`` is a section (``LabSample(...)``) or a dict checked against ``schema``;
@@ -213,7 +214,8 @@ class Project(_Bound):
         from ._schemas import create_entry
 
         return create_entry(self, data, file_name=file_name, schema=schema, format=format, folder=folder,
-                            m_def=m_def, strict=strict, wait=wait, timeout=timeout)
+                            m_def=m_def, strict=strict, replace_existing=replace_existing,
+                            check_deployment=check_deployment, wait=wait, timeout=timeout)
 
     def __getitem__(self, path: str | tuple[str, ...]) -> RawFile | RawDir:
         """A file or folder: ``project["relax/INCAR"]`` is ``project.files["relax/INCAR"]``."""

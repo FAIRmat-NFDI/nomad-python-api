@@ -82,8 +82,8 @@ See [How data objects work](objects.md#two-ways).
 | `Project.create(*, client, name, files=(), embargo_months=0, wait=True, timeout=600)` | `client.data.create_project(...)` | `uploads:write` |
 | `Project.list(*, client, published=None, limit=None)` | `client.data.projects(...)` | `uploads:read` |
 | `Entry(entry, /, *, client=None)` | `client.data.entry(entry)` | `entry`: an [`EntryLike`](#accepted-inputs) or a `nomad:` entry reference |
-| `Entry.get(entry, /, *, client=None, schema=None, prefetch=())` | `Entry(...)` plus checks | Returns the same object, typed `Entry[T]` for `schema=T`; `data` checked against `schema` (`DataModelMismatchError`); `prefetch` loads sections first (`"*"`: all) |
-| `Entry.create(*, project, data, file_name, schema=None, format=None, folder="", m_def=None, strict=True, wait=True, timeout=600)` | `project.create_entry(data, ...)` | See [Building and changing data](#data-changes); `uploads:write` |
+| `Entry.get(entry, /, *, client=None, schema=None, prefetch=())` | `Entry(...)` plus checks | Returns the same object, typed `Entry[T]` for a class `schema=T` (`Entry[Any]` for the other [`schema=` values](using-schemas.md#schema-values)); `data` checked against `schema` (`DataModelMismatchError`, `SchemaMismatchError`); `prefetch` loads sections first (`"*"`: all) |
+| `Entry.create(*, project, data, file_name, schema=None, format=None, folder="", m_def=None, strict=True, replace_existing=False, check_deployment=True, wait=True, timeout=600)` | `project.create_entry(data, ...)` | See [Building and changing data](#data-changes); `uploads:write` |
 | `Entries(*, client, owner="visible")` | `client.data.entries`, `client.data.search(owner=…)` | An [`EntryQuery`](#entry-query) |
 | `Dataset(dataset, /, *, client=None)`, `Dataset.create(*, client, name, entries=(), query=None)` | `client.data.datasets[dataset]`, `client.data.datasets.create(...)` | |
 | `Datasets(*, client)` | `client.data.datasets` | |
@@ -114,6 +114,9 @@ another process and resolve it there with `client.data.resolve()`.
 | `__call__(target)` | A reference, or a `Project`/`Entry` from another client on the same deployment. | `Project` or `Entry` | — |
 | `endpoint` | — | The client's API base URL | — |
 | `deployment` | — | The [`Deployment`](#deployment) (one per client) | — |
+| `plugins` | — | The installed plugins: `plugins.zeiss_lab` is a `PluginScope` (for `schema=`; `.classes()`, `.contains(cls)`), `plugins.zeiss_lab.ZeissSample` the plugin's own class; `plugins.list()`. A plugin that is not installed raises `PluginNotInstalledError` with the install command | — |
+| `custom_schemas` | — | Classes in the per-user schema cache for this deployment: `custom_schemas.HisPy` (unique short name), `custom_schemas.<module>.HisPy`, `custom_schemas["entry_id:<schema entry>.HisPy"]` or `[<definition ID>]`; `find(name=, definition_id=, project=)`, `list()` (`CachedSchema`: `cls`, `module`, `origin`, `key`), `describe()`. Ambiguous names raise `LookupError` listing the keys | — |
+| `check_schema(cls, source=None)` | Anything `schema=` accepts; omitted: the class's origin, or the deployment's plugin class | A `SchemaCheck` (`ok`, `differences`, `source`); never raises for a mismatch | `entries:read`, `schemas:read` |
 | `refresh()` | — | Forgets the deployment, `Schema` and `SchemaPackage` objects, and classes read from schema files; each reads again on next use. Projects and entries are kept ([Long sessions](objects.md#long-sessions)). | — |
 
 <strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)` (use a constructor for IDs), and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
@@ -352,11 +355,26 @@ non-Metainfo models, `ValueError` for invalid bounds or an unsafe module path, a
 `FileExistsError` before writing when a target exists and overwrite is disabled.
 The equivalent CLI is `python -m nomad_python_api.stubs MODULE:CLASS --output DIR`.
 
+### Generated modules and their origin { #schema-origins }
+
+| Member | Description |
+| --- | --- |
+| `register_schema_origin(cls, *, name, upload_id, path, schema_entry_id=None, definition_id=None, endpoint=None)` | Records where a generated class came from; called by generated modules only |
+| `origin_of(cls) -> SchemaOrigin | None` | The recorded origin (`name`, `upload_id`, `path`, `schema_entry_id`, `definition_id`, `endpoint`, `qualified_name`) |
+| `schema_tools.schema_cache_dir()` | The per-user folder for `--cache` modules |
+| `schema_tools.enable_schema_cache(*, permanent=False)` | Makes `nomad_schemas.<name>` importable now; `permanent=True` writes `nomad_schemas.pth` into the environment's site-packages |
+
+With an origin, `schema=<Class>` resolves the stored schema (writes reference the schema
+file, also in another project), `Entry.get(..., schema=<Class>)` accepts NOMAD's class built
+from that file when its fields match (else `SchemaMismatchError`: generate again), and
+`of_type(<Class>)` searches `section_defs.definition_id` when pinned, else
+`section_defs.definition_qualified_name`.
+
 ### Local schema bundle generation { #schema-bundle-api }
 
 `nomad_python_api.schema_tools.generate_schema_bundle(output, *, plugins=(),
-plugin_paths=(), schema_files=(), include_registered=False, stubs=False,
-overwrite=False, max_models=4096, root_model=None, binding_name=None)` combines
+plugin_paths=(), schema_files=(), schema_documents=(), origins=None, include_registered=False,
+stubs=False, overwrite=False, max_models=4096, root_model=None, binding_name=None)` combines
 explicit trusted local sources.
 `generate_full_schema_local(...)` selects all models already registered in the
 process plus optional schema files.
@@ -570,16 +588,18 @@ and `SubSection(...)` declarations. The SDK has no separate annotation schema la
 | `Entry.create` parameter | Description |
 | --- | --- |
 | `data` | A section instance, or a dict of values (needs `schema`) |
-| `schema` | A section class (built-in, plugin, or from `project.schemas`), a `DataModelBinding`, a `SchemaPackage` from `project.schemas` (your local class is compared field by field with the stored one), or `"embed"` (the class and the classes it uses are written into the same file) |
+| `schema` | Anything that names a model ([every value](using-schemas.md#schema-values)): a section class (built-in, plugin, generated, or stored with `project.schemas.create`), a `DataModelBinding`, a `SchemaPackage`, an `Entry`, a definition ID, a schema reference, `entry_id:<schema entry>.<Name>`, a class name, `plugins.<name>`, or `"embed"` (the class and the classes it uses are written into the same file). Your local class is compared field by field with the stored one. Omitted for a class stored with `schemas.create` in this session: that schema |
 | `file_name` | A bare name (`"sample_03"`) or a full `*.archive.json`/`*.archive.yaml` name; no folders (use `folder`) |
 | `format` | `ArchiveFormat.JSON` (default) or `ArchiveFormat.YAML` (or `"json"`/`"yaml"`); must match a full `file_name` |
 | `m_def` | Overrides the written class reference; by default the schema-file reference for classes from a project's schema file, else the class name of a nomad-lab or installed plugin class |
 | `strict` | For dict data: refuse converted types (`"12.5"` for a number, `42` for text) |
+| `replace_existing` | `False` (default): an existing file raises `FileExistsError`; `True` replaces it (the same entry is reprocessed). Also on `schemas.create()` and `schemas.upload()` |
+| `check_deployment` | `True` (default): a plugin class's own fields are compared with the deployment's (`/schemas/<class>`, once per class and client); differences raise `SchemaMismatchError`, a class the deployment lacks `SchemaNotStoredError` |
 
 Before uploading, `Entry.create` raises `SchemaMismatchError` for unknown field names
 (dict keys or attributes), wrong types in dicts (with `strict`), incompatible units, a
 `data` class not derived from `EntryData`, or a local class that differs from the stored
-schema; `ValueError` for a class NOMAD cannot find (script-only, without `schema`);
+schema; `SchemaNotStoredError` (a `ValueError`) for a class NOMAD cannot find (script-only, not stored), with the options;
 `DataModelMismatchError` when an instance is not of the injected class. After waiting,
 failed processing raises `ProcessingFailedError`. A reference to another entry's section
 (`sample=sample_entry.data`) is written as `../upload/archive/<entry_id>#<path>`. With
@@ -590,7 +610,11 @@ deployment's gives a `DeploymentVersionWarning`.
 
 | Member | Description | Scope |
 | --- | --- | --- |
-| `SchemaPackage(definition_id, *, client)` | The stored package that contains a section definition; one object per ID and client | — |
+| `client.data.schema_package(source, *, path=None)` | The schema package from any starting point: a definition ID, a reference `../uploads/<id>/raw/<file>#/definitions/…`, a schema `RawFile`, an `Entry` (the schema file's or one whose data uses it), a class from a generated module, a `SchemaPackage`, or a `Project`/project ID with `path=`. Built-in and plugin classes raise `TypeError` | `entries:read` |
+| `SchemaPackage(definition_id, *, client)` | The package containing a section definition: `/metainfo` when it has it, else NOMAD's search index (`section_defs.definition_id`); one object per ID and client | `metainfo:read`, `entries:read` |
+| `package.qualified_name(section)` | How NOMAD's search index names a class of the file: `entry_id:<schema entry>.<section>` | — |
+| `package.to_module(output=None, *, cache=False, name=None, binding_name=None, root_model=None, stubs=False, replace_existing=False)` | Writes an importable module of the schema's classes (definitions only), each recording its origin so `schema=<Class>` needs no IDs; `cache=True` writes `nomad_schemas.<name>` to the per-user cache (default name: `package.module_name()`, the file's name and the start of the schema entry's ID). Returns the written paths | `entries:read` |
+| `package.section_name(definition_id)` | The name of the package's section with that definition ID | `metainfo:read` |
 | `package.name`, `project`, `entry`, `path` | The package name, the project and `Schema` entry of its file, the file path | `metainfo:read` (once) |
 | `package.sections`, `package.section(name)` | The package's section classes, as used for its data | `entries:read` |
 | `package.definition_ids`, `package.record` | NOMAD's section definition IDs; the `PackageDefinitionResponse` | `metainfo:read` |
@@ -612,7 +636,7 @@ deployment's gives a `DeploymentVersionWarning`.
 | `packages` | The project's schema files as `SchemaPackage` objects |
 | `schemas[name or cls]` | The class built from the project's definition; `KeyError` if absent, `LookupError` naming the files if several define it |
 | `reference(name or cls)` | The `m_def` data in this project uses |
-| `create(*classes, file_name=None, format=None, package_name=None, folder="", wait=True, timeout=600)` | Writes the classes as a schema file (bare `file_name` + `ArchiveFormat`, as for `Entry.create`), waits, and returns its `SchemaPackage`; `ProcessingFailedError` if NOMAD cannot process it |
+| `create(*classes, file_name=None, format=None, package_name=None, folder="", replace_existing=False, wait=True, timeout=600)` | Writes the classes as a schema file (bare `file_name` + `ArchiveFormat`, as for `Entry.create`), waits, and returns its `SchemaPackage`; `ProcessingFailedError` if NOMAD cannot process it. Your classes are remembered for this client, so `schema=HisPy` (or no `schema=`) uses the stored file |
 | `upload(path, *, folder="", wait=True, timeout=600)` | Uploads an existing `*.archive.yaml`/`*.archive.json` schema file; returns its `SchemaPackage` |
 
 `SchemaMismatchError` (in `nomad_python_api.exceptions`) lists incompatible declared
@@ -863,6 +887,7 @@ To add entries to an existing dataset, edit the entries:
 | `codes` | `{code name: homepage}` |
 | `search_quantities(*, app="entries", dynamic=None, text=None, page_size=100)` | A catalog of `SearchQuantity` (`name`, `description`, `dtype`, `unit`, `dynamic`, `aggregatable`, `schema`) that an app searches; `dynamic=True` keeps those plugins' schemas define (`apps:read`) |
 | `compatibility()` | A [`Compatibility`](#compatibility) of the installed nomad-lab and plugin distributions with this deployment |
+| `sync_plugins(*, only=(), dry_run=False, yes=False, requirements=None, allow_system=False)` | A `PluginSyncReport` (`items`: `name`, `deployed`, `installed`, `status` `matching`/`planned`/`installed`/`failed`/`skipped`, `requirement`, `confirmed`, `message`; `ok`, `requirements`, `installer`). Installs only with `yes=True`; same as `nomad-api plugins sync` |
 | `describe()` | A [`Description`](#description) of the deployment |
 
 A catalog iterates its items; `catalog["name"]` also accepts an item's full name, ID, or
@@ -951,6 +976,26 @@ Import with `from nomad_python_api import units as u`.
 
 See [Units and quantities](units.md).
 
+## Untyped data { #untyped .api-reference-section }
+
+A section whose model is not available here is an `UntypedSection` (a `dict`): keys and
+`entry.at()` paths work; attribute access raises `ModelNotInstalledError` with the fix;
+`section.raw` is a `RawView` with dot access to the stored values (SI, no units);
+`section.model` is the class the data names. See
+[When a model is not installed](typed-data.md#not-installed).
+
+## Command line { #cli .api-reference-section }
+
+Each command wraps the Python function in parentheses. Network commands take `--url`
+(default: Central) and read the token from `NOMAD_PAT` (or `--token-env NAME`).
+
+| Command | Options |
+| --- | --- |
+| `nomad-api plugins sync` (`Deployment.sync_plugins`) | `--only NAME` (repeatable), `--dry-run`, `--yes`, `--requirements FILE`, `--allow-system` |
+| `nomad-api schema generate` (`SchemaPackage.to_module`) | one of `--definition-id ID`, `--entry ENTRY_ID`, `--project UPLOAD_ID --path FILE`, `--reference REF`; `--output FILE.py` or `--cache` (with `--name NAME`, `--yes`); `--binding-name`, `--stubs`, `--force` |
+| `nomad-api schema generate` (`generate_schema_bundle`, local sources) | `--plugin`, `--plugin-path`, `--schema`, `--output`, `--config`, `--root-model`, `--binding-name`, `--stubs`, `--force` |
+| `nomad-api schema generate-full-local` (`generate_full_schema_local`) | `--schema`, `--output`, `--config`, `--stubs`, `--force` |
+
 ## Exceptions { #data-exceptions .api-reference-section }
 
 Import from `nomad_python_api.exceptions`.
@@ -970,7 +1015,10 @@ Import from `nomad_python_api.exceptions`.
 | `ProcessingTimeoutError` | `NomadError`, `TimeoutError` | Waiting ran out; `upload_id` and `last` describe the last snapshot |
 | `ProcessingFailedError` | `NomadError` | NOMAD could not process a file the SDK wrote; `mainfile`, `entry_id`, and NOMAD's `errors` |
 | `SchemaMismatchError` | `NomadError`, `TypeError` | Data does not match the injected schema; `problems` lists each field |
+| `SchemaNotStoredError` | `NomadError`, `ValueError` | Writing a class NOMAD does not know, or a plugin class the deployment lacks; `name`, `reason`, `options` |
+| `PluginNotInstalledError` | `NomadError`, `AttributeError` | `plugins.<name>` (or a class name) for a plugin that is not installed; `plugin`, `fixes` |
 | `DataModelMismatchError` | `NomadError`, `TypeError` | The entry's data is not the expected class; `expected`, `actual` |
+| `ModelNotInstalledError` | `NomadError`, `AttributeError` | Typed access to data whose model is not available here; `where`, `model`, `attribute`, `fixes` |
 | `MissingOptionalDependencyError` | `NomadError`, `ImportError` | `client.data` without nomad-lab; install `[core]` or `[data]` |
 | `UntypedDataWarning` | `UserWarning` | Data of a class or archive section not installed locally; kept as a mapping |
 | `DeploymentVersionWarning` | `UserWarning` | The deployment runs another release of NOMAD or of a plugin you write with |

@@ -1,0 +1,183 @@
+"""plugins sync (API and CLI), the schema CLI connection, and untyped-data messages."""
+
+import sys
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
+from nomad_python_api import NomadClient
+from nomad_python_api.cli import main
+from nomad_python_api.data import _compat
+from nomad_python_api.data._untyped import untyped
+from nomad_python_api.exceptions import ModelNotInstalledError
+from nomad_python_api.identity import BearerTokenCredential
+
+INFO = {
+    "version": "2.0.1", "deployment": "lab-oasis", "oasis": True,
+    "plugin_entry_points": [
+        {"id": "hu_lab.schema_packages:xps", "entry_point_type": "schema_package", "plugin_package": "hu_lab"},
+        {"id": "zeiss_lab.schema:zeiss", "entry_point_type": "schema_package", "plugin_package": "zeiss_lab"},
+        {"id": "runschema:run_schema", "entry_point_type": "schema_package", "plugin_package": "runschema"},
+        {"id": "nomad_simulations.schema_packages:simulations", "entry_point_type": "schema_package",
+         "plugin_package": "nomad_simulations"},
+    ],
+    "plugin_packages": [
+        {"name": "hu_lab", "version": "0.3.0", "entry_points": ["hu_lab.schema_packages:xps"]},
+        {"name": "zeiss_lab", "version": "1.4.0", "repository": "https://github.com/example/zeiss-lab",
+         "entry_points": ["zeiss_lab.schema:zeiss"]},
+        {"name": "runschema", "version": "1.1.2", "entry_points": ["runschema:run_schema"]},
+        {"name": "nomad_simulations", "version": "0.10.0", "entry_points": ["nomad_simulations.schema_packages:simulations"]},
+    ],
+}
+
+
+@pytest.fixture
+def server(nomad_http):
+    def respond(request):
+        if request.url.path.endswith("/info"):
+            return httpx.Response(200, json=INFO)
+        return httpx.Response(404, json={"detail": "not found"})
+
+    nomad_http.respond = respond
+
+
+@pytest.fixture
+def client(nomad_http):
+    with NomadClient(credential=BearerTokenCredential("t")) as c:
+        yield c
+
+
+def test_sync_plans_by_default_and_names_each_source(client, server):
+    report = client.data.deployment.sync_plugins()
+    by_name = {item.name: item for item in report.items}
+    assert by_name["nomad_simulations"].status == "matching"
+    assert by_name["runschema"].requirement == "nomad-schema-plugin-run==1.1.2"        # installed under another version
+    assert by_name["zeiss_lab"].requirement == "git+https://github.com/example/zeiss-lab@v1.4.0"
+    assert (by_name["hu_lab"].requirement, by_name["hu_lab"].confirmed) == ("hu_lab==0.3.0", False)
+    assert {item.status for item in report.items if item.name != "nomad_simulations"} == {"planned"}
+    assert not report.ok and "hu_lab" in str(report)
+
+
+def test_sync_installs_with_yes_and_reports_failures(client, server, monkeypatch, tmp_path):
+    monkeypatch.setattr(_compat, "installer_command", lambda: ("pip-install",))
+    ran = []
+
+    def run(argv):
+        ran.append(argv)
+        return SimpleNamespace(returncode=1 if "hu_lab" in argv[-1] else 0, stderr="ERROR: no matching distribution")
+
+    report = _compat.sync_plugins(client.data.deployment, yes=True, allow_system=True, run=run,
+                                  only=("hu_lab", "zeiss_lab", "missing_one"),
+                                  requirements=str(tmp_path / "requirements.txt"))
+    statuses = {item.name: (item.status, item.message) for item in report.items}
+    assert statuses["zeiss_lab"][0] == "installed"
+    assert statuses["hu_lab"] == ("failed", "pip: ERROR: no matching distribution")
+    assert statuses["missing_one"] == ("skipped", "not a schema plugin of this deployment")
+    assert ran == [["pip-install", "hu_lab==0.3.0"], ["pip-install", "git+https://github.com/example/zeiss-lab@v1.4.0"]]
+    assert (tmp_path / "requirements.txt").read_text().splitlines() == [
+        "hu_lab==0.3.0", "git+https://github.com/example/zeiss-lab@v1.4.0"]
+
+
+def test_sync_refuses_a_system_python(client, server, monkeypatch):
+    monkeypatch.setattr(_compat, "installer_command", lambda: ("pip-install",))
+    monkeypatch.setattr(sys, "base_prefix", sys.prefix)
+    with pytest.raises(RuntimeError, match="not a virtual environment"):
+        client.data.deployment.sync_plugins(yes=True)
+    assert client.data.deployment.sync_plugins(dry_run=True).items            # planning is always fine
+
+
+def test_cli_plugins_sync_dry_run(server, monkeypatch, capsys):
+    monkeypatch.setenv("NOMAD_PAT", "t")
+    assert main(["plugins", "sync", "--dry-run", "--only", "runschema"]) == 0
+    out = capsys.readouterr().out
+    assert "runschema" in out and "nomad-schema-plugin-run==1.1.2" in out
+
+
+def test_cli_needs_the_token_in_the_environment(server, monkeypatch, capsys):
+    monkeypatch.delenv("NOMAD_PAT", raising=False)
+    with pytest.raises(SystemExit):
+        main(["plugins", "sync", "--dry-run"])
+    assert "Set the environment variable NOMAD_PAT" in capsys.readouterr().err
+
+
+def test_cli_schema_generate_needs_one_source(server, monkeypatch, capsys):
+    monkeypatch.setenv("NOMAD_PAT", "t")
+    with pytest.raises(SystemExit):
+        main(["schema", "generate", "--definition-id", "a" * 40, "--entry", "E1", "--output", "x.py"])
+    assert "Pass one of --definition-id" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["schema", "generate", "--project", "UP1", "--output", "x.py"])
+    assert "--project needs --path" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("model", "expected"), [
+    ("hu_lab.schema_packages.xps.XPSMeasurement", "nomad-api plugins sync --url"),
+    ("../uploads/UP_B/raw/lab.archive.yaml#/definitions/section_definitions/0",
+     "in project UP_B is not readable with your credentials"),
+    ("lab.LabZeiss@" + "a" * 40, "nomad-api schema generate --definition-id " + "a" * 40),
+    (None, "comes from a plugin that is not installed here"),
+])
+def test_untyped_messages_name_the_fix(client, model, expected):
+    values = {"m_def": model, "name": "x"} if model else {"title": "x"}
+    section = untyped(values, "/data" if model else "/WKlogic", client.data)
+    assert section["name" if model else "title"] == "x" and isinstance(section, dict)
+    assert section.raw.__getattr__("name" if model else "title") == "x"
+    assert not hasattr(section, "peaks")                    # AttributeError subclass: hasattr works
+    with pytest.raises(ModelNotInstalledError, match=expected.replace("(", r"\(").replace("?", r"\?")):
+        section.peaks
+
+
+def test_plugin_hint_uses_info_when_read(client, server):
+    client.data.deployment.info
+    section = untyped({"m_def": "hu_lab.schema_packages.xps.XPSMeasurement"}, "/data", client.data)
+    with pytest.raises(ModelNotInstalledError, match=r'--only hu_lab   \(or pip install "hu_lab==0\.3\.0"\)'):
+        section.regions
+
+
+def test_cli_schema_generate_passes_the_cache_name(server, monkeypatch, capsys, tmp_path):
+    from nomad_python_api import schema_tools
+    from nomad_python_api.data import _data
+
+    calls = {}
+
+    class Package:
+        def to_module(self, output, **options):
+            calls.update(options, output=output)
+            return (tmp_path / "nomad_schemas" / f"{options['name']}.py",)
+
+    monkeypatch.setenv("NOMAD_PAT", "t")
+    monkeypatch.setattr(_data.Data, "schema_package", lambda self, source, path=None: Package())
+    monkeypatch.setattr(schema_tools, "schema_cache_dir", lambda: tmp_path)
+    assert main(["schema", "generate", "--project", "UP1", "--path", "lab.archive.yaml", "--cache",
+                 "--name", "lab_a"]) == 0
+    assert calls["name"] == "lab_a" and calls["cache"] is True and calls["output"] is None
+    assert "nomad_schemas.lab_a" in capsys.readouterr().out
+
+
+def test_plugin_scope_and_missing_plugin(client):
+    from nomad_python_api.data import PluginScope, plugins
+    from nomad_python_api.exceptions import PluginNotInstalledError
+
+    scope = plugins.runschema
+    assert isinstance(scope, PluginScope) and repr(scope) == "plugins.runschema"
+    from runschema.run import Run
+
+    assert scope.Run is Run and scope.contains(Run)
+    with pytest.raises(PluginNotInstalledError, match="--url <deployment> --only no_such_plugin"):
+        plugins.no_such_plugin
+    with pytest.raises(PluginNotInstalledError, match="--url https://"):
+        client.data.plugins.no_such_plugin
+
+
+def test_check_schema_needs_a_source_for_a_plain_class(client):
+    from nomad.datamodel.data import EntryData
+
+    class Plain(EntryData):
+        pass
+
+    with pytest.raises(ValueError, match="no recorded origin and is not a plugin class"):
+        client.data.check_schema(Plain)
+    with pytest.raises(TypeError, match="compares a section class"):
+        client.data.check_schema(dict)

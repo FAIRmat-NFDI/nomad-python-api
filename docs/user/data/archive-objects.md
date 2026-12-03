@@ -27,7 +27,9 @@ the model in it.
 class (`entry.sections(...)` for repeating slots such as `run`). A misspelled slot raises
 `AttributeError` listing the slots defined here, with a suggestion. If the deployment
 returns a slot whose plugin is not installed locally, it is kept as a mapping and an
-`UntypedDataWarning` names it. See [Foundation and your models](typed-data.md#slots).
+`UntypedDataWarning` names it; reading it is covered in
+[When a model is not installed](typed-data.md#not-installed). See
+[Foundation and your models](typed-data.md#slots).
 
 ## Resolve an exact archive path { #exact-path }
 

@@ -130,6 +130,56 @@ segment only); `cache_archive` maps the target's real archive object to its URL 
 writing references back still works. Loading `data` also requests `definitions` (same
 request) so files with embedded definitions resolve.
 
+**Schemas from anywhere.** `client.data.schema_package(source)` (`data/_packages.py`) turns
+any starting point into one `SchemaPackage`. Facts it relies on, checked on Central: data
+typed by a schema file stores `m_def: ../upload/raw/<file>#/definitions/section_definitions/<i>`;
+NOMAD indexes such classes in `section_defs` as `entry_id:<schema entry>.<Section>` with a
+`definition_id`; `/metainfo/{definition_id}` returns 404 for them, so a definition ID is
+resolved through `section_defs.definition_id` (search) → the schema entry. Classes nomad-lab
+builds while reading data live in the schema entry's loaded archive; `reference_for` derives
+their file and fragment from the definition's own path (`_loaded_reference`).
+`of_type` uses `section_defs.definition_qualified_name` (or a pinned `definition_id`), never the
+short `entry_type` alone. Schema files nomad-lab cannot load (older versions) are recorded in
+`SchemaRegistry.failures`, and their data stays untyped with that reason.
+
+**Generated modules** (`SchemaPackage.to_module`, `schema_tools.generate_schema_bundle(
+schema_documents=, origins=)`) embed the definitions and call `register_schema_origin`
+(`data/_origins.py`, a weak registry; upstream classes are never touched). `schema=<Class>`
+then resolves the stored package (`_schemas._schema_class`), and reads compare fields with the
+class built from the file (`_entry._matches_origin`). `--cache` writes `nomad_schemas.<name>` to
+`schema_tools.schema_cache_dir()`; `enable_schema_cache(permanent=True)` adds a `.pth`.
+
+**Untyped data** (`data/_untyped.py`): `ArchiveRoot` wraps stored values of unavailable
+models in `UntypedSection(dict)`; attribute access raises `ModelNotInstalledError`
+(`AttributeError` subclass) with a fix chosen by the model's kind (plugin, unreadable or
+unloadable schema file, pinned definition, unknown root slot); `.raw` gives dot access to raw
+values.
+
+**Plugin sync** (`data/_compat.sync_plugins`, `Deployment.sync_plugins`, `nomad-api plugins
+sync`): requirements from the installed distribution, a known Central mapping, the repository
+in `/info`, or the plugin name (unconfirmed); installs with pip or `uv pip --python`, refuses a
+non-virtual environment unless allowed, never without `yes`. The CLI only parses, asks, and
+prints; tokens come from the environment.
+
+Writes refuse to replace an existing file unless `replace_existing=True` (`_refuse_existing`).
+
+**One `schema=`** (`data/_schema_arg.py`): `for_create` (writes) and `check_read` (reads) turn
+every accepted value into a class (+ package): classes, origins (`_origins.origin_for`: per-client
+origins recorded by `schemas.create`, then generated-module origins of the same deployment),
+packages, entries, definition IDs (`section_defs` search, else `/metainfo`), qualified names,
+references, dotted names, `PluginScope`, bindings, `"embed"`. Reads of a plain local class compare
+fields with the stored class (`_matches_fields`). Before writing a plugin class, its own fields are
+compared with `/schemas/<class>` (`deployment_differences`; `check_deployment=False` skips).
+`check_schema` reuses the same comparisons and never raises for a mismatch.
+
+**Namespaces** (`data/_namespaces.py`): `Plugins`/`PluginScope` import installed plugins by module
+name; `CustomSchemas` imports the cache's `nomad_schemas/*.py` (once per file and mtime, also when
+imported normally), filters by the client's endpoint, and resolves short name → module →
+`entry_id:` key → definition ID, raising `LookupError` with the exact keys when ambiguous.
+`Entry.data` warns once per client when a cached class differs from the stored one
+(`warn_if_stale`; only when the cache folder exists). `check_processed` drops a rewritten file's
+loaded archive.
+
 Workflow graphs stay as they are; generic graph walking is planned for the separate
 `nomad-workflow-api` library, which builds on these public fundamentals: `Entry`
 slots, `client.data.resolve`/`context`/locators, slot-only reference loading, and

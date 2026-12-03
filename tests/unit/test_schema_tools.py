@@ -108,3 +108,24 @@ def test_local_plugin_path_remains_loadable_from_generated_module(tmp_path):
 
     model = next(cls for name, cls in generated.MODELS.items() if name.endswith("LocalMeasurement"))
     assert model(theta_x=12.5).theta_x == 12.5
+
+
+def test_in_memory_definitions_with_enum_annotations_write_valid_python(tmp_path):
+    """Definitions read from an archive can hold enum objects (tabular parser annotations)."""
+    import enum
+    import importlib.util
+
+    class Mode(enum.Enum):
+        row = "row"
+
+    document = {"name": "tabular", "section_definitions": [{
+        "name": "Table", "base_sections": ["nomad.datamodel.data.EntryData"],
+        "quantities": [{"name": "data_file", "type": {"type_kind": "python", "type_data": "str"},
+                        "m_annotations": {"tabular_parser": [{"mapping_options": [{"mapping_mode": Mode.row}]}]}}]}]}
+    output = tmp_path / "tabular_schema.py"
+    generate_schema_bundle(output, schema_documents=[document])
+    spec = importlib.util.spec_from_file_location("tabular_schema", output)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.Table.m_def.name == "Table"
+    assert "'mapping_mode': 'row'" in output.read_text(encoding="utf-8")
