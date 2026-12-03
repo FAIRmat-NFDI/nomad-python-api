@@ -14,6 +14,11 @@ dependencies = [
 nomad-api = "nomad_python_api.cli:main"
 
 [project.optional-dependencies]
+# Foundation only: NOMAD's metamodel and archive root; users bring their own models.
+core = [
+    "nomad-lab==2.0.1",
+]
+# Foundation plus NOMAD's concepts and Central's simulation schema plugins.
 data = [
     "nomad-lab==2.0.1",
     "nomad-schema-plugin-run==1.0.5",

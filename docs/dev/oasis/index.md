@@ -26,6 +26,24 @@ NOMAD Central is the public deployment hosted by FAIRmat. A self-hosted NOMAD Oa
 
 For an Oasis that offers legacy password login, enable Direct Access Grants on the Keycloak client configured in the Oasis. Give SDK users the complete Oasis API URL. `PasswordCredential` sends the password to the Oasis's `/auth/token` over HTTPS, and the Oasis uses its own Keycloak configuration. Test with an authorized local account and use browser sign-in for accounts that require institutional SSO or interactive MFA. [SDK example](../../user/identity/sign-in.md#password-login) · [Keycloak password grant](https://www.keycloak.org/securing-apps/oidc-layers#_resource_owner_password_credentials)
 
+## Your Oasis's models { #models }
+
+Your plugin's schema classes work with the SDK without SDK changes: the SDK reads
+NOMAD's metamodel and the archive slots of the *installed* model at runtime.
+
+- Users install your plugin next to `nomad-python-api[core]` and inject its classes
+  (`Entry.get(id, client=client, schema=YourClass)`, `Entry.create(..., schema=...)`).
+- Subclasses of NOMAD concepts (`CompositeSystem`, `Measurement`, `Workflow`) or of
+  Central's classes (`Run`, `Calculation`) are found wherever their bases are.
+- A plugin may add its own top-level archive section at import; users reach it as
+  `entry.<name>` and `A.<name>`.
+- Publish your plugin with its version: `client.data.deployment.compatibility()` tells
+  users which version to install, and data of classes they lack is reported with an
+  `UntypedDataWarning`.
+
+See [Foundation and your models](../../user/data/typed-data.md) for tested examples of
+all three modelling styles.
+
 ## Trace a method to your Oasis
 
 1. Find the method in the user guide and follow **REST endpoint used** to the reference. It gives the wire path, method, scopes, request fields, and response mapping.

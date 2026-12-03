@@ -10,18 +10,24 @@ from __future__ import annotations
 
 import difflib
 import re
+import time
+import warnings
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
-from .._describe import Description, Row, first_sentence
+from .._describe import Description, Row, first_sentence, read_ago
 
 if TYPE_CHECKING:
+    from ._compat import Compatibility
     from .._client import NomadClient
     from ..info import DeploymentInfo, PluginPackageInfo
-    from ._objects import Data
+    from ._data import Data
 
 __all__ = ["App", "Catalog", "Deployment", "EntryPoint", "Normalizer", "Parser", "Plugin", "SchemaPlugin",
            "SearchQuantity"]
+
+# NOMAD 2.0.1 matches contents against the first ``config.process.parser_matching_size`` bytes.
+MATCHING_SIZE = 12_000
 
 T = TypeVar("T", bound="_Item")
 
@@ -97,17 +103,41 @@ class Parser(EntryPoint):
         self.mainfile_mime_re: str | None = raw.get("mainfile_mime_re")
         self.mainfile_contents_re: str | None = raw.get("mainfile_contents_re")
         self.built_in = not raw.get("plugin_package")
+        self._compiled: dict[str, re.Pattern[str] | None] = {}
 
     def _keys(self) -> tuple[str, ...]:
         return (self.name, self.full_name, self.id, *self.aliases)
 
+    def _pattern(self, attribute: str) -> re.Pattern[str] | None:
+        """The compiled pattern, once per parser; an invalid one never matches (warned once)."""
+        if attribute not in self._compiled:
+            source = getattr(self, attribute)
+            try:
+                self._compiled[attribute] = re.compile(source) if source else None
+            except re.error as error:
+                warnings.warn(f"Parser {self.name}: the deployment's {attribute} {source!r} is not a valid "
+                              f"pattern ({error}); treating it as no match.", RuntimeWarning, stacklevel=3)
+                self._compiled[attribute] = None
+        return self._compiled[attribute]
+
     def matches(self, path: str, *, contents: str | bytes | None = None) -> bool:
-        """Whether NOMAD would consider ``path`` (relative to the project) a mainfile of this parser."""
-        if not self.mainfile_name_re or re.fullmatch(self.mainfile_name_re, path) is None:
+        """Whether NOMAD would consider ``path`` (relative to the project) a mainfile of this parser.
+
+        The patterns come from the deployment. Like NOMAD, only the first
+        ``MATCHING_SIZE`` bytes of ``contents`` are checked, which also bounds the work
+        a pattern can do; Python's regular expressions cannot be interrupted, so use
+        ``contents`` only with deployments you trust.
+        """
+        name_re = self._pattern("mainfile_name_re")
+        if name_re is None or name_re.fullmatch(path) is None:
             return False
-        if contents is not None and self.mainfile_contents_re:
-            text = contents.decode("utf-8", "replace") if isinstance(contents, bytes) else contents
-            return re.search(self.mainfile_contents_re, text) is not None
+        contents_re = self._pattern("mainfile_contents_re") if contents is not None else None
+        if contents_re is not None:
+            if isinstance(contents, bytes):
+                text = contents[:MATCHING_SIZE].decode("utf-8", "replace")
+            else:
+                text = contents[:MATCHING_SIZE]
+            return contents_re.search(text) is not None
         return True
 
     def _facts(self) -> tuple[tuple[str, str], ...]:
@@ -152,23 +182,42 @@ class SchemaPlugin(EntryPoint):
     def sections(self, *, size: int = 100) -> list[type]:
         """The package's classes that entries you can see use, most used first, as typed classes.
 
-        One search aggregation; the classes are read from the deployment (``schemas:read``)
-        once, unless the SDK has generated classes for them.
+        One search aggregation (``entries:read``). Only classes installed locally are
+        returned; install the plugin's distribution to get the others.
         """
-        plugins = self._deployment._data._plugins
-        found = [plugins.lookup(name) for name in self._counts(size)]
+        from ._plugins import installed_class
+
+        found = [installed_class(name) for name in self._counts(size)]
         return [cls for cls in found if cls is not None]
 
     def section(self, name: str) -> type:
         """One class of this package, by its name (``XPSMeasurement``) or full name."""
-        plugins = self._deployment._data._plugins
+        from ._plugins import installed_class
+
         if "." in name:
-            cls = plugins.lookup(name)
+            cls = installed_class(name)
         else:
             cls = next((c for c in self.sections() if c.__name__ == name), None)
         if cls is None:
+            fix = self._install_hint()
+            if fix:
+                raise KeyError(f"{name!r} comes from the deployment's plugin {self.raw.get('plugin_package')!r}, "
+                               f"which is not installed here (or another version): {fix}, then import it.")
             raise KeyError(f"{self.name} has no section {name!r} that the deployment serves or entries use.")
         return cls
+
+    def _install_hint(self) -> str | None:
+        """The pip command for this plugin when it is missing here or another version, else None."""
+        from ._compat import check
+
+        package = self.raw.get("plugin_package")
+        if not package:
+            return None
+        try:
+            result = check(self._deployment)[package]
+        except KeyError:
+            return None
+        return result.fix
 
     def to_python(
         self,
@@ -177,17 +226,17 @@ class SchemaPlugin(EntryPoint):
         sections: list[type] | None = None,
         replace_existing: bool = False,
     ) -> str:
-        """A ``schemas.py`` with a ``CustomSection`` class for each class of the package (and the ones they need).
+        """A ``schemas.py`` that imports the package's installed classes, for editor completion.
 
-        Written to ``path`` when given; returned as text. Import it to get editor
-        completion and the drift check; the SDK uses your classes for this package's data.
+        Written to ``path`` when given; returned as text. It only imports classes from
+        the plugin distribution installed locally; it never generates class bodies
+        from the deployment's JSON Schema.
         """
         from ._plugins import python_source
 
         title = (f"schemas.py for the {self.name} schema package ({self.module}).\n\n"
                  f"Read from {self._deployment.endpoint} by the NOMAD Python SDK; edit as you need.")
-        text = python_source(sections if sections is not None else self.sections(), title=title,
-                             resolve=self._deployment._data._plugins.lookup)
+        text = python_source(sections if sections is not None else self.sections(), title=title)
         if path is not None:
             from .._core._files import write_file
 
@@ -337,7 +386,8 @@ class Parsers(Catalog[Parser]):
         """The parsers that would read ``path`` (relative to the project), in NOMAD's matching order.
 
         Pass ``contents`` (the start of the file) to apply the parsers' contents patterns
-        too; without it only the file name is checked, so more parsers may match.
+        too; without it only the file name is checked, so more parsers may match. The
+        patterns come from the deployment; only the first ``MATCHING_SIZE`` bytes are checked.
         """
         found = [parser for parser in self._items if parser.matches(path, contents=contents)]
         return sorted(found, key=lambda p: (int(p.raw.get("level") or 0), int(p.raw.get("matching_order") or 0),
@@ -352,7 +402,7 @@ class Deployment:
     """
 
     def __new__(cls, *, client: NomadClient) -> Deployment:
-        from ._objects import _data_for
+        from ._data import _data_for
 
         return _data_for(client, None, "Deployment").deployment
 
@@ -363,18 +413,35 @@ class Deployment:
     def _make(cls, data: Data) -> Deployment:
         deployment = object.__new__(cls)
         deployment._data, deployment._info, deployment._cache = data, None, {}
+        deployment._read_at = None
         return deployment
 
     @property
     def info(self) -> DeploymentInfo:
         """NOMAD's ``/info`` reply as a typed record. Reads once."""
         if self._info is None:
-            self._info = self._data._client.info.get()
+            self._info, self._read_at = self._data._client.info.get(), time.time()
         return self._info
 
     def refresh(self) -> Deployment:
-        self._info, self._cache = self._data._client.info.get(), {}
+        """Read ``/info`` again now."""
+        self._forget()
+        self.info
         return self
+
+    def _forget(self) -> None:
+        self._info, self._cache, self._read_at = None, {}, None
+
+    def compatibility(self) -> Compatibility:
+        """How the installed nomad-lab and plugin distributions compare with this deployment.
+
+        Compares the deployment's NOMAD version and each plugin package it lists with
+        what is installed here; packages differing in major.minor, or missing, are
+        ``problems``, each with a ``fix``. Reads ``/info`` once (``info:read``).
+        """
+        from ._compat import check
+
+        return check(self)
 
     @property
     def endpoint(self) -> str:
@@ -475,6 +542,7 @@ class Deployment:
                  ("Oasis", "yes" if info.oasis else "no")]
         if info.deployment:
             facts.append(("name", info.deployment))
+        facts.append(("read", read_ago(self._read_at)))
         counts = [(len(self.parsers), "parsers"), (len(self.plugins), "plugins"),
                   (len(self.schema_packages), "schema packages"), (len(self.apps), "apps"),
                   (len(self.codes), "codes")]

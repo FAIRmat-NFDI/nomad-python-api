@@ -25,7 +25,8 @@ from ._metainfo import (QuantityDefinition, SectionDefinition, convert_value,
 if TYPE_CHECKING:
     from .._client import NomadClient
     from .._describe import Description
-    from ._objects import Data, Entry
+    from ._data import Data
+    from ._entry import Entry
 
 _METADATA = "nomad.datamodel.datamodel.EntryMetadata"
 _RESULTS = "nomad.datamodel.results.Results"
@@ -483,7 +484,7 @@ class EntryQuery:
         ``fields`` are ``comment``, ``references``, and ``external_id``. With
         ``verify_only=True`` NOMAD checks the change without storing it.
         """
-        from ._objects import _EDITABLE
+        from ._entry import _EDITABLE
 
         unknown = sorted(set(fields) - _EDITABLE)
         if unknown or not fields:
@@ -539,7 +540,7 @@ class Entries(EntryQuery):
     """
 
     def __init__(self, *, client: NomadClient, owner: str = "visible") -> None:
-        from ._objects import _data_for
+        from ._data import _data_for
 
         super().__init__(_data_for(client, None, "Entries"), owner=owner)
 

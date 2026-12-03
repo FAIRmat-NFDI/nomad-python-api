@@ -236,6 +236,18 @@ _DTYPES = {"float": "float", "int": "int", "str": "string", "bool": "boolean", "
            "datetime": "timestamp"}
 
 
+def _definitions_broken(definitions):
+    """Like NOMAD's definition validation, for the fake: a section whose base cannot be resolved."""
+    from nomad_python_api.data._metainfo import section_class
+
+    for section in (definitions or {}).get("section_definitions") or []:
+        for base in section.get("base_sections") or []:
+            if isinstance(base, str) and "." in base and not base.startswith(("#", "../", "/")) \
+                    and section_class(base) is None:
+                return True
+    return False
+
+
 def _plugin_spec(name, schemas):
     """The JSON Schema of a plugin class (one without a generated class) the deployment serves, or None."""
     from nomad_python_api.data._metainfo import section_class
@@ -382,15 +394,30 @@ class FakeNomad:
             name = head.split(b'filename="', 1)[1].split(b'"', 1)[0].decode()
             (target / name).write_bytes(data[:-2])
 
-    def _entry_type(self, upload_id, data):
-        """The section name of an archive file's data, as NOMAD reports it in ``entry_type``."""
+    def _entry_type(self, upload_id, data, definitions=None):
+        """The section name of an archive file's data, as NOMAD reports it in ``entry_type``.
+
+        Raises ``ValueError`` like NOMAD's processing fails when ``m_def`` cannot be resolved.
+        """
+        from nomad_python_api.data._metainfo import section_class
+
         m_def = data.get("m_def", "")
+        if m_def.startswith("#/definitions/"):              # a class defined in the same file
+            sections = (definitions or {}).get("section_definitions") or []
+            index = m_def.rstrip("/").rsplit("/", 1)[-1]
+            if index.isdigit() and int(index) < len(sections):
+                return sections[int(index)]["name"]
+            raise ValueError(f"could not resolve m_def {m_def!r} in this file's definitions")
         if "/raw/" in m_def:
             path, _, fragment = m_def.split("/raw/", 1)[1].partition("#")
             schema = self._mainfile_entry(upload_id, path)
             sections = self.archives[schema["entry_id"]]["definitions"]["section_definitions"] if schema else []
             index = fragment.rstrip("/").rsplit("/", 1)[-1]
             return sections[int(index)]["name"] if index.isdigit() and int(index) < len(sections) else "EntryData"
+        if m_def and section_class(m_def) is None and not (self.schemas and _plugin_spec(m_def, self.schemas)):
+            # Like NOMAD: a dotted m_def must name a class installed on the deployment;
+            # classes of a project's schema file need a ../upload/raw/...#/definitions/... reference.
+            raise ValueError(f"could not resolve m_def {m_def!r}: no installed class has this name")
         return m_def.rsplit(".", 1)[-1] or "EntryData"
 
     def _parse_archive_files(self, upload_id):
@@ -412,15 +439,26 @@ class FakeNomad:
             else:
                 document = json.loads(path.read_text(encoding="utf-8"))
             entry_id = existing["entry_id"] if existing else f"E_{upload_id}_{path.name.split('.')[0]}"
-            entry_type = "Schema" if "definitions" in document else self._entry_type(upload_id, document["data"])
+            status, errors = "SUCCESS", []
+            if "definitions" in document and _definitions_broken(document["definitions"]):
+                status, errors = "FAILURE", ["Archive contains definitions that have validation errors"]
+            if "data" in document:                     # NOMAD types a file with data by its data class
+                try:
+                    entry_type = self._entry_type(upload_id, document["data"], document.get("definitions"))
+                except ValueError as error:
+                    entry_type, status, errors = None, "FAILURE", [str(error)]
+            else:
+                entry_type = "Schema"
+            kept = ("data", "definitions") if status == "SUCCESS" else ()
             archive = {"metadata": {"entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile,
                                     "parser_name": "parsers/archive", "entry_type": entry_type},
-                       "results": {"eln": {"sections": [entry_type]}}, **{k: v for k, v in document.items()
-                                                                          if k in ("data", "definitions")}}
+                       "results": {"eln": {"sections": [entry_type]}} if entry_type else {},
+                       **{k: v for k, v in document.items() if k in kept}}
             self.archives[entry_id] = archive
             self.entries[entry_id] = {
                 "entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile, "parser_name": "parsers/archive",
                 "entry_type": entry_type, "comment": None, "published": self.uploads[upload_id]["published"],
+                "process_status": status, "processing_errors": errors,
                 "results": archive["results"],
                 "upload_create_time": self.created.get(upload_id, "2026-11-27T09:00:00+00:00"),
                 "entry_create_time": "2026-11-27T12:00:00+00:00", "section_defs": _section_defs(archive, self.schemas)}

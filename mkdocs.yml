@@ -46,6 +46,7 @@ nav:
               - Entries and metadata: user/data/entries.md
               - Search entries and build tables: user/data/search.md
               - Navigate archive data: user/data/archive-objects.md
+              - Navigate relationships and references: user/data/navigation.md
               - Simulation data: user/data/simulation.md
               - Workflows: user/data/workflows.md
               - "Lab data: samples, processes, analyses": user/data/eln.md
@@ -54,7 +55,7 @@ nav:
               - Archive queries: user/data/archive.md
               - Datasets: user/data/datasets.md
           - Explanation:
-              - "Typed data: NOMAD's data model": user/data/typed-data.md
+              - "Foundation and your models": user/data/typed-data.md
               - Schemas, parsers, and Python imports: user/data/schemas-parsers.md
               - Units and quantities: user/data/units.md
           - Reference:

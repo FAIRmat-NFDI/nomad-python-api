@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING
 
 from .._core._paths import upload_path
 from ..raw._models import RawDirElement, RawFileInfo
-from ._objects import _Bound
+from ._data import _Bound
 
 if TYPE_CHECKING:
-    from ._objects import Entry, Project
+    from ._entry import Entry
+    from ._project import Project
 
 PathKey = str | tuple[str, ...]
 

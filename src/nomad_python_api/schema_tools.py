@@ -177,10 +177,8 @@ def _source(
     if root_model is not None:
         assert binding_name is not None
         data_binding = f"{binding_name}_Data"
-        archive_binding = f"{binding_name}_Archive"
         lines.extend([
             "",
-            "from nomad_python_api.data import ArchiveModelBinding as _ArchiveModelBinding",
             "from nomad_python_api.data import DataModelBinding as _DataModelBinding",
             f"_ROOT_NAME = {root_model!r}",
             "_ROOT_MATCHES = [",
@@ -190,10 +188,9 @@ def _source(
             "if len(_ROOT_MATCHES) != 1:",
             "    raise ValueError(f'Root model {_ROOT_NAME!r} matched {len(_ROOT_MATCHES)} local models.')",
             f"{data_binding} = _DataModelBinding(_ROOT_MATCHES[0])",
-            f"{archive_binding} = _ArchiveModelBinding({data_binding})",
-            "del _ArchiveModelBinding, _DataModelBinding, _ROOT_MATCHES, _ROOT_NAME",
+            "del _DataModelBinding, _ROOT_MATCHES, _ROOT_NAME",
         ])
-        exports.extend([data_binding, archive_binding])
+        exports.append(data_binding)
     lines.extend(["", "del _import_module, _initialize, _section_class", f"__all__ = {exports!r}", ""])
     return "\n".join(lines)
 
@@ -219,7 +216,10 @@ def _stub_source(
         if counts[cls.__name__] == 1 and not _is_importable(cls):
             lines.extend(["", f"class {cls.__name__}(MSection):  # type: ignore[misc]", "    ..."])
     if documents:
-        lines.extend(["", "from typing import Sequence"])
+        lines.extend([
+            "", "from typing import Sequence",
+            "from nomad_python_api.data import ReferenceTo",
+        ])
     for document in documents:
         for definition in document["section_definitions"]:
             if counts[str(definition["name"])] != 1:
@@ -232,8 +232,10 @@ def _stub_source(
             )
             for name, quantity in quantity_items:
                 if isinstance(name, str) and isinstance(quantity, dict):
-                    value_type = _stub_reference_type(document, quantity.get("type"))
-                    if value_type is None:
+                    reference_type = _stub_reference_type(document, quantity.get("type"))
+                    if reference_type is not None:
+                        value_type = f"ReferenceTo[{reference_type}]"
+                    else:
                         value_type = "Any" if quantity.get("unit") else _stub_value_type(quantity.get("type"))
                     fields.append((name, value_type))
             subsections = definition.get("sub_sections", {})
@@ -252,17 +254,11 @@ def _stub_source(
     if root_model is not None:
         assert binding_name is not None
         root_name = root_model.rsplit(".", 1)[-1]
-        archive_type = f"{binding_name}Archive"
         lines.extend([
             "",
-            "from nomad.datamodel import EntryArchive  # type: ignore[import-untyped]",
-            "from nomad_python_api.data import ArchiveModelBinding, DataModelBinding",
-            "",
-            f"class {archive_type}(EntryArchive):  # type: ignore[misc]",
-            f"    data: {root_name} | None",
+            "from nomad_python_api.data import DataModelBinding",
             "",
             f"{binding_name}_Data: DataModelBinding[{root_name}]",
-            f"{binding_name}_Archive: ArchiveModelBinding[{archive_type}]",
         ])
     return "\n".join(lines).rstrip() + "\n"
 

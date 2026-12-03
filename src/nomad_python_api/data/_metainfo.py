@@ -26,22 +26,52 @@ _SUPPORTED_MODULE_ROOTS = ("nomad.datamodel", *_SHORT_NAME_ROOTS)
 
 
 def _initialize_supported_packages() -> None:
-    """Register the schema packages shipped by the SDK's ``data`` extra."""
+    """Register nomad-lab's own packages, and Central's schema plugins when they are installed.
+
+    With ``nomad-python-api[core]`` only nomad-lab is installed: the plugins are skipped, exactly as
+    nomad-lab itself skips them (``EntryArchive`` then has no ``run`` slot). ``[data]`` installs them.
+    Users' own models register themselves when imported.
+    """
     import nomad.datamodel  # noqa: F401
     from nomad.datamodel import data, results  # noqa: F401
     from nomad.datamodel.metainfo import eln, simulation, workflow  # noqa: F401
     from nomad.datamodel.metainfo.basesections import v1, v2  # noqa: F401
+
+    for load in (_load_runschema, _load_simulationworkflowschema, _load_nomad_simulations):
+        try:
+            load()
+        except ImportError:
+            continue                                   # plugin not installed: core mode
+
+
+def _load_runschema() -> None:
     from runschema import load_module
-    from simulationworkflowschema import load_modules
 
     load_module()
+
+
+def _load_simulationworkflowschema() -> None:
+    from simulationworkflowschema import load_modules
+
     load_modules()
 
+
+def _load_nomad_simulations() -> None:
     # The new simulation package exposes its Metainfo through its NOMAD entry
     # point rather than importing schema modules from the distribution root.
     from nomad_simulations.schema_packages import nomad_simulations_plugin
 
     nomad_simulations_plugin.load()
+
+
+def plugin_installed(module: str) -> bool:
+    """Whether an optional schema plugin (``runschema``…) can be imported here."""
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 @lru_cache(maxsize=1)

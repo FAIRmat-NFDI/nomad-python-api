@@ -10,18 +10,22 @@ deployment, built-in or from a plugin, with its JSON Schema.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+import time
 from typing import TYPE_CHECKING, Any
 
-from .._describe import Description, Row
-from ._objects import _Bound, _data_for
+from .._describe import Description, Row, read_ago
+from ._data import _Bound, _data_for
 
 if TYPE_CHECKING:
     from .._client import NomadClient
     from ..metainfo import PackageDefinitionResponse
-    from ._objects import Data, Entry, Project
+    from ._data import Data
+    from ._entry import Entry
+    from ._project import Project
     from ._schemas import _Package
 
-__all__ = ["Schema", "SchemaPackage"]
+__all__ = ["ProcessingStatus", "Schema", "SchemaPackage"]
 
 _DEFINITION_ID = re.compile(r"[a-f0-9]{40}")
 
@@ -35,26 +39,21 @@ class SchemaPackage(_Bound):
     is read with.
     """
 
-    __slots__ = ("id", "_record", "_upload_id", "_path")
+    __slots__ = ("id", "_record", "_upload_id", "_path", "_read_at")
 
     def __new__(cls, definition_id: str, /, *, client: NomadClient | None = None) -> SchemaPackage:
         data = _data_for(client, definition_id, "SchemaPackage")
         if not isinstance(definition_id, str) or not _DEFINITION_ID.fullmatch(definition_id):
             raise ValueError("A schema package is found by a 40-character section definition ID; "
                              "use project.schemas.packages to list a project's packages.")
-        key = ("schema_package", definition_id)
-        package = data._objects.get(key)
-        if package is None:
-            package = cls._make(data, definition_id=definition_id)
-            data._objects[key] = package
-        return package  # type: ignore[return-value]
+        return data._intern(("schema_package", definition_id), lambda: cls._make(data, definition_id=definition_id))
 
     @classmethod
     def _make(cls, data: Data, *, definition_id: str | None = None, upload_id: str | None = None,
               path: str | None = None) -> SchemaPackage:
         package = object.__new__(cls)
         package._data, package.id, package._record = data, definition_id, None
-        package._upload_id, package._path = upload_id, path
+        package._upload_id, package._path, package._read_at = upload_id, path, None
         return package
 
     @property
@@ -62,7 +61,15 @@ class SchemaPackage(_Bound):
         """NOMAD's stored package (``PackageDefinitionResponse``); ``None`` for one listed from a project."""
         if self._record is None and self.id is not None:
             self._record = self._data._client.metainfo.get_package(self.id)
+            self._read_at = time.time()
         return self._record
+
+    def refresh(self) -> SchemaPackage:
+        """Forget the stored package and the classes read from its schema file; the next use reads again."""
+        self._record, self._read_at = None, None
+        if self._upload_id is not None and self._path is not None:
+            self._data._schemas.forget(self._upload_id, self._path)
+        return self
 
     @property
     def project(self) -> Project:
@@ -115,10 +122,20 @@ class SchemaPackage(_Bound):
                 return cls
         raise KeyError(f"{self.name} has no section {name!r}; it has {', '.join(c.__name__ for c in self.sections)}.")
 
+    def status(self) -> ProcessingStatus:
+        """NOMAD's processing result for the schema file: ``SUCCESS`` or ``FAILURE`` with NOMAD's messages."""
+        entry = self.entry
+        entry._read_metadata()
+        metadata = entry.metadata
+        status = metadata["process_status"] if "process_status" in metadata else None
+        errors = metadata["processing_errors"] if "processing_errors" in metadata else []
+        return ProcessingStatus(status or "UNKNOWN", tuple(str(e) for e in errors or ()))
+
     def describe(self) -> Description:
         facts = [("project", self.project.id), ("file", self.path)]
         if self.id:
             facts.append(("definition ID", self.id))
+            facts.append(("read", read_ago(self._read_at)))
         rows = []
         for cls in self.sections:
             definition = cls.m_def
@@ -133,12 +150,24 @@ class SchemaPackage(_Bound):
         return f"<SchemaPackage {self.name!r} in {self.project!r}>"
 
 
+@dataclass(frozen=True)
+class ProcessingStatus:
+    """How NOMAD processed a file: ``status`` (``SUCCESS``, ``FAILURE``…) and NOMAD's ``errors``."""
+
+    status: str
+    errors: tuple[str, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "SUCCESS"
+
+
 class Schema(_Bound):
     """One section definition installed on the deployment: built into NOMAD or added by a plugin.
 
     ``Schema("nomad.datamodel.metainfo.eln.ELNSample", client=client)`` or
-    ``Schema(eln.ELNSample, client=client)``. ``section`` is the typed class (generated, or
-    read from the deployment for a plugin); ``json_schema()`` is NOMAD's JSON Schema of it
+    ``Schema(eln.ELNSample, client=client)``. ``section`` is the class installed locally (nomad-lab or
+    the plugin's distribution); ``json_schema()`` is NOMAD's JSON Schema of it
     (``schemas:read``). Schemas of a project's own schema files are in ``project.schemas``.
     """
 
@@ -147,20 +176,19 @@ class Schema(_Bound):
     def __new__(cls, target: object, /, *, client: NomadClient | None = None) -> Schema:
         data = _data_for(client, target, "Schema")
         name = _qualified_name(target)
-        key = ("schema", name)
-        schema = data._objects.get(key)
-        if schema is None:
+        def make() -> Schema:
             schema = object.__new__(cls)
             schema._data, schema.name, schema._documents = data, name, {}
-            data._objects[key] = schema
-        return schema  # type: ignore[return-value]
+            return schema
+
+        return data._intern(("schema", name), make)
 
     @property
     def section(self) -> type:
-        """The typed class for this definition."""
+        """The locally installed class for this definition; ``SchemaNotFoundError`` if it is not installed."""
         from ._metainfo import section_class
 
-        cls = section_class(self.name) or self._data._plugins.lookup(self.name)
+        cls = section_class(self.name)
         if cls is None:
             from ..exceptions import SchemaNotFoundError
 
@@ -176,6 +204,11 @@ class Schema(_Bound):
                 self.name, unit_value=unit_value, section_subtypes=section_subtypes,
                 property_subtypes=property_subtypes)
         return self._documents[key]
+
+    def refresh(self) -> Schema:
+        """Forget the JSON Schema documents read so far; the next ``json_schema()`` reads again."""
+        self._documents.clear()
+        return self
 
     @property
     def definition_id(self) -> str | None:

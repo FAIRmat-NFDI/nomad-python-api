@@ -82,6 +82,8 @@ chaining from the client. Both give **the same object**:
 | `Project.create(client=client, name=…, files=…)` | `client.data.create_project(name=…, files=…)` | A new project |
 | `Project.list(client=client)` | `client.data.projects()` | Your projects |
 | `Entry(entry_id, client=client)` | `client.data.entry(entry_id)` | An entry |
+| `Entry.get(entry_id, client=client, schema=ELNSample)` | `client.data.entry(entry_id).data_as_model(ELNSample)` | The same entry, `data` checked and typed |
+| `Entry.create(project=project, data=…, file_name=…, schema=…)` | `project.create_entry(…, file_name=…, schema=…)` | A new entry from your data |
 | `Entries(client=client)`, `Entries(client=client, owner="public")` | `client.data.entries`, `client.data.search(owner="public")` | A search |
 | `Dataset("DS1", client=client)`, `Dataset.create(client=client, name=…)` | `client.data.datasets["DS1"]`, `client.data.datasets.create(…)` | A dataset |
 | `Datasets(client=client)` | `client.data.datasets` | Your datasets |
@@ -494,6 +496,47 @@ client and its credential. Only the IDs are carried over.
 The example prints `UP1 False`: same ID, a different object, because it belongs to the
 other client. Rebinding to a client for a different deployment raises `ValueError`,
 because IDs are only valid where they were issued.
+
+## Long sessions { #long-sessions }
+
+Objects keep what they read, so a notebook open for hours still shows the deployment
+and schemas as they were when first read. Refresh when something may have changed on
+the server, such as a plugin installed on the Oasis or a schema file published again.
+
+=== "Everything the client read"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_refresh_all"
+    ```
+
+    Output:
+
+    ```text
+    2.0.1
+    2.0.1
+    ```
+
+    `data.refresh()` sends no request itself: the deployment (`/info`), every `Schema`
+    and `SchemaPackage`, and the classes read from projects' schema files are read again
+    on their next use. Projects, entries and datasets keep their data, so unsaved changes
+    to an entry are never lost; refresh those one by one.
+
+=== "One object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_objects_guide.py:objects_refresh_one"
+    ```
+
+    Output:
+
+    ```text
+    just now
+    relax/vasprun.xml
+    ```
+
+    `Deployment`, `Project`, `Entry` and `Dataset` read again at once; `Schema`,
+    `SchemaPackage` and `RawDir` forget and read again on their next use.
+    `describe()` of the deployment and of a schema package shows when it was read.
 
 ## How objects relate to the operations { #objects-and-operations }
 

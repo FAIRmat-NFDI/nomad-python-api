@@ -15,17 +15,24 @@ from nomad.metainfo import MProxy, MSection, Section as SectionDefinition
 from nomad.metainfo.metainfo import MetainfoError
 from nomad.metainfo.util import MSubSectionList
 
+from ._compat import warn_untyped, warn_version
 from ._metainfo import section_class
 
 if TYPE_CHECKING:
     from .._describe import Description
-    from ._objects import Entry
+    from ._entry import Entry
 
 Section = MSection
 SectionList = MSubSectionList
 ArchiveReference = MProxy
 
-_SECTIONS = ("metadata", "results", "run", "workflow2", "data", "definitions")
+def archive_slots() -> dict[str, Any]:
+    """The archive's top-level slots as the *installed* model defines them, read at call time.
+
+    nomad-lab declares the core slots (``data``, ``results``, ``workflow2``…), adds ``run`` only
+    when ``runschema`` is installed, and a plugin may add its own (``WKlogic``) at import.
+    """
+    return dict(EntryArchive.m_def.all_sub_sections)
 
 
 class SdkContext(Context):
@@ -48,9 +55,13 @@ class SdkContext(Context):
             )
         target = self._entry._data.entry(entry_id)
         target._upload_id = upload_id or target._upload_id
-        if not target.archive._loaded and not target.archive._complete:
-            target.archive.m_load("*")
-        return target.archive.native
+        return _LazyArchive(target.archive)            # loads only the slot a reference points into
+
+    def cache_archive(self, url: str, archive: Any) -> None:
+        super().cache_archive(url, archive)
+        if isinstance(archive, _LazyArchive):
+            # References are written back by looking up the target's real archive object.
+            self.urls[archive._root.native] = url
 
     def load_raw_file(
         self, path: str, upload_id: str, installation_url: str, url: str | None = None
@@ -132,7 +143,7 @@ class ArchiveRoot:
         return name not in self._absent
 
     def __dir__(self) -> list[str]:
-        return sorted({*super().__dir__(), *_SECTIONS, "m_load", "m_to_dict", "m_resolve", "native", "project"})
+        return sorted({*super().__dir__(), *archive_slots(), "m_load", "m_to_dict", "m_resolve", "native", "project"})
 
     def m_load(self, *items: Any) -> ArchiveRoot:
         """Load complete top-level branches, or ``'*'`` for the complete archive."""
@@ -155,7 +166,9 @@ class ArchiveRoot:
                 "Use entry.archive.project(...) for a detached narrow projection."
             )
         everything = required == "*"
-        wanted = set(_SECTIONS if everything else full)
+        wanted = set(archive_slots() if everything else full)
+        if "data" in wanted and "definitions" in archive_slots():
+            wanted.add("definitions")      # data may use classes defined in the same file (#/definitions/...)
         wanted.difference_update(self._loaded | self._absent)
         if not everything and not wanted:
             return self
@@ -177,7 +190,16 @@ class ArchiveRoot:
         return EntryArchive.m_from_dict(result.archive, m_context=SdkContext(self._entry))
 
     def _store(self, archive: dict[str, Any], *, wanted: set[str], complete: bool) -> None:
-        for name, value in archive.items():
+        data = self._entry._data
+        warn_version(data)
+        slots = archive_slots()
+        # Definitions first: data in the same file may refer to them (``m_def: "#/definitions/..."``).
+        for name, value in sorted(archive.items(), key=lambda item: item[0] != "definitions"):
+            if name not in slots:
+                # nomad-lab silently drops keys its model lacks; keep them, and say which plugin is missing.
+                self._raw[name] = value
+                warn_untyped(data, name, slot=True)
+                continue
             try:
                 self._native.m_update_from_dict({name: value})
             except (LookupError, MetainfoError, NotImplementedError):
@@ -185,6 +207,9 @@ class ArchiveRoot:
                 # be represented as its original Python class. Preserve its wire
                 # mapping explicitly instead of synthesizing a look-alike class.
                 self._raw[name] = value
+                m_def = value.get("m_def") if isinstance(value, dict) else None
+                if isinstance(m_def, str):
+                    warn_untyped(data, m_def)
         present = set(archive)
         self._loaded.update(present)
         for name in present:
@@ -251,6 +276,32 @@ class ArchiveRoot:
     def __repr__(self) -> str:
         loaded = ", ".join(sorted(self._loaded)) or "nothing yet"
         return f"<Archive of entry {self._entry.id}: loaded {loaded}>"
+
+
+class _LazyArchive:
+    """What a reference resolves against: another entry's archive, loading only the slot it points into.
+
+    nomad-lab resolves ``…/archive/<entry>#/run/0/calculation/-1`` by calling ``m_resolve`` on the
+    loaded root; here that loads ``run`` alone instead of the whole archive.
+    """
+
+    __slots__ = ("_root",)
+
+    def __init__(self, root: ArchiveRoot) -> None:
+        self._root = root
+
+    @property
+    def definitions(self) -> Any:
+        # Read by nomad-lab before resolving; only report what is already loaded (never a request).
+        return self._root._native.definitions if "definitions" in self._root._loaded else None
+
+    def m_resolve(self, path: str, *args: Any, **kwargs: Any) -> Any:
+        return self._root.m_resolve(path)
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self._root, name)
 
 
 def describe_data(section: MSection, *, inherited: bool = True, depth: int = 0) -> Description:

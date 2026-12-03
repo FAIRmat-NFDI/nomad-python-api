@@ -8,7 +8,7 @@ from nomad.datamodel.data import EntryData
 from nomad.metainfo import MSection, Quantity
 from runschema.calculation import Calculation
 
-from nomad_python_api.data import ArchiveModelBinding, DataModelBinding, Entry
+from nomad_python_api.data import DataModelBinding, Entry
 from nomad_python_api.exceptions import DataModelMismatchError
 from nomad_python_api import NomadClient
 from nomad_python_api.identity import BearerTokenCredential
@@ -41,28 +41,23 @@ def test_entry_data_as_model_reports_mapping_definition(client, monkeypatch):
     assert caught.value.actual == "institute.schema.Measurement"
 
 
-def test_model_bindings_delegate_to_entry_and_preserve_identity(client, monkeypatch):
+def test_injected_schema_and_bindings_preserve_identity(client, monkeypatch):
     value = EntryData()
-    archive = EntryArchive(data=value)
-    entry = Entry("E1", client=client)
     monkeypatch.setattr(Entry, "data", property(lambda self: value))
-    monkeypatch.setattr(type(entry.archive), "m_load", lambda self, *items: self)
-    monkeypatch.setattr(type(entry.archive), "native", property(lambda self: archive))
+    entry = Entry("E1", client=client)
 
     data_binding = DataModelBinding(EntryData)
-    archive_binding = ArchiveModelBinding[EntryArchive](data_binding)
-
     assert data_binding.bind(entry) is value
     assert entry.data_as_model(data_binding) is value
-    assert archive_binding.bind(entry) is archive
-    assert entry.archive_as_model(archive_binding) is archive
+    assert Entry.get("E1", client=client, schema=EntryData) is entry        # one object per ID
+    assert Entry.get("E1", client=client, schema=data_binding) is entry
+    with pytest.raises(DataModelMismatchError):
+        Entry.get("E1", client=client, schema=Calculation)
 
 
 def test_model_bindings_reject_non_native_models():
     with pytest.raises(TypeError, match="native NOMAD"):
         DataModelBinding(dict)
-    with pytest.raises(TypeError, match="data_model"):
-        ArchiveModelBinding(dict)
 
 
 def test_generated_binding_accepts_same_qualified_native_definition(client, monkeypatch):

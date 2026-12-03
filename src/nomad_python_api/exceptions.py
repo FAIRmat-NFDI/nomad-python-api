@@ -13,6 +13,7 @@ __all__ = [
     "DatasetNotFoundError",
     "DatasetRequestError",
     "DefinitionNotFoundError",
+    "DeploymentVersionWarning",
     "SchemaNotFoundError",
     "EntryNotFoundError",
     "EntryRequestError",
@@ -35,7 +36,9 @@ __all__ = [
     "RawFileNotFoundError",
     "RateLimitError",
     "ReauthenticationRequiredError",
+    "ProcessingFailedError",
     "SchemaMismatchError",
+    "UntypedDataWarning",
     "ScopeNotAllowedError",
     "ScopeNotGrantedError",
     "TransportError",
@@ -55,9 +58,11 @@ class MissingOptionalDependencyError(NomadError, ImportError):
     def __init__(self, feature: str, extra: str) -> None:
         self.feature = feature
         self.extra = extra
+        hint = (" (NOMAD's foundation only), or \"nomad-python-api[data]\" for NOMAD's concepts and "
+                "Central's simulation schemas" if extra == "core" else "")
         super().__init__(
             f"{feature} requires the optional {extra!r} dependencies. "
-            f"Install them with: pip install \"nomad-python-api[{extra}]\""
+            f"Install them with: pip install \"nomad-python-api[{extra}]\"{hint}"
         )
 
 
@@ -301,6 +306,21 @@ class SchemaNotFoundError(DefinitionNotFoundError):
     _guidance = "Check the full class name; the deployment may not have the plugin installed (deployment.plugins)."
 
 
+class ProcessingFailedError(NomadError):
+    """NOMAD could not process a file the SDK wrote (a schema, an entry, or saved changes).
+
+    ``errors`` are NOMAD's own messages. The file stays in the project so it can be
+    inspected, fixed, or deleted.
+    """
+
+    def __init__(self, mainfile: str, entry_id: str | None, errors: list[str]) -> None:
+        self.mainfile = mainfile
+        self.entry_id = entry_id
+        self.errors = errors
+        detail = "; ".join(errors) if errors else "no details reported"
+        super().__init__(f"NOMAD could not process {mainfile}: {detail}")
+
+
 class SchemaMismatchError(NomadError, TypeError):
     """A class in your ``schemas.py`` does not match the schema NOMAD has for it."""
 
@@ -308,3 +328,18 @@ class SchemaMismatchError(NomadError, TypeError):
         self.name = name
         self.problems = problems
         super().__init__(f"{name} does not match its schema in NOMAD: " + "; ".join(problems))
+
+
+class UntypedDataWarning(UserWarning):
+    """Data names a class that is not installed locally, so it is read without its typed class.
+
+    Issued once per class and client. Install the plugin distribution that provides
+    the class (``deployment.compatibility()`` lists them) and import it.
+    """
+
+
+class DeploymentVersionWarning(UserWarning):
+    """The deployment runs another NOMAD release line (major.minor) than the installed nomad-lab.
+
+    Issued once per client, on the first archive read after ``/info`` was read.
+    """

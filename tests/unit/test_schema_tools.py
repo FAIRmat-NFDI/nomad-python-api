@@ -44,13 +44,14 @@ def test_generate_combines_exact_plugin_import_and_custom_schema(tmp_path):
     assert generated.LabSample.m_def.name == "LabSample"
     assert generated.XRDScan.m_def.all_sub_sections["peaks"].repeats
     assert generated.UP1_Data.model is generated.LabSample
-    assert generated.UP1_Archive.data_model is generated.UP1_Data
+    assert not hasattr(generated, "UP1_Archive")                  # only the data binding is generated
     assert "theta_x" not in generated.LabSample.m_def.all_quantities
     stub = output.with_suffix(".pyi").read_text(encoding="utf-8")
     ast.parse(stub)
     assert "UP1_Data: DataModelBinding[LabSample]" in stub
-    assert "UP1_Archive: ArchiveModelBinding[UP1Archive]" in stub
+    assert "ArchiveModelBinding" not in stub and "UP1_Archive" not in stub
     assert "peaks: Sequence[Peak] | None" in stub
+    assert "sample: ReferenceTo[LabSample] | None" in stub
 
 
 def test_generate_rejects_overwrite_and_invalid_sources(tmp_path):

@@ -96,3 +96,23 @@ def test_describe_texts(client, server):
     assert vasp["plugin"] == "electronicparsers" and vasp["file name"] == ".*[^/]*xml[^/]*"
     assert deployment.parsers.describe().group("Parsers")[3].kind == "built in"
     assert deployment.plugins["runschema"].describe().group("Entry points")[0].kind == "schema_package"
+
+
+def test_contents_are_checked_like_nomad_only_at_the_start():
+    from nomad_python_api.data._deployment import MATCHING_SIZE, Parser
+
+    parser = Parser(None, {"name": "parsers/x", "mainfile_name_re": r".*\.out", "mainfile_contents_re": "MARK"})
+    assert parser.matches("a.out", contents="MARK" + "x" * 10)
+    late = "x" * MATCHING_SIZE + "MARK"                       # beyond what NOMAD reads
+    assert not parser.matches("a.out", contents=late)
+    assert not parser.matches("a.out", contents=late.encode())
+    assert parser._pattern("mainfile_contents_re") is parser._pattern("mainfile_contents_re")   # compiled once
+
+
+def test_an_invalid_deployment_pattern_never_matches():
+    from nomad_python_api.data._deployment import Parser
+
+    parser = Parser(None, {"name": "parsers/broken", "mainfile_name_re": "([unclosed"})
+    with pytest.warns(RuntimeWarning, match="not a valid pattern"):
+        assert not parser.matches("a.out")
+    assert not parser.matches("b.out")                        # warned once, still no match

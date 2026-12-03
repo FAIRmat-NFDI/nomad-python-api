@@ -21,7 +21,9 @@ flowchart TB
     Client[NomadClient] --> Resources[Data / Project / Entry / EntryQuery]
     Resources --> Ops[REST operation groups]
     Resources --> Archive[ArchiveRoot]
+    Resources --> Navigation[SectionContext / universal resolve]
     Archive --> Native[EntryArchive and MSection from nomad-lab]
+    Navigation --> Native
     Resources --> TypeGate[Entry data/archive model binding]
     TypeGate --> Native
     Native --> Core[Core NOMAD definitions]
@@ -39,6 +41,7 @@ flowchart TB
 | Optional stub generator | Static declarations for explicitly imported classes | Runtime models or server code loading |
 | Local schema bundle tool | Exact plugin imports and trusted local Metainfo files | Remote code discovery or implicit schema merging |
 | Model bindings | Static narrowing plus native identity validation | Copies, coercion, or synthetic plugin inheritance |
+| Navigation façade | Paths, containment, locators, reverse queries, and typed resolution | Monkey-patching or replacing native sections |
 
 ## Native model contract
 
@@ -73,11 +76,64 @@ packages. Runtime behavior remains owned by NOMAD and the plugin.
 `DataModelBinding[T]` packages that gate as a dependency-injection value. A generated
 binding matches a deployment-created class by qualified definition plus a stable
 field-shape fingerprint; direct class arguments retain strict `isinstance` identity.
-`ArchiveModelBinding[T]` optionally carries a data binding and asks `ArchiveRoot` to
-load every top-level branch before returning its native `EntryArchive`. Generated
-`.pyi` files may refine the archive's `data` attribute for the editor; runtime class
-identity remains `nomad.datamodel.EntryArchive`. Binding shorthand delegates back to
-the entry, so both call forms share one validation and cache path.
+
+## Foundation and injected schemas { #foundation }
+
+The SDK depends only on the metamodel and the archive root; every other model is
+injected or installed by the user.
+
+| Layer | In the SDK's code |
+| --- | --- |
+| Metamodel (`MSection`, `Quantity`, `SubSection`, `Reference`) | Everything generic: navigation, `A` paths, `find(type=)`, `show_path`, validation |
+| Archive root (`EntryArchive` slots) | `data/_archive.py::archive_slots()` reads the slots of the *installed* model at call time |
+| NOMAD concepts, Central plugins | Never assumed: `run` is an explicit property that raises when `runschema` is absent; `_metainfo._initialize_supported_packages` loads Central plugins only if installed |
+| User models | Injected (`schema=`), installed plugins, or project schema files |
+
+Packaging: `[core]` = nomad-lab only; `[data]` = `[core]` + Central's three schema
+plugins (pinned). A subprocess test (`tests/unit/test_schema_injection.py`) hides the
+plugins and their entry points and checks that the SDK imports none of them.
+
+**Slots.** Explicit properties (`data`, `results`, `workflow2`, `measurement`,
+`tabular_tree`, `definitions`, `run`) and `Entry.__getattr__` share `Entry._slot`:
+names are checked against `archive_slots()`; `_`-names never load; a property's
+"absent" `AttributeError` passes through `__getattr__` unchanged; Entry's own members
+win collisions (warned once, `metadata` excepted by design). `prefetch("*")` uses the
+live slot list. A slot the server returns but the local model lacks is kept in
+`ArchiveRoot._raw` with an `UntypedDataWarning` (nomad-lab would drop it silently).
+
+**Injection.** `Entry.get(..., schema=)` checks `data` through `data_as_model`;
+`Entry[T]` is a static parameter only (identity map unchanged). Other slots use
+`entry.section(...)`/`sections(...)`. `A.of(cls)` makes archive paths below `data`
+strict.
+
+**Writes** (`data/_schemas.py::create_entry`, `save_entry_changes`):
+1. resolve `schema` (class, binding, `SchemaPackage` → stored class, `"embed"`);
+2. validate (`data/_validate.py`): dict values (unknown keys, strict kinds via
+   `standard_type()`, units, subsections recursively), instance attributes not in the
+   definition, `EntryData` base for `data`; local vs stored class field by field
+   (`_field_differences`, module-name independent);
+3. serialize with `_data_values`: attached to a temporary `EntryArchive` so internal
+   references get `/data/...`, and references into other connected entries rewritten
+   as `../upload/archive/<entry_id>#<path>` (nomad-lab would write `/data`);
+4. `m_def`: schema-file reference (`SchemaRegistry.reference_for`), `#/definitions/...`
+   for `"embed"`, or the importable class name; script-only classes raise;
+5. upload as JSON or YAML (`ArchiveFormat`, bare names get the suffix);
+6. `check_processed`: entry `process_status`/`processing_errors` → `ProcessingFailedError`.
+
+nomad-lab converts values on attribute assignment and drops unknown constructor
+arguments before the SDK sees them; type strictness therefore applies to dict input,
+and instance checks cover unknown attributes.
+
+**References** load only the slot they point into: `SdkContext.load_archive` returns a
+`_LazyArchive` whose `m_resolve` delegates to `ArchiveRoot.m_resolve` (first path
+segment only); `cache_archive` maps the target's real archive object to its URL so
+writing references back still works. Loading `data` also requests `definitions` (same
+request) so files with embedded definitions resolve.
+
+Workflow graphs stay as they are; generic graph walking is planned for the separate
+`nomad-workflow-api` library, which builds on these public fundamentals: `Entry`
+slots, `client.data.resolve`/`context`/locators, slot-only reference loading, and
+`show_path`.
 
 ## Loading state
 
@@ -112,6 +168,30 @@ SDK conveniences that need network access remain on resources or operation group
 - structure conversion is `client.entries.get_system/download_system`, not `System.download`;
 - workflow traversal is `entry.workflow_graph`, over native workflow tasks.
 
+The public navigation façade adds context without creating a second data model:
+
+```mermaid
+flowchart LR
+    Section[Native MSection] -->|data.context| Context[SectionContext]
+    Context --> Parent[parent / children]
+    Context --> Identity[path / locator / portable reference]
+    Context --> Reverse[referenced_by query]
+    Proxy[Native MProxy or ReferenceTo T] -->|data.resolve| Target[Native target T]
+    Link[Workflow LinkView T] -->|target or data.resolve| Target
+    Target --> Cache[Entry identity map and archive branch cache]
+```
+
+`SectionContext` is deliberately external: upstream classes remain unmodified and
+`context.value is section`. Context construction, containment traversal, paths, and
+locators perform no I/O. Forward resolution may load a target archive. A workflow
+`LinkView` caches its first successful target, while archive reuse remains governed
+by the entry identity map and connected branch cache. Reverse lookup only builds an
+`EntryQuery`; consuming the query performs the server-side search.
+
+Generated local stubs express section-valued quantities as `ReferenceTo[T]`. This is
+static information only; the runtime value is still NOMAD's native `MProxy`, and its
+authenticated resolution is still owned by `SdkContext`.
+
 ## Central and Oasis compatibility
 
 | Case | Representation | Developer action |
@@ -119,8 +199,13 @@ SDK conveniences that need network access remain on resources or operation group
 | Core Central archive | Native `nomad-lab` class | Keep `[data]` pin compatible |
 | Central simulation schemas | Native pinned plugin class | Upgrade with the SDK release |
 | Oasis plugin installed locally | Native Oasis class | Install the deployment-matching wheel |
-| Oasis plugin absent | Mapping | Use raw fields or install the wheel |
+| Oasis plugin absent | Mapping, plus one `UntypedDataWarning` per class | Use raw fields or install the wheel |
 | Stored custom schema | Native `Package`/definition class when resolvable | Keep its schema entry accessible |
+
+`deployment.compatibility()` (`data/_compat.py`) compares `/info` (NOMAD version, plugin
+packages) with the installed distributions by major.minor release line. Reading data
+warns once per client (`DeploymentVersionWarning`) when an already read `/info` reports
+another release line; neither warning sends a request.
 
 Oasis developers should publish a versioned plugin wheel with the deployment and test
 it against this SDK. Forking the SDK is reserved for REST-contract changes; schema
@@ -140,6 +225,33 @@ redirect, retry, response-size, and streaming controls.
 - Response-size, phase-timeout, and overall-deadline controls stay in the pipeline.
 - Large raw/archive downloads stream to atomic temporary files.
 - No persistent cache stores credentials or private archive payloads.
+- In-memory caches never expire on their own; `client.data.refresh()` forgets the
+  deployment and schema caches, and each object has `refresh()`.
+
+Request counts are fixed by `tests/unit/test_request_counts.py`:
+
+| Pattern | Requests |
+| --- | --- |
+| `project.entries.prefetch("run", page_size=20)` over 45 entries, then reading every entry's `run` | 3 |
+| `entry.run[0]`, then `.calculation[0]`, then `.program` | 1 |
+| `Deployment` members and `describe()` | 1 (`/info`) |
+| `schema.json_schema()` twice, then `definition_id` | 1 |
+
+`tools/live/check_science_paths.py` measures time and requests for one public VASP
+entry on a real deployment (read-only, not in CI). On NOMAD Central 2.0.1 (2 December
+2026, entry `wCi9PHPpdVboKDh0uEWzRVOvdF_a`, 45 atoms):
+
+| Step | Requests | Time |
+| --- | --- | --- |
+| `run[0].system[0]` (loads the whole `run` branch) | 1 | 3.0 s |
+| `run[0].calculation[-1].energy.total` afterwards | 0 | < 0.01 s |
+| `results.material` | 1 | 0.2–1.8 s |
+| `workflow2` | 1 | 0.1–0.7 s |
+| Structure as CIF (`/systems`) | 1 | 0.5 s |
+| `deployment.compatibility()` | 1 | 1.3 s (about 0.8 s scanning installed distributions) |
+
+Loading a whole branch dominates; for many entries use page prefetch, and for narrow
+analysis `entry.archive.project(...)`.
 
 ## Security
 
@@ -150,10 +262,15 @@ redirect, retry, response-size, and streaming controls.
 - References remain bound to the client's complete API endpoint.
 - Cross-deployment resolution is explicit and uses another client.
 - Unknown fields do not mutate native classes.
+- Parser patterns from `/info` are compiled once; contents are matched only against the
+  first 12,000 bytes, as NOMAD does. An invalid pattern never matches.
+- Constructors go through `Data._intern` under one lock, so threads share one object per ID.
+- Live-run reports (`LIVE_*.md`) are git-ignored: they contain account identifiers.
 
 ## Verification
 
 The unit suite asserts exact upstream class identity, native package round-trips,
 reference caching, branch/projection behavior, and mapping fallback. Documentation
-snippets execute against the stateful fake deployment. Packaging verification must
+snippets execute against the stateful fake deployment. `data/_objects.py` was split
+into `_data.py` (`Data`, identity map, `_Bound`), `_project.py` and `_entry.py`. Packaging verification must
 cover both a base-only environment and an environment with `[data]` installed.

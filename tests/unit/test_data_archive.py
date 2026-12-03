@@ -44,6 +44,30 @@ def test_native_section_locator_round_trip(client, server):
     assert SectionLocator.model_validate_json(locator.model_dump_json()) == locator
 
 
+def test_native_section_context_keeps_identity_and_navigates_without_loading(client, server):
+    entry = client.data.entry("E1")
+    calculation = entry.run[0].calculation[0]
+    node = client.data.context(calculation)
+
+    assert node.value is calculation
+    assert node.native is calculation
+    assert node.path == "/run/0/calculation/0"
+    assert node.entry is entry
+    assert node.project.id == "UP1"
+    assert node.parent is not None and node.parent.value is entry.run[0]
+    assert client.data.resolve(calculation.system_ref) is entry.run[0].system[1]
+    assert client.data.resolve(node.reference) is calculation
+
+
+def test_native_section_context_rejects_non_sections_and_detached_sections(client):
+    from runschema.system import System
+
+    with pytest.raises(TypeError, match="native NOMAD MSection"):
+        client.data.context({"run": []})
+    with pytest.raises(ValueError, match="SDK entry context"):
+        client.data.context(System())
+
+
 def test_locator_rejects_other_deployment(client):
     locator = SectionLocator(
         identity={"deployment": "https://other.example/api/v1", "upload_id": "UP1", "entry_id": "E1"},
@@ -184,10 +208,11 @@ def test_absent_sections_are_remembered_and_star_completes(client, server):
     assert "data" not in entry.archive and "data" not in entry.archive
     with pytest.raises(AttributeError, match="has no 'data' section"):
         entry.data
-    assert archive_calls(server) == [{"data": "*"}]
+    both = {"data": "*", "definitions": "*"}           # data may use classes defined in the same file
+    assert archive_calls(server) == [both]
     entry.prefetch("*")
     entry.prefetch("results")
-    assert archive_calls(server) == [{"data": "*"}, "*"]
+    assert archive_calls(server) == [both, "*"]
 
 
 def test_refresh_forgets_archive(client, server):

@@ -22,6 +22,6 @@ Typed search fields expose their native quantity or section definition:
 --8<-- "tests/snippets/data/test_discover.py:discover_field"
 ```
 
-For an Oasis, compare `GET /info` plugin metadata with the packages installed in the
-current environment. A server plugin being listed does not mean its Python package is
-installed locally.
+For an Oasis, a plugin listed by the deployment is not necessarily installed in your
+Python environment. `deployment.compatibility()` compares the two and tells you what
+to install; see [Check compatibility](plugins.md#compatibility).

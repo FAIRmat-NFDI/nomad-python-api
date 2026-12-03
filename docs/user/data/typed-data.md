@@ -1,150 +1,267 @@
-# Native typed data
+# Foundation and your models
 
-The SDK does not redefine NOMAD Metainfo. With the `data` extra installed, archive
-values are instances of the classes supplied by `nomad-lab` and its schema plugins.
+The SDK holds NOMAD's **foundation**; you bring **your models**. Everything the SDK does
+with data — navigation, units, references, search by type, checks before writing —
+works from the foundation, so it works the same for NOMAD's own models, Central's
+plugins, an Oasis plugin, or classes you wrote yesterday.
 
-```bash
-pip install "nomad-python-api[data]"
+## The layers { #layers }
+
+```mermaid
+flowchart TB
+    META["Metamodel: MSection, Section, Quantity, SubSection, Reference, Package"]
+    ROOT["Archive root: EntryArchive and its slots (data, results, workflow2, ...)"]
+    CONCEPTS["NOMAD concepts: EntryData, Entity/Activity base sections, Workflow/Task/Link, ELN"]
+    PLUGINS["Central plugins: runschema (run), simulationworkflowschema, nomad_simulations"]
+    YOURS["Your models: an Oasis plugin, a project's schema file, classes in your script"]
+    META --> ROOT --> CONCEPTS --> PLUGINS
+    CONCEPTS --> YOURS
+    META --> YOURS
 ```
 
-This keeps identity exact: a calculation returned by the SDK is the same
-`runschema.calculation.Calculation` class that a NOMAD plugin imports.
+| Layer | Examples | Where it comes from |
+| --- | --- | --- |
+| Metamodel | `MSection`, `Quantity`, `SubSection`, `Reference` | nomad-lab |
+| Archive root | `EntryArchive` with `data`, `results`, `workflow2`, `metadata`, `definitions` | nomad-lab |
+| NOMAD concepts | `EntryData`, `CompositeSystem`, `Process`, `Measurement`, `Workflow`, `ELNSample` | nomad-lab |
+| Central plugins | `runschema.run.Run`, `simulationworkflowschema.SinglePoint` | `nomad-python-api[data]` |
+| Your models | `ZeissSample(CompositeSystem)`, `Run2(Run)`, `WKlogic(MSection)` | your Oasis plugin, schema file, or script |
+
+Every model, at every layer, is written in the metamodel. That is why one SDK handles
+all of them: it only asks a section what quantities, subsections, and references it has.
+
+## Choose what to install { #install }
+
+| Install | You get |
+| --- | --- |
+| `pip install nomad-python-api` | REST operations only; archive data as JSON |
+| `pip install "nomad-python-api[core]"` | The foundation (metamodel, archive root, NOMAD concepts); bring your own models |
+| `pip install "nomad-python-api[data]"` | The foundation plus Central's simulation plugins (`run`, typed workflows) |
+
+`[core]` and `[data]` both install nomad-lab, which always contains its concepts; `[core]`
+only leaves out Central's plugins. See
+[Schemas, parsers, and Python imports](schemas-parsers.md#install) for the full matrix.
 
 ## Who owns each type? { #ownership }
 
-The distribution name used by `pip` and the package imported by Python are not always
-the same. Import scientific models from their owning NOMAD package; import REST and
-resource operations from `nomad_python_api`.
+Import scientific models from their owning package; import REST and resource
+operations from `nomad_python_api`.
 
 | Python import | Installed distribution | Owns |
 | --- | --- | --- |
-| `nomad.*` | `nomad-lab` | `EntryArchive`, Metainfo, core data, results, ELN, base sections, and core workflows |
-| `runschema.*` | `nomad-schema-plugin-run` | Simulation runs, systems, methods, and calculations |
-| `simulationworkflowschema.*` | `nomad-schema-plugin-simulation-workflow` | Simulation workflows such as `SinglePoint` and `GeometryOptimization` |
-| `nomad_simulations.*` | `nomad-simulations` | The newer simulation-domain schema |
-| An institute package | The matching Oasis plugin wheel | Deployment-specific schema classes and normalizers |
-| `nomad_python_api.*` | `nomad-python-api` | Authentication, REST calls, resource objects, paging, queries, caching, streaming, and errors |
+| `nomad.*` | `nomad-lab` (`[core]`, `[data]`) | Metamodel, `EntryArchive`, `results`, ELN, base sections, core workflows |
+| `runschema.*` | `nomad-schema-plugin-run` (`[data]`) | Simulation runs, systems, methods, calculations |
+| `simulationworkflowschema.*` | `nomad-schema-plugin-simulation-workflow` (`[data]`) | `SinglePoint`, `GeometryOptimization`, … |
+| `nomad_simulations.*` | `nomad-simulations` (`[data]`) | The newer simulation schema |
+| Your package | Your Oasis plugin | Your sections and normalizers |
+| `nomad_python_api.*` | `nomad-python-api` | Authentication, REST, resource objects, queries, caching, checks |
 
 ```python
 --8<-- "tests/snippets/data/test_typed_models.py:model_packages"
 ```
 
-Import `nomad.datamodel` before standalone schema packages in application startup.
-It initializes NOMAD's core Metainfo packages and avoids plugin import-order problems.
+There is intentionally no SDK model namespace: the module path tells readers and type
+checkers whether a class comes from NOMAD, a Central plugin, or your Oasis.
 
-```python
---8<-- "tests/snippets/data/test_typed_models.py:typed_classes"
+## Where your model lives in an entry { #slots }
+
+An entry's archive has fixed **slots**; your model fills one of them.
+
+```
+entry
+├── data        ← EntryData: ELN, custom schemas, your Oasis models
+├── results     ← NOMAD's summary (search index)
+├── workflow2   ← Workflow and its subclasses
+├── run         ← runschema's Run (only with [data])
+└── WKlogic     ← a slot your Oasis plugin adds (see below)
 ```
 
-## Import classes directly { #isinstance }
+| Access | Slots |
+| --- | --- |
+| Explicit, documented properties | `entry.data`, `entry.results`, `entry.workflow2`, `entry.measurement`, `entry.tabular_tree`, `entry.definitions`, `entry.run` |
+| Generic, for any slot a plugin adds | `entry.WKlogic` — names are read from the installed model when you use them |
+| With an injected class | `entry.section("WKlogic", schema=WKlogic)`, `entry.sections("run", schema=Run2)` |
+
+Below the slot, every step is defined by your model: `entry.data.peaks[0].position`,
+`entry.run[0].convergence[0].reached`, `entry.WKlogic.chains[0].target.formula`.
+`entry.metadata` is the entry's search metadata; the archive's own `metadata` section is
+`entry.archive.metadata`.
+
+## Inject your schema { #inject }
+
+Pass the class you expect; the SDK checks the entry against it and types the result.
+
+=== "Object"
+
+    ```python
+    --8<-- "tests/snippets/data/test_custom_schemas.py:custom_get"
+    ```
+
+=== "Dependency injection"
+
+    ```python
+    --8<-- "tests/snippets/data/test_foundation.py:found_di"
+    ```
+
+`Entry.get("…", client=client, schema=ELNSample)` returns the same object as
+`Entry("…", client=client)` — one per ID — typed `Entry[ELNSample]`, so the editor and
+mypy know `entry.data` is an `ELNSample`. A different class raises
+`DataModelMismatchError`. A generated `DataModelBinding` is accepted too and compares
+fields, so a local copy of a deployment's class works when the fields match.
+
+**What the editor knows without stubs:** every SDK operation, its parameters and
+return types; which class `entry.data` is (from `schema=`); the class's field names.
+Field *value* types need generated stubs ([Optional editor stubs](plugins.md#editor-stubs)).
+
+For the whole archive in one request, add `prefetch="*"`; `entry.archive.native` is
+then NOMAD's own `EntryArchive`, for functions that expect one:
 
 ```python
---8<-- "tests/snippets/data/test_typed_models.py:typed_import"
+--8<-- "tests/snippets/data/test_plugins.py:complete_archive"
 ```
 
-There is intentionally no SDK model namespace. The module path tells readers and type
-checkers whether a class comes from NOMAD core, a Central schema package, or an Oasis
-plugin.
+## Bring your model { #your-models }
 
-## Automatic access for installed schemas { #automatic }
+Three ways to model, all handled the same way by the SDK.
 
-When a matching local schema package is installed, the simplest form is to use the
-archive branch directly:
+### On NOMAD's concepts { #concepts }
 
-```python
---8<-- "tests/snippets/data/test_plugins.py:automatic_data"
-```
+A sample is an `Entity`, annealing and XRD are `Activity`s, and a `Workflow` links
+them. NOMAD's base sections then give names, dates, and links, and your normalizers
+compute derived values.
 
-`entry.data` is the native NOMAD section selected by the archive's `m_def`. The SDK
-does not add a `vasp`, `custom`, or other wrapper purely because a package has that
-name. Attribute access therefore follows the real archive structure. If the archive
-contains a `measurement` subsection, use `data.measurement.value`; if `value` is a
-direct quantity, use `data.value`.
+=== "The plugin's schema"
 
-Use `entry.data_as_model(Model)` when a notebook, application, or IDE should state the
-expected concrete class explicitly:
+    ```python
+    --8<-- "tests/snippets/data/fixtures/oasis_plugins/zeiss_lab/schema.py"
+    ```
 
-```python
-from institute_plugin.schema import VaspZeissMeasurement
+=== "Build and normalize"
 
-data: VaspZeissMeasurement = entry.data_as_model(VaspZeissMeasurement)
-print(data.theta_x)
-```
+    ```python
+    --8<-- "tests/snippets/data/test_foundation.py:found_zeiss_build"
+    ```
 
-`data_as_model` performs an identity check on the already-loaded native section. It does
-not merge two unrelated classes, download plugin code, or create a second SDK model.
-Passing a class uses strict native `isinstance` identity. A generated
-`DataModelBinding` instead validates the qualified `m_def` and a stable fingerprint
-of its bases, quantities, units, shapes, and subsections. This allows the deployment's
-project-created native class to be returned under the structurally matching local
-stub type while rejecting schema drift.
-For a custom Oasis schema, the plugin may provide a model directly, generate one
-from trusted local Metainfo definitions, or expose a composed adapter. The returned
-model must still mirror the archive's actual `m_def` and subsection paths.
+    Output:
 
-If no matching local package is installed, the SDK preserves the wire data. Use the
-generic path API when the path is already known:
+    ```text
+    True True
+    20190.0 kelvin * minute
+    ['3.1358 Å', '1.9202 Å']
+    ```
 
-```python
-theta_x = entry.at("#/data/instrument/theta_x")
-```
+=== "Write and read with the SDK"
 
-This mode is useful for inspection, but it cannot provide reliable IDE completion.
+    ```python
+    --8<-- "tests/snippets/data/test_foundation.py:found_zeiss_sdk"
+    ```
 
-## Type the complete archive { #archive-model }
+    Output:
 
-Use a generated `ArchiveModelBinding` when one local type should describe both the
-standard archive branches and a custom `data` section:
+    ```text
+    Wafer W-03 120.0 nanometer
+    2
+    ```
 
-```python
-from up1_schema import UP1_Archive
+    `sample=sample_entry.data` is written as a reference to the sample entry
+    (`../upload/archive/<id>#/data`), so NOMAD and the SDK follow it later.
 
-entry = client.data.entry("ENTRY_ID_FROM_NOMAD")
-archive = entry.archive_as_model(UP1_Archive)
+### Extending a Central plugin { #subclasses }
 
-print(archive.run[0].calculation[-1].energy.total.value)
-print(archive.data.peaks[0].position)
-```
+Subclasses fill NOMAD's existing places: a `Run2` is stored in `run`, a `Calc2` in
+`run.calculation`, and anything that works with `Run`/`Calculation` finds them.
 
-Unlike branch-at-a-time `entry.archive`, this call intentionally reads the complete
-archive. Static completeness must not confuse an unfetched branch with an absent
-branch. The result is the cached native `EntryArchive`, not the SDK's lazy facade and
-not a generated copy. Use `entry.run`, `entry.data`, and `entry.archive.project(...)`
-when bounded branch or narrow-projection I/O matters more than a complete typed view.
+=== "The plugin's schema"
 
-Bindings are ordinary dependency-injection values. A pipeline may accept one without
-knowing the institute schema:
+    ```python
+    --8<-- "tests/snippets/data/fixtures/oasis_plugins/sim_lab/schema.py"
+    ```
 
-```python
-def peak_positions(entries, archive_binding):
-    for entry in entries:
-        archive = archive_binding.bind(entry)
-        yield [peak.position for peak in archive.data.peaks]
-```
+=== "Read"
+
+    ```python
+    --8<-- "tests/snippets/data/test_foundation.py:found_sim"
+    ```
+
+    Output:
+
+    ```text
+    Run2 True True
+    Calc2 True relax-1
+    ```
+
+### From the metamodel only { #metamodel }
+
+An Oasis may invent its own concepts — here `Chain` and `Mths`, inheriting nothing from
+NOMAD — and add a top-level slot `WKlogic` next to `data` and `workflow2`.
+
+=== "The plugin's schema"
+
+    ```python
+    --8<-- "tests/snippets/data/fixtures/oasis_plugins/wk_lab/schema.py"
+    ```
+
+=== "Read"
+
+    ```python
+    --8<-- "tests/snippets/data/fixtures/oasis_plugins/wk_demo.py:wk_read"
+    ```
+
+    Output:
+
+    ```text
+    door logic
+    a*x+b
+    exp(-t/tau) 0.7
+    {'WKlogic': {'chains': {'weight': '*'}}}
+    ```
+
+=== "Show the path"
+
+    ```python
+    --8<-- "tests/snippets/data/fixtures/oasis_plugins/wk_demo.py:wk_show_path"
+    ```
+
+    Output:
+
+    ```text
+    entry E_wk (project UPW)
+    /WKlogic  WKlogic  (wk_lab.schema.WKlogic)
+      /WKlogic/chains/0  Chain  (wk_lab.schema.Chain)
+        target -> ../upload/archive/E_wk2#/WKlogic/methods/0  =  Mths at /WKlogic/methods/0
+    ```
+
+Navigation, units, references across entries, `A` paths, checks, and writing all work.
+What NOMAD itself cannot do for such concepts is *interpret* them: its workflow view and
+`results` summary know `Workflow`, `Entity`, `Activity` — not `Chain`. The more of your
+model builds on NOMAD's concepts, the more NOMAD shows for it.
+
+## Reading and writing { #read-write }
+
+| | Your machine needs | The deployment needs |
+| --- | --- | --- |
+| Reading typed data | Your model installed or imported | — |
+| Writing data | Your model | The model too: the plugin installed there, or a schema file in a project (`project.schemas.create`) |
+
+When the model is missing on your machine, data is kept as a plain mapping and an
+`UntypedDataWarning` names the plugin to install. When it is missing on the deployment,
+writing raises `ProcessingFailedError` with NOMAD's message. See
+[Custom schemas and ELN data](custom-schemas.md) for writing.
 
 ## Definitions, inheritance, and units { #schema }
 
-Every section uses NOMAD's `m_def`; quantities and subsections are available through
-`all_quantities` and `all_sub_sections`. Values with units use NOMAD's Pint registry.
+Every section has NOMAD's `m_def`; quantities and subsections are in `all_quantities`
+and `all_sub_sections`. Values with units use NOMAD's Pint registry.
 
 ```python
 --8<-- "tests/snippets/data/test_typed_models.py:typed_definition"
 ```
 
-Unset quantities follow native Metainfo semantics and are `None`.
+Unset quantities follow NOMAD's semantics and are `None`.
 
 ```python
 --8<-- "tests/snippets/data/test_typed_models.py:typed_unset"
 ```
-
-## Central and Oasis behavior
-
-| Deployment data | Local package available | SDK result |
-| --- | --- | --- |
-| NOMAD core | `nomad-lab` from `[data]` | Native `nomad.datamodel` class |
-| Known simulation schema | Matching plugin wheel from `[data]` | Native plugin class |
-| Oasis plugin | Institution's compatible wheel installed | Native Oasis plugin class |
-| Oasis plugin | Wheel absent or incompatible | Explicit wire mapping; no look-alike class |
 
 ```python
 --8<-- "tests/snippets/data/test_typed_models.py:typed_unknown"
@@ -152,21 +269,6 @@ Unset quantities follow native Metainfo semantics and are `None`.
 
 !!! warning "Match the deployment"
 
-    An Oasis should publish its plugin wheel and version constraints. Install the
-    version matching that deployment. The SDK never downloads and executes Python
-    code from a remote server.
-
-## Why this boundary matters
-
-```mermaid
-flowchart LR
-    REST[Archive JSON from NOMAD] --> SDK[SDK loading and cache]
-    SDK --> META[EntryArchive.m_from_dict]
-    META --> CORE[nomad-lab native classes]
-    META --> PLUGIN[Installed plugin native classes]
-    META --> RAW[Mapping when class unavailable]
-```
-
-The SDK owns authenticated I/O, caching, selections, and resource identity. NOMAD and
-the installed plugin distributions own schema definitions, deserialization,
-inheritance, references, validation, and units.
+    An Oasis should publish its plugin and version. Install the version the deployment
+    runs; `client.data.deployment.compatibility()` tells you what differs. The SDK
+    never downloads or executes Python code from a server.

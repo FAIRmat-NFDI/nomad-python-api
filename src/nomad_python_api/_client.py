@@ -84,14 +84,14 @@ class NomadClient:
 
     @property
     def data(self) -> Data:
-        """Connected typed data objects (requires ``nomad-python-api[data]``)."""
+        """Connected typed data objects (requires ``nomad-python-api[core]`` or ``[data]``)."""
         if self._data is None:
             try:
                 from nomad import metainfo as _nomad_metainfo  # noqa: F401
             except ImportError as exc:
                 from .exceptions import MissingOptionalDependencyError
 
-                raise MissingOptionalDependencyError("client.data", "data") from exc
+                raise MissingOptionalDependencyError("client.data", "core") from exc
             from .data import Data
 
             self._data = Data._make(self)
