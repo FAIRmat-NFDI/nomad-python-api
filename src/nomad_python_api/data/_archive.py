@@ -194,6 +194,8 @@ class ArchiveRoot:
     def __contains__(self, name: object) -> bool:
         if not isinstance(name, str):
             return False
+        if name.startswith(("m_", "a_")) and name not in archive_slots():
+            return False                    # NOMAD's bookkeeping and annotations are not archive sections
         self.m_load(name)
         return name not in self._absent
 
@@ -253,6 +255,10 @@ class ArchiveRoot:
         local = has_local_classes(data)
         # Definitions first: data in the same file may refer to them (``m_def: "#/definitions/..."``).
         for name, value in sorted(archive.items(), key=lambda item: item[0] != "definitions"):
+            if name.startswith(("m_", "a_")) and name not in slots:
+                # NOMAD's own bookkeeping (``m_ref_archives``: archives the data refers to) and annotations,
+                # never data; nomad-lab skips them too. Not untyped data, so no warning.
+                continue
             if name not in slots:
                 # nomad-lab silently drops keys its model lacks; keep them, and say which plugin is missing.
                 self._raw[name] = value
@@ -268,7 +274,7 @@ class ArchiveRoot:
                 m_def = value.get("m_def") if isinstance(value, dict) else None
                 if isinstance(m_def, str):
                     warn_untyped(data, m_def)
-        present = set(archive)
+        present = {name for name in archive if name in slots or not name.startswith(("m_", "a_"))}
         self._loaded.update(present)
         for name in present:
             value = getattr(self._native, name, None)

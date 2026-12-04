@@ -99,7 +99,9 @@ names are checked against `archive_slots()`; `_`-names never load; a property's
 "absent" `AttributeError` passes through `__getattr__` unchanged; Entry's own members
 win collisions (warned once, `metadata` excepted by design). `prefetch("*")` uses the
 live slot list. A slot the server returns but the local model lacks is kept in
-`ArchiveRoot._raw` with an `UntypedDataWarning` (nomad-lab would drop it silently).
+`ArchiveRoot._raw` with an `UntypedDataWarning` (nomad-lab would drop it silently). Top-level `m_`/`a_` keys
+(`m_ref_archives`, NOMAD's cache of referenced archives; annotations) are NOMAD's bookkeeping, as in
+nomad-lab's own `m_update_from_dict`: skipped without a warning and not reported by `in`.
 
 **Injection.** `Entry.get(..., schema=)` checks `data` through `data_as_model`;
 `Entry[T]` is a static parameter only (identity map unchanged). Other slots use

@@ -29,6 +29,10 @@ ARCHIVES = {
                        "instrument": {"theta_x": 12.5},
                        "measurements": [{"value": 42.0}]}},
     "E9": {"run": [{"program": {"name": "other upload"}}]},
+    "E4": {"workflow2": {"name": "with bookkeeping"},
+           "m_ref_archives": {"../upload/archive/E2": {"workflow2": {"name": "second"}}},
+           "a_eln": {"hide": ["x"]},
+           "processing_logs": [{"event": "parsed", "level": "INFO"}]},
 }
 
 
@@ -322,3 +326,19 @@ def test_project_changes(client, server):
 def test_sections_are_not_picklable_through_entry(client, server):
     with pytest.raises(TypeError, match="cannot be pickled"):
         pickle.dumps(client.data.entry("E1"))
+
+
+def test_nomad_bookkeeping_keys_are_not_untyped_data(client, server):
+    """``m_ref_archives`` and ``a_`` keys are NOMAD's own; only a real section the model lacks warns."""
+    import warnings
+
+    entry = client.data.entry("E4")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        entry.archive.m_load("*")
+    messages = [str(w.message) for w in caught]
+    assert not any("m_ref_archives" in m or "a_eln" in m for m in messages)
+    assert any("processing_logs" in m for m in messages)                 # a section this nomad-lab lacks
+    assert entry.archive.workflow2.name == "with bookkeeping"
+    assert "m_ref_archives" not in entry.archive and "a_eln" not in entry.archive
+    assert "m_ref_archives" not in entry.archive.m_to_dict()
