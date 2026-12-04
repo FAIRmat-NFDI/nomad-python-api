@@ -69,13 +69,18 @@ def _add_connection_options(parser: Any) -> None:
                              "tokens are never passed on the command line")
 
 
-def _client(options: argparse.Namespace) -> Any:
+def _client(options: argparse.Namespace, *, anonymous: bool = False) -> Any:
+    """A client with the token from the environment; without one, anonymous when ``anonymous`` allows it."""
     from . import NomadClient
     from ._core._endpoint import _PRODUCTION
-    from .identity import BearerTokenCredential
+    from .identity import AnonymousCredential, BearerTokenCredential
 
     token = os.environ.get(options.token_env, "").strip()
     if not token:
+        if anonymous:
+            print(f"{options.token_env} is not set: reading the deployment's public information without logging in.",
+                  file=sys.stderr)
+            return NomadClient(credential=AnonymousCredential(endpoint=options.url or _PRODUCTION))
         raise ValueError(f"Set the environment variable {options.token_env} to an access token for the deployment.")
     return NomadClient(credential=BearerTokenCredential(token, endpoint=options.url or _PRODUCTION))
 
@@ -105,7 +110,7 @@ def _remote_source(options: argparse.Namespace) -> tuple[Any, str | None] | None
 
 def _run_remote(options: argparse.Namespace, source: tuple[Any, str | None]) -> int:
     """``nomad-api schema generate --definition-id/--entry/--project/--reference``: SchemaPackage.to_module()."""
-    from .schema_tools import enable_schema_cache
+    from .schema_tools import enable_schema_cache, schema_cache_is_permanent, schema_cache_pth
 
     value, path = source
     with _client(options) as client:
@@ -124,10 +129,12 @@ def _run_remote(options: argparse.Namespace, source: tuple[Any, str | None]) -> 
     if options.cache:
         folder = enable_schema_cache(permanent=False)
         module = Path(written[0]).stem
-        if _confirm(f"Make nomad_schemas importable in every new Python process of this environment "
-                    f"(writes nomad_schemas.pth to site-packages)?", options.yes):
-            enable_schema_cache(permanent=True)
+        if schema_cache_is_permanent():
             print(f"Import it with: from nomad_schemas.{module} import ...")
+        elif _confirm(f"Make nomad_schemas importable in every new Python process of this environment? "
+                      f"This writes {schema_cache_pth()} with the line {folder}", options.yes):
+            enable_schema_cache(permanent=True)
+            print(f"Wrote {schema_cache_pth()}. Import it with: from nomad_schemas.{module} import ...")
         else:
             print(f"Not made permanent; in Python call nomad_python_api.schema_tools.enable_schema_cache() "
                   f"before: from nomad_schemas.{module} import ... ({folder})")
@@ -136,7 +143,7 @@ def _run_remote(options: argparse.Namespace, source: tuple[Any, str | None]) -> 
 
 def _run_plugins(options: argparse.Namespace) -> int:
     """``nomad-api plugins sync``: Deployment.sync_plugins()."""
-    with _client(options) as client:
+    with _client(options, anonymous=True) as client:        # /info is public; a private Oasis needs the token
         deployment = client.data.deployment
         plan = deployment.sync_plugins(only=options.only or (), dry_run=True, requirements=options.requirements,
                                        allow_unconfirmed=options.allow_unconfirmed)

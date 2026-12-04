@@ -30,6 +30,7 @@ HTTP endpoints.
     | [`BearerTokenCredential`](#bearer-token-credential) | Class | Supplies an existing PAT or Keycloak access token. |
     | [`BrowserCredential`](#browser-credential) | Class | Signs in through the system browser and manages the token session. |
     | [`PasswordCredential`](#password-credential) | Class | Signs in using the deployment's password grant. |
+    | [`AnonymousCredential`](#anonymous-credential) | Class | No login: reads what the deployment shows everyone. |
     | [`IdentityOperations`](#identity-operations) | Operation group class | Provides account lookup and operation metadata through `client.identity`. |
     | [`Account`](#account) and [`OperationInfo`](#operation-info) | Data classes | Represent an account and registered operation metadata. |
     | [`User`](#user) | Pydantic model | Holds an account profile for local use and export. |
@@ -63,7 +64,7 @@ NomadClient(
 
 | Keyword-only parameter | Type | Required or default | Description |
 | --- | --- | --- | --- |
-| `credential` | `BearerTokenCredential`, `BrowserCredential`, or `PasswordCredential` | **Required** | Supplies the access token and selects the deployment. |
+| `credential` | `BearerTokenCredential`, `BrowserCredential`, `PasswordCredential`, or `AnonymousCredential` | **Required** | Supplies the access token and selects the deployment. |
 | `enforced_scopes` | `Iterable[Scope]` or `None` | `None` | Local policy, checked before any sign-in or request. The client takes an immutable snapshot of the supplied scopes. It never changes what the token grants. See [Access and scopes](access.md#enforced-scopes). |
 | `ca_bundle` | `str`, `PathLike[str]`, or `None` | `None` | Path to a trusted PEM CA bundle for API calls. With `None`, HTTPX uses its default trust bundle. |
 | `pool_limits` | [`ConnectionLimits`](#connection-limits) or `None` | `None` | Connection limits for this client. `None` uses the settings class defaults. |
@@ -234,6 +235,21 @@ Use a trusted HTTPX client with certificate verification enabled. Its hooks can 
 If a response hook calls `raise_for_status()` on the original NOMAD response, the SDK raises the corresponding HTTP exception, such as `AuthorizationError` for HTTP `403` or `RateLimitError` for HTTP `429`. A status error for a separate request made by the hook, or another dispatch or hook failure, raises `TransportError`. In those cases the original request may already have reached NOMAD. The SDK reserves `PoolTimeoutError` for connection waits it can classify as unsent.
 
 ## Authentication { #credential-reference .api-reference-section }
+
+### AnonymousCredential class { #anonymous-credential }
+
+Import from `nomad_python_api.identity`. No login: requests carry no `Authorization` header, so
+the deployment answers what it shows everyone, such as `/info` (what `nomad-api plugins sync`
+reads) and published data. Operations that need a login fail with NOMAD's 401 as
+`ClientAuthenticationError`; `granted_scopes` is `None`, so the deployment decides.
+
+```python
+AnonymousCredential(*, endpoint: str = "prod")
+```
+
+| Parameter | Type | Required or default | Description |
+| --- | --- | --- | --- |
+| `endpoint` | `str` | `"prod"` | Keyword-only. Central or a complete HTTPS NOMAD API v1 base URL. |
 
 ### BearerTokenCredential class { #bearer-token-credential }
 

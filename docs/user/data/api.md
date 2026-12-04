@@ -362,7 +362,7 @@ The equivalent CLI is `python -m nomad_python_api.stubs MODULE:CLASS --output DI
 | `register_schema_origin(cls, *, name, upload_id, path, schema_entry_id=None, definition_id=None, endpoint=None)` | Records where a generated class came from; called by generated modules only |
 | `origin_of(cls) -> SchemaOrigin | None` | The recorded origin (`name`, `upload_id`, `path`, `schema_entry_id`, `definition_id`, `endpoint`, `qualified_name`) |
 | `schema_tools.schema_cache_dir()` | The per-user folder for `--cache` modules |
-| `schema_tools.enable_schema_cache(*, permanent=False)` | Makes `nomad_schemas.<name>` importable now; `permanent=True` writes `nomad_schemas.pth` into the environment's site-packages |
+| `schema_tools.enable_schema_cache(*, permanent=False)` | Makes `nomad_schemas.<name>` importable now; `permanent=True` writes `nomad_schemas.pth` into the environment's site-packages (only when missing or pointing elsewhere). `schema_cache_pth()` is that file, `schema_cache_is_permanent()` whether it is in place. The CLI (`schema generate --cache`) shows the file and the line and asks; `--yes` writes without asking, a run that cannot ask does not write |
 
 With an origin, `schema=<Class>` resolves the stored schema (writes reference the schema
 file, also in another project), `Entry.get(..., schema=<Class>)` accepts NOMAD's class built
@@ -1020,7 +1020,7 @@ Each command wraps the Python function in parentheses. Network commands take `--
 
 | Command | Options |
 | --- | --- |
-| `nomad-api plugins sync` (`Deployment.sync_plugins`) | `--only NAME` (repeatable), `--dry-run`, `--yes`, `--requirements FILE`, `--allow-system`, `--allow-unconfirmed` |
+| `nomad-api plugins sync` (`Deployment.sync_plugins`) | `--only NAME` (repeatable), `--dry-run`, `--yes`, `--requirements FILE`, `--allow-system`, `--allow-unconfirmed`. Works without `NOMAD_PAT` (anonymous, `AnonymousCredential`): the deployment's `/info` is public; a private Oasis needs the token |
 | `nomad-api schema generate` (`SchemaPackage.to_module`) | one of `--definition-id ID`, `--entry ENTRY_ID`, `--project UPLOAD_ID --path FILE`, `--reference REF`; `--output FILE.py` or `--cache` (with `--name NAME`, `--yes`); `--binding-name`, `--stubs`, `--force` |
 | `nomad-api schema generate` (`generate_schema_bundle`, local sources) | `--plugin`, `--plugin-path`, `--schema`, `--output`, `--config`, `--root-model`, `--binding-name`, `--stubs`, `--force` |
 | `nomad-api schema generate-full-local` (`generate_full_schema_local`) | `--schema`, `--output`, `--config`, `--stubs`, `--force` |

@@ -143,10 +143,26 @@ def test_cli_plugins_sync_dry_run(server, monkeypatch, capsys):
     assert "runschema" in out and "nomad-schema-plugin-run==1.1.2" in out
 
 
-def test_cli_needs_the_token_in_the_environment(server, monkeypatch, capsys):
+def test_cli_plugins_sync_runs_without_a_token(nomad_http, monkeypatch, capsys):
+    """/info is public: without NOMAD_PAT, plugins sync reads it anonymously (no Authorization header)."""
+    seen = []
+
+    def respond(request):
+        seen.append(request.headers.get("Authorization"))
+        return httpx.Response(200, json=INFO) if request.url.path.endswith("/info") else httpx.Response(404)
+
+    nomad_http.respond = respond
+    monkeypatch.delenv("NOMAD_PAT", raising=False)
+    assert main(["plugins", "sync", "--dry-run", "--only", "runschema"]) == 0
+    captured = capsys.readouterr()
+    assert "nomad-schema-plugin-run==1.1.2" in captured.out and "without logging in" in captured.err
+    assert seen and all(header is None for header in seen)
+
+
+def test_cli_still_needs_the_token_for_schema_generate(server, monkeypatch, capsys):
     monkeypatch.delenv("NOMAD_PAT", raising=False)
     with pytest.raises(SystemExit):
-        main(["plugins", "sync", "--dry-run"])
+        main(["schema", "generate", "--entry", "E1", "--output", "x.py"])
     assert "Set the environment variable NOMAD_PAT" in capsys.readouterr().err
 
 

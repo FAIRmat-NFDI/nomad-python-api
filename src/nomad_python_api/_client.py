@@ -11,7 +11,7 @@ from ._core._pipeline import RequestPipeline
 from ._core._transport import NomadTransport
 from ._network import ConnectionLimits, NetworkTimeouts, RetryPolicy
 from ._scopes import Scope
-from .identity import BearerTokenCredential, BrowserCredential, PasswordCredential
+from .identity import AnonymousCredential, BearerTokenCredential, BrowserCredential, PasswordCredential
 from .identity._operations import IdentityOperations
 from .ownership import OwnershipTransferOperations
 from .datasets import DatasetOperations
@@ -43,7 +43,7 @@ class NomadClient:
     def __init__(
         self,
         *,
-        credential: BearerTokenCredential | BrowserCredential | PasswordCredential,
+        credential: BearerTokenCredential | BrowserCredential | PasswordCredential | AnonymousCredential,
         enforced_scopes: Iterable[Scope] | None = None,
         ca_bundle: str | PathLike[str] | None = None,
         pool_limits: ConnectionLimits | None = None,

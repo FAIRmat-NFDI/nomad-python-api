@@ -362,6 +362,22 @@ def schema_cache_dir() -> Path:
     return base / "schemas"
 
 
+def schema_cache_pth() -> Path:
+    """The ``nomad_schemas.pth`` file that ``enable_schema_cache(permanent=True)`` writes (this environment)."""
+    import sysconfig
+
+    return Path(sysconfig.get_paths()["purelib"]) / "nomad_schemas.pth"
+
+
+def schema_cache_is_permanent() -> bool:
+    """Whether every new Python process of this environment already imports from the schema cache."""
+    pth = schema_cache_pth()
+    try:
+        return pth.read_text(encoding="utf-8").strip() == str(schema_cache_dir())
+    except OSError:
+        return False
+
+
 def enable_schema_cache(*, permanent: bool = False) -> Path:
     """Make ``import nomad_schemas.<name>`` work: now, and with ``permanent=True`` in every new process.
 
@@ -369,15 +385,14 @@ def enable_schema_cache(*, permanent: bool = False) -> Path:
     (Python's standard way to add an import folder); returns the folder that is importable.
     """
     import sys
-    import sysconfig
 
     folder = schema_cache_dir()
     folder.mkdir(parents=True, exist_ok=True)
     if str(folder) not in sys.path:
         sys.path.append(str(folder))
     if permanent:
-        pth = Path(sysconfig.get_paths()["purelib"]) / "nomad_schemas.pth"
-        if not pth.exists() or pth.read_text(encoding="utf-8").strip() != str(folder):
+        pth = schema_cache_pth()
+        if not schema_cache_is_permanent():
             pth.write_text(f"{folder}\n", encoding="utf-8")
     return folder
 

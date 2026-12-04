@@ -129,3 +129,25 @@ def test_in_memory_definitions_with_enum_annotations_write_valid_python(tmp_path
     spec.loader.exec_module(module)
     assert module.Table.m_def.name == "Table"
     assert "'mapping_mode': 'row'" in output.read_text(encoding="utf-8")
+
+
+def test_schema_cache_pth_is_written_once_and_reported(tmp_path, monkeypatch):
+    """enable_schema_cache(permanent=True) writes nomad_schemas.pth only when it is missing or stale."""
+    import sys
+
+    from nomad_python_api import schema_tools
+
+    pth = tmp_path / "site-packages" / "nomad_schemas.pth"
+    pth.parent.mkdir()
+    monkeypatch.setattr(schema_tools, "schema_cache_pth", lambda: pth)
+    monkeypatch.setattr(schema_tools, "schema_cache_dir", lambda: tmp_path / "cache")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    assert not schema_tools.schema_cache_is_permanent()
+    schema_tools.enable_schema_cache()                                   # this process only
+    assert not pth.exists()
+    schema_tools.enable_schema_cache(permanent=True)
+    assert pth.read_text(encoding="utf-8").strip() == str(tmp_path / "cache")
+    assert schema_tools.schema_cache_is_permanent()
+    written = pth.stat().st_mtime_ns
+    schema_tools.enable_schema_cache(permanent=True)                     # already in place: not rewritten
+    assert pth.stat().st_mtime_ns == written

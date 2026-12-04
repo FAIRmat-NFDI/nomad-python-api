@@ -369,7 +369,7 @@ deployment's versions, into the Python environment you run it from.
 === "Command line"
 
     ```bash
-    export NOMAD_PAT=...                                     # never on the command line
+    export NOMAD_PAT=...      # optional: /info is public; a private Oasis needs it (never on the command line)
     nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1 --dry-run
     nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1          # shows, asks, installs
     nomad-api plugins sync --url ... --only hu_lab --yes --requirements requirements-oasis.txt

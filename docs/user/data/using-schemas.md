@@ -28,7 +28,7 @@ you use cached, every entry you read is typed, also without `schema=`.
 === "Command line"
 
     ```bash
-    export NOMAD_PAT=...                                     # the token, never on the command line
+    export NOMAD_PAT=...      # never on the command line; plugins sync also works without it (public /info)
     nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1
     nomad-api schema generate --url https://nomad.example.org/nomad-oasis/api/v1 \
         --entry <an entry that uses the schema> --cache --yes

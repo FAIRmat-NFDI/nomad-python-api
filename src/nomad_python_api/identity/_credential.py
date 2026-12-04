@@ -74,6 +74,34 @@ def _validate_pat_id(pat_id: object) -> str:
     return pat_id
 
 
+class AnonymousCredential:
+    """No login: requests carry no token, so NOMAD answers what it shows everyone.
+
+    For public information such as a deployment's ``/info`` (what ``nomad-api plugins sync`` reads)
+    and published data. Operations that need a login fail with NOMAD's own 401
+    (``ClientAuthenticationError``).
+
+    Args:
+        endpoint: The deployment alias or complete API base URL. Defaults to Central.
+    """
+
+    def __init__(self, *, endpoint: str = "prod") -> None:
+        self._endpoint = normalize_endpoint(endpoint)
+
+    @property
+    def granted_scopes(self) -> frozenset[str] | None:
+        """Unknown: NOMAD decides what an anonymous request may read."""
+        return None
+
+    def _get_token(self, *, endpoint: str, scopes: frozenset[Scope]) -> str:
+        """No token: the request is sent without an Authorization header."""
+        _require_endpoint(self._endpoint, endpoint)
+        return ""
+
+    def __repr__(self) -> str:
+        return f"AnonymousCredential(endpoint={self._endpoint!r})"
+
+
 class BearerTokenCredential:
     """Supply an existing PAT or Keycloak access token for one deployment.
 
