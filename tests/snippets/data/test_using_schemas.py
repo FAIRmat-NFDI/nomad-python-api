@@ -708,3 +708,84 @@ def test_stored_schema_with_subsections_reads_without_local_classes(client):
     client.data._origins.clear()                         # another session: nothing local
     data = Entry(entry.id, client=client).refresh().data
     assert type(data).__name__ == "Stack" and data.layers[0].thickness.magnitude == 1.0
+
+
+def _stack_classes():
+    from nomad.metainfo import MSection, SubSection
+
+    class Layer(MSection):
+        thickness = Quantity(type=float, unit="nm")
+
+    class CoatedLayer(Layer):
+        coating = Quantity(type=str)
+
+    class Stack(EntryData):
+        name = Quantity(type=str)
+        layers = SubSection(sub_section=Layer, repeats=True)
+
+    return Layer, CoatedLayer, Stack
+
+
+def test_saving_changes_writes_nested_references_nomad_resolves(client):
+    """save_changes must not write a nested class as "<file>.CoatedLayer@<id>" (Central cannot resolve it)."""
+    import json
+
+    Layer, CoatedLayer, Stack = _stack_classes()
+    project = Project("UP1", client=client)
+    project.schemas.create(Layer, CoatedLayer, Stack, file_name="stack")
+    entry = Entry.create(project=project, file_name="st",
+                         data=Stack(name="A", layers=[Layer(thickness=1.0), CoatedLayer(thickness=2.0, coating="Au")]))
+    client.data._origins.clear()                                   # another session: NOMAD's classes
+    entry = Entry(entry.id, client=client).refresh()
+    entry.data.name = "A-edited"
+    entry.save_changes()
+    saved = json.loads(project["st.archive.json"].read_text())["data"]
+    assert saved["name"] == "A-edited" and "m_def" not in saved["layers"][0]
+    assert saved["layers"][1]["m_def"].endswith("raw/stack.archive.json#/definitions/section_definitions/1")
+    assert "@" not in json.dumps(saved)
+
+
+def test_a_module_cached_after_reading_is_used_after_refresh(client, cache):
+    Layer, CoatedLayer, Stack = _stack_classes()
+    project = Project("UP1", client=client)
+    project.schemas.create(Layer, CoatedLayer, Stack, file_name="stack")
+    entry = Entry.create(project=project, file_name="st", data=Stack(name="A", layers=[CoatedLayer(thickness=2.0)]))
+    client.data._origins.clear()
+    first = Entry(entry.id, client=client).refresh().data          # nothing local yet: NOMAD's class
+    client.data.schema_package(project, path="stack.archive.json").to_module(cache=True, name="stack_mod")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.stack_mod import CoatedLayer as CachedCoated, Stack as CachedStack
+
+    again = Entry(entry.id, client=client).refresh().data
+    assert not isinstance(first, CachedStack)
+    assert isinstance(again, CachedStack) and isinstance(again.layers[0], CachedCoated)
+
+
+def test_nested_sections_are_the_classes_you_import(client, cache):
+    """A generated module's classes refer to each other: nested data and subclasses are its own classes."""
+    Layer, CoatedLayer, Stack = _stack_classes()
+    project = Project("UP1", client=client)
+    project.schemas.create(Layer, CoatedLayer, Stack, file_name="stack")
+    entry = Entry.create(project=project, file_name="st",
+                         data=Stack(name="A", layers=[Layer(thickness=1.0), CoatedLayer(thickness=2.0)]))
+    client.data._origins.clear()
+    with warnings.catch_warnings(record=True) as caught:                   # nothing local: NOMAD's classes
+        warnings.simplefilter("always")
+        plain = Entry(entry.id, client=client).refresh().data
+    assert type(plain.layers[1]).__name__ == "CoatedLayer"
+    assert not [w for w in caught if "not derived from its definition" in str(w.message)]
+
+    client.data.schema_package(project, path="stack.archive.json").to_module(cache=True, name="stack_mod")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.stack_mod import CoatedLayer as Coated, Layer as Plain, Stack as Cached
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        data = Entry(entry.id, client=client).refresh().data
+    assert isinstance(data, Cached) and type(data.layers[0]) is Plain and type(data.layers[1]) is Coated
+    assert issubclass(Coated, Plain) and all(isinstance(layer, Plain) for layer in data.layers)
+    assert not [w for w in caught if "not derived from its definition" in str(w.message)]

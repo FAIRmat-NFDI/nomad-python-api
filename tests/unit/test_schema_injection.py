@@ -304,3 +304,48 @@ def test_new_data_writes_references_nomad_can_resolve(client, server):
     assert values["best"] == "/data/peaks/1"                          # not "/peaks/1"
     assert values["sample"] == "../upload/archive/E_xrd#/data"        # not "/data" (the new entry itself)
     assert scan.m_parent is None                                      # your section is not moved
+
+
+def test_a_just_processed_file_is_looked_up_again(monkeypatch):
+    """Central can answer 404 for a file right after processing it; the lookup settles first."""
+    from types import SimpleNamespace
+
+    from nomad_python_api.data import _schemas
+    from nomad_python_api.exceptions import RawFileNotFoundError
+
+    monkeypatch.setattr(_schemas.time, "sleep", lambda seconds: None)
+    answers = iter([RawFileNotFoundError("raw.get_rawdir", 404), SimpleNamespace(entry=None),
+                    SimpleNamespace(entry="E-ready")])
+
+    class Project:
+        files = SimpleNamespace(refresh=lambda: None)
+
+        def __getitem__(self, path):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    assert _schemas._processed_entry(Project(), "lab.archive.json") == "E-ready"
+
+    class Missing(Project):
+        def __getitem__(self, path):
+            raise RawFileNotFoundError("raw.get_rawdir", 404)
+
+    with pytest.raises(RawFileNotFoundError):
+        _schemas._processed_entry(Missing(), "lab.archive.json")
+
+
+@pytest.mark.parametrize(("reference", "upload", "path"), [
+    ("../upload/raw/lab.archive.json#/definitions/section_definitions/0", None, "lab.archive.json"),
+    ("../uploads/UP1/raw/sub/lab.archive.json#/definitions/section_definitions/0", "UP1", "sub/lab.archive.json"),
+    # what NOMAD's processing writes back into the data (seen on Central)
+    ("../upload/zuE4tdA5RMq1OKrDP47uMw/raw/lab.archive.json#/definitions/section_definitions/2",
+     "zuE4tdA5RMq1OKrDP47uMw", "lab.archive.json"),
+])
+def test_schema_file_references_in_every_nomad_form(reference, upload, path):
+    from nomad_python_api.data._schemas import CUSTOM_REF, is_custom_reference
+
+    match = CUSTOM_REF.match(reference)
+    assert match and (match["upload"], match["path"]) == (upload, path) and is_custom_reference(reference)
+    assert not is_custom_reference("../upload/archive/E1#/data") and not is_custom_reference("nomad.datamodel.X")

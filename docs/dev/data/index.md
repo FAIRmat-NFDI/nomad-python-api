@@ -222,6 +222,25 @@ includes importing them once), the same as reading with no local classes (≈5 m
 (the GIL; against a real server they overlap network time); after `refresh()` of 1,000 entries
 7 MiB stay: the `Entry` objects and their metadata (re-read by `refresh()`), not the archives.
 
+**Checked against Central (write → read → restart → edit → save).** What the in-process fake did
+not show, and the fake now reproduces:
+- processing rewrites a data file's `m_def` to `../upload/<id>/raw/<file>#...` and adds `m_def_id`;
+  `CUSTOM_REF` follows nomad-lab's `parse_path` grammar (`/uploads?/<id or nothing>/raw/`), and the
+  context's class decisions are forgotten on `refresh()` (`m_def_id` makes nomad-lab ask for every
+  section, also before a module is cached);
+- right after processing, `rawdir` can answer 404 for the new file for 20 s or more;
+  `check_processed` looks again for about 60 s (`_SETTLE_DELAYS`), only after NOMAD reported success;
+- `Package.m_from_dict` leaves base sections and subsections as proxies, and `section_cls` on a
+  proxy builds a new class: nested data was not the module's class, subclasses were not subclasses,
+  and nomad-lab warned "is not derived from its definition". `resolve_definition_proxies`
+  (`data/_metainfo.py`) runs for generated modules, the schema registry, and schema archives the
+  context loads;
+- `save_changes` serialized nested classes with `stable_references` as `<file>.Class@<local id>`,
+  which NOMAD cannot resolve; nested `m_def`s are written as for new data (`_write_nested_m_defs`).
+
+`NomadClient.data` is created under a lock: two threads touching a fresh client could each make a
+`Data`, i.e. two identity maps (the `test_identity_threads` flake).
+
 **Local classes at runtime** (`data/_archive.py`, `local_class_for`): nomad-lab's `from_dict` asks
 `Context.fetch_section(m_def, m_def_id)` before resolving a reference, but only when a section
 carries `m_def_id`. When local classes exist (per-client origins or a cache folder), `_store` marks

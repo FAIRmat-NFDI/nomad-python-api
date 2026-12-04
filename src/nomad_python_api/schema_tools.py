@@ -157,20 +157,21 @@ def _source(
         lines.extend([
             "",
             "from nomad.metainfo import Package as _Package",
+            "from nomad_python_api.data._metainfo import resolve_definition_proxies as _resolve",
             "",
         ])
         lines.append(f"_DOCUMENTS = {pprint.pformat(documents, sort_dicts=False, width=100)}")
         lines.extend([
             "_PACKAGES = []",
             "for _document in _DOCUMENTS:",
-            "    _package = _Package.m_from_dict(_document)",
+            "    _package = _resolve(_Package.m_from_dict(_document))  # its classes refer to each other",
             "    _package.init_metainfo()",
             "    _PACKAGES.append(_package)",
             "    for _definition in _package.section_definitions:",
             "        MODELS[_definition.qualified_name()] = _definition.section_cls",
             f"        if _definition.name in {sorted(name for name, count in counts.items() if count == 1)!r}:",
             "            globals()[_definition.name] = _definition.section_cls",
-            "del _document, _package, _definition, _Package",
+            "del _document, _package, _definition, _Package, _resolve",
         ])
     if origins:
         lines.extend([
@@ -308,6 +309,25 @@ def _is_importable(cls: type[MSection]) -> bool:
         return False
 
 
+_ARCHIVE_ROOTED = "#/definitions/section_definitions/"
+
+
+def _package_rooted(value: Any) -> Any:
+    """A schema file's definitions with references into the archive made references into the package.
+
+    A module rebuilds the file's ``definitions`` as a package of its own, so
+    ``#/definitions/section_definitions/<n>`` (how NOMAD writes and serves them) becomes
+    ``/section_definitions/<n>``; references to other files are kept.
+    """
+    if isinstance(value, dict):
+        return {key: _package_rooted(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_package_rooted(item) for item in value]
+    if isinstance(value, str) and value.startswith(_ARCHIVE_ROOTED):
+        return "/section_definitions/" + value[len(_ARCHIVE_ROOTED):]
+    return value
+
+
 def _plain(document: dict[str, Any]) -> dict[str, Any]:
     """Definitions as plain JSON values, so they can be written into a module as Python literals.
 
@@ -401,7 +421,7 @@ def generate_schema_bundle(
         definitions = document.get("definitions", document) if isinstance(document, dict) else None
         if not isinstance(definitions, dict) or not isinstance(definitions.get("section_definitions"), list):
             raise ValueError("A schema document needs definitions.section_definitions.")
-        documents.append(_plain(definitions))
+        documents.append(_package_rooted(_plain(definitions)))
     imported = _check_conflicts(imported)
     custom_names: list[str] = []
     for document in documents:

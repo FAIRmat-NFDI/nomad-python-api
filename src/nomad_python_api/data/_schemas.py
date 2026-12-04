@@ -13,6 +13,7 @@ import functools
 import json
 import re
 import tempfile
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -26,7 +27,10 @@ if TYPE_CHECKING:
     from ._packages import SchemaPackage
 
 _ID = r"[A-Za-z0-9_-]+"
-CUSTOM_REF = re.compile(rf"^(?:\.\./upload|\.\./uploads/(?P<upload>{_ID}))/raw/(?P<path>[^#]+)#(?P<fragment>.*)$")
+# A schema file's section, as NOMAD writes it: "../upload/raw/<file>#..." (this project),
+# "../uploads/<id>/raw/..." (another), and "../upload/<id>/raw/..." (what processing writes back);
+# the same grammar as nomad-lab's parse_path ("/uploads?/<id or nothing>/raw/").
+CUSTOM_REF = re.compile(r"^\.\./uploads?/(?:(?P<upload>[\w=-]+)/)?raw/(?P<path>[^#]+)#(?P<fragment>.*)$")
 
 
 class ArchiveFormat(str, enum.Enum):
@@ -77,7 +81,9 @@ class _Package:
                  entry_id: str | None = None) -> None:
         self._data, self.upload_id, self.path, self.entry_id = data, upload_id, path, entry_id
         self.raw = dict(raw)
-        self.native = Package.m_from_dict(dict(raw))
+        from ._metainfo import resolve_definition_proxies
+
+        self.native = resolve_definition_proxies(Package.m_from_dict(dict(raw)))   # classes refer to each other
         self.name = self.native.name or path
 
     def reference(self, index: int, *, relative_to: str | None = None) -> str:
@@ -419,11 +425,37 @@ def _upload_document(project: Project, document: Mapping[str, Any], file_name: s
     return f"{folder.strip('/')}/{file_name}" if folder else file_name
 
 
+_SETTLE_DELAYS = (0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0)     # about 60 s in all (Central has needed > 20 s)
+
+
+def _processed_entry(project: Project, mainfile: str) -> Entry | None:
+    """The entry of a file NOMAD just processed, allowing for its file listing to catch up.
+
+    Right after processing, Central can answer 404 for the new file or list it without its entry
+    for a moment; both are retried briefly before the result counts.
+    """
+    from ..exceptions import RawFileNotFoundError
+
+    for delay in (*_SETTLE_DELAYS, None):
+        try:
+            entry = project[mainfile].entry
+        except RawFileNotFoundError:
+            if delay is None:
+                raise
+            entry = None
+        else:
+            if entry is not None or delay is None:
+                return entry
+        time.sleep(delay or 0.0)
+        project.files.refresh()
+    return None
+
+
 def check_processed(project: Project, mainfile: str) -> Entry:
     """The entry NOMAD made from ``mainfile``; ``ProcessingFailedError`` with NOMAD's messages if it failed."""
     from ..exceptions import ProcessingFailedError
 
-    entry = project[mainfile].entry
+    entry = _processed_entry(project, mainfile)
     if entry is None:
         raise ProcessingFailedError(mainfile, None, ["NOMAD did not create an entry for this file"])
     if entry._archive is not None:              # the file was rewritten: what was read from it is stale
@@ -547,6 +579,21 @@ def _data_values(section: MSection, project: Project) -> dict[str, Any]:
         if holder is not None:
             holder.data = None
     return values
+
+
+def _write_nested_m_defs(section: MSection, values: dict[str, Any], project: Project) -> None:
+    """Write each nested section's ``m_def`` in ``values`` (``section`` serialized) as NOMAD resolves it."""
+    for current in section.m_all_contents():
+        m_def = _nested_m_def(current, section, project)
+        if m_def is None:
+            continue
+        node: Any = values
+        for part in current.m_path().split("/")[2:]:              # below /data
+            node = node[int(part)] if part.isdecimal() else node[part]
+        if m_def == "":
+            node.pop("m_def", None)
+        else:
+            node["m_def"] = m_def
 
 
 def _nested_m_def(current: MSection, root: MSection, project: Project) -> str | None:
@@ -772,6 +819,7 @@ def save_entry_changes(entry: Entry, *, wait: bool = True, timeout: float = 600)
     # project's schema file read into another entry. The root m_def is set below.
     values = entry.data.m_to_dict(stable_references=True)
     values.pop("m_def", None)
+    _write_nested_m_defs(entry.data, values, entry.project)  # stable_references names nested classes "<file>.X@<id>"
     cls = type(entry.data)
     qualified = cls.m_def.qualified_name()
     # Keep the file's own m_def; otherwise the schema-file reference or an installed class's name.

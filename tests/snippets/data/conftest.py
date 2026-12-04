@@ -338,6 +338,21 @@ def _structure_file(atoms, fmt, wrap_mode):
     return ("\n".join(lines) + "\n").encode()
 
 
+def _with_upload_id(value, upload_id):
+    """Data as Central serves it after processing: ``../upload/<id>/raw/...`` m_defs, each with ``m_def_id``."""
+    if isinstance(value, list):
+        return [_with_upload_id(item, upload_id) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _with_upload_id(item, upload_id) for key, item in value.items()}
+    m_def = out.get("m_def")
+    if isinstance(m_def, str) and m_def.startswith("../upload/raw/"):
+        out["m_def"] = f"../upload/{upload_id}/raw/" + m_def.removeprefix("../upload/raw/")
+    if isinstance(out.get("m_def"), str) and "/raw/" in out["m_def"]:
+        out.setdefault("m_def_id", _definition_id(out["m_def"]))   # Central adds the deployment's definition ID
+    return out
+
+
 def _sort_key(value):
     return (value is None, value)
 
@@ -518,6 +533,8 @@ class FakeNomad:
                                     "parser_name": "parsers/archive", "entry_type": entry_type},
                        "results": {"eln": {"sections": [entry_type]}} if entry_type else {},
                        **{k: v for k, v in document.items() if k in kept}}
+            if "data" in archive:                      # like Central: processing names this project in references
+                archive["data"] = _with_upload_id(archive["data"], upload_id)
             self.archives[entry_id] = archive
             self.entries[entry_id] = {
                 "entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile, "parser_name": "parsers/archive",

@@ -273,3 +273,32 @@ __all__ = [
     "sub_definition",
     "sub_kind",
 ]
+
+
+def resolve_definition_proxies(package: Any) -> Any:
+    """Point base sections and subsections of a package built from a document at their definitions.
+
+    ``Package.m_from_dict`` leaves these references as proxies. Reading ``section_cls`` on a proxy
+    makes nomad-lab build a *new* class from the proxy, so a subsection's class and a subclass's
+    base would not be the package's own classes (a nested section would not be an instance of the
+    class you import, and nomad-lab warns that it "is not derived from its definition"). Call this
+    before the first ``section_cls``; a reference that cannot be resolved (a plugin that is not
+    installed) stays a proxy, as before.
+    """
+    from nomad.metainfo import Section
+
+    def resolved(proxy: Any) -> Any:
+        try:
+            return proxy.m_resolved()
+        except Exception:
+            return proxy
+
+    for section in [package, *package.m_all_contents()]:
+        if not isinstance(section, Section):
+            continue
+        if section.base_sections:
+            section.base_sections = [resolved(base) for base in section.base_sections]
+        for sub in section.sub_sections:
+            if sub.sub_section is not None:
+                sub.sub_section = resolved(sub.sub_section)
+    return package

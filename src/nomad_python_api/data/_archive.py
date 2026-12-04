@@ -98,7 +98,13 @@ class SdkContext(Context):
         if target is None:
             raise LookupError(f"{path!r} is not a processed schema entry in project {upload_id}.")
         target.archive.m_load("*")
-        return target.archive.native
+        native = target.archive.native
+        definitions = getattr(native, "definitions", None)
+        if definitions is not None:
+            from ._metainfo import resolve_definition_proxies
+
+            resolve_definition_proxies(definitions)     # classes of the file refer to each other, not to copies
+        return native
 
 
 _LOCAL_MARK = "nomad-python-api:local-class"
@@ -297,6 +303,7 @@ class ArchiveRoot:
             self._raw.clear()
             self._baseline.clear()
             self._native = EntryArchive(m_context=self._context)
+            self._context._local.clear()        # local classes may have changed (a module cached since)
             self._complete = False
 
     def m_to_dict(self) -> dict[str, Any]:
