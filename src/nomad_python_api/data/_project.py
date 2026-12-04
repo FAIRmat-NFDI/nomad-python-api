@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from ..ownership._operations import BoundOwnershipTransferOperations
     from ._admin import Dataset, Members
     from ._schemas import ProjectSchemas
+    from ._schema_input import SchemaInput
     from ._archive import Section
     from ._query import EntryQuery
     from ._files import RawDir, RawFile
@@ -200,7 +201,7 @@ class Project(_Bound):
 
         return ProjectSchemas(self)
 
-    def create_entry(self, data: Any, *, file_name: str, schema: Any = None, format: Any = None,
+    def create_entry(self, data: Any, *, file_name: str, schema: SchemaInput | None = None, format: Any = None,
                      folder: str = "", m_def: str | None = None, strict: bool = True,
                      replace_existing: bool = False, check_deployment: bool = True, wait: bool = True,
                      timeout: float = 600) -> Entry | None:

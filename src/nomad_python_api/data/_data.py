@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from .._client import NomadClient
     from ._admin import Datasets
     from ._deployment import Deployment
+    from ._schema_arg import SchemaCheck
+    from ._schema_input import SchemaInput
     from ._archive import Section, SectionList
     from ._query import EntryQuery
     from ._navigation import ReferenceTo, SectionContext
@@ -149,7 +151,7 @@ class Data:
 
         return CustomSchemas(self)
 
-    def check_schema(self, cls: type, source: Any = None) -> Any:
+    def check_schema(self, cls: type, source: SchemaInput | None = None) -> SchemaCheck:
         """Compare your class with a stored schema field by field: ``.ok`` and ``.differences`` (never raises for a mismatch).
 
         ``source`` is anything ``schema=`` accepts (a definition ID, an entry, a package, a reference,

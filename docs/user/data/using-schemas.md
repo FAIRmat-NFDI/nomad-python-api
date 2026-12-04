@@ -1,47 +1,26 @@
 # Using schemas: every case
 
 Every model the SDK works with — NOMAD's own classes, a plugin's, a schema file in your
-project or in someone else's, a class in your notebook — is used the same way: you pass
-it as `schema=`, or you pass nothing and the SDK finds it. This page walks through each
-situation, from the recommended setup to working with no models installed at all.
+project or in someone else's, a class in your notebook — is used the same way. There are
+three levels; most work needs only the first two.
 
-!!! tip "In short"
+!!! tip "Three levels"
 
-    1. Install the deployment's plugins and cache the schema files you use, once:
-       `nomad-api plugins sync` and `nomad-api schema generate … --cache`.
-    2. After that, reading is typed automatically: `entry.data` is an instance of your plugin
-       or cached class (`isinstance` works), no `schema=`.
-    3. `schema=` is optional. Pass it to check what you read, to give your editor the type,
-       or to say which schema to write with. It takes anything that names a model.
+    1. **[Automatic](#automatic): omit `schema=`.** Install the deployment's plugins and cache
+       the schema files you use, once (`nomad-api plugins sync`, `nomad-api schema generate … --cache`).
+       Then `entry.data` is an instance of your plugin or cached class: `isinstance` works.
+    2. **[Typed](#typed): pass a Python class.** `schema=YourClass` checks what you read, gives
+       your editor the type (`Entry[YourClass]`), and says which schema to write with.
+    3. **[Advanced](#advanced): everything else.** Definition IDs, qualified names, references,
+       entries, packages, plugin scopes, cached-schema lookups, embedding, and data with no model
+       at all. The complete list of `schema=` values is in the
+       [API reference](api.md#schema-values).
 
-## What `schema=` accepts { #schema-values }
+## 1. Automatic: omit `schema=` { #automatic }
 
-| You have | Pass | Writing | Reading | Editor type |
-| --- | --- | --- | --- | --- |
-| A class from nomad-lab or an installed plugin | `schema=ZeissSample` | ✓ fields compared with the deployment's | ✓ | `Entry[ZeissSample]` |
-| A class you stored with `project.schemas.create` | `schema=HisPy` | ✓ | ✓ | `Entry[HisPy]` |
-| A class from a generated or cached module | `schema=LabZeiss` | ✓ | ✓ same file, same fields | `Entry[LabZeiss]` |
-| A class someone handed you as code | `schema=HisPy` | store it first | ✓ when the fields match | `Entry[HisPy]` |
-| NOMAD's definition ID | `schema="9f1e…"` | ✓ | ✓ | `Entry[Any]` |
-| NOMAD's qualified name | `schema="entry_id:<schema entry>.HisPy"` | ✓ | ✓ | `Entry[Any]` |
-| The schema file's entry, or one that uses it | `schema=entry` | ✓ | ✓ | `Entry[Any]` |
-| A schema package | `schema=package` | ✓ | ✓ | `Entry[Any]` |
-| A schema reference | `schema="../uploads/<id>/raw/<file>#/definitions/section_definitions/0"` | ✓ | ✓ | `Entry[Any]` |
-| A class name | `schema="nomad.datamodel.metainfo.eln.ELNSample"` | ✓ | ✓ base classes too | `Entry[Any]` |
-| A plugin | `schema=plugins.zeiss_lab` | ✓ the data's class must be the plugin's | ✓ "data from this plugin" | `Entry[Any]` |
-| A `DataModelBinding` | `schema=LabZeiss_Data` | ✓ | ✓ | `Entry[LabZeiss]` |
-| A class only for this entry | `schema="embed"` | ✓ the class is written into the entry's file | — | — |
+Set the environment up once; afterwards reading needs no `schema=`.
 
-The same values work in `Entry.get`, `Entry.create`, `project.create_entry`,
-`entry.section(name, schema=…)`, `entry.sections(…)`, and `client.data.check_schema`.
-`entries.of_type()` takes classes, definition IDs, and qualified names.
-
-**Identity and version.** NOMAD names a class of a schema file
-`entry_id:<schema entry>.<Name>`: the same short name in two projects is two different
-schemas, and this name tells them apart on one deployment. The *definition ID* is a hash of
-the definition's content, so it also pins the version: change the class and the ID changes.
-
-## 1. Set up once: install and cache { #setup }
+### Set up once: install and cache { #setup }
 
 This is the recommended way. With the deployment's plugins installed and the schema files
 you use cached, every entry you read is typed, also without `schema=`.
@@ -88,9 +67,48 @@ with `--yes` or your answer. `schema generate` downloads definitions only, never
 module records where each class came from. Restart running notebook kernels after
 installing plugins.
 
-## 2. Write new data { #write }
+### Read: the class you have { #read-auto }
 
-### With your own class { #write-own }
+Without `schema=`, `entry.data` is built from the schema the data was written with, as the
+class you have for it:
+
+| You have | `entry.data` is |
+| --- | --- |
+| NOMAD's or a plugin's class, installed | that class |
+| One local class for the stored schema: cached (`schema generate --cache`) or stored in this session (`schemas.create`), the same schema version | that class: `isinstance` and `match` work |
+| Several such classes (your class and a module generated from the same file) | the class you pass as `schema=`; without `schema=`, NOMAD's class from the stored file: the SDK never guesses |
+| A cached class of another version (the schema changed since) | NOMAD's class from the stored file, with a warning once naming the difference ("generate it again … --cache --force") |
+| A cached class with no recorded deployment (older or hand-made modules) | NOMAD's class; pass the class as `schema=` to use it |
+| Nothing local | NOMAD's class from the stored file (read once) |
+
+**Same schema version** means: the same deployment, project, schema file, schema entry and
+section, and the same *definition fingerprint*. The fingerprint hashes what NOMAD's definition
+ID hashes — field names and aliases, types with their enum values, shapes, units, defaults,
+base sections, subsections, inner sections, reference targets — but not where the class lives.
+NOMAD's own ID includes the package path, so a class in your notebook, a generated module, and
+the stored file never share it; the fingerprint is the same for all three when their content
+is. Descriptions and GUI annotations are not part of it: they do not change the data.
+
+```python
+--8<-- "tests/snippets/data/test_using_schemas.py:using_isinstance"
+```
+
+Output:
+
+```text
+True S-1
+a HisPy sample: S-1
+```
+
+Editing and `entry.save_changes()` work the same with your class: the file keeps its
+reference to the stored schema. Your editor still needs `schema=HisPy` (or an annotation) for
+the static type, since a type checker cannot know an entry's schema before reading it.
+
+## 2. Typed: pass a class { #typed }
+
+A Python class as `schema=` is checked against the data and types the result for your editor.
+
+### Write with your own class { #write-own }
 
 Store your class once as a schema file; afterwards `schema=HisPy` (or no `schema=`) finds
 it, in this session, without IDs.
@@ -131,53 +149,7 @@ Draft: NOMAD cannot find test_using_schemas.Draft: it is not part of an installe
   - put the definition into the entry's own file: schema='embed'
 ```
 
-### With someone else's schema { #write-shared }
-
-Data in your project can use a schema file from another project you can read. Pick
-whichever form you have; a dict of values is checked against the stored class, so no
-local files are needed.
-
-=== "No local files"
-
-    ```python
-    --8<-- "tests/snippets/data/test_using_schemas.py:using_no_files"
-    ```
-
-    Output:
-
-    ```text
-    his_py.archive.json 95.0 nanometer
-    his_py.archive.json 95.0 nanometer
-    his_py.archive.json 95.0 nanometer
-    ```
-
-=== "Generated module"
-
-    ```python
-    --8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_module"
-    ```
-
-    ```python
-    --8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_inject"
-    ```
-
-=== "Cached module"
-
-    ```bash
-    nomad-api schema generate --definition-id 9f1e… --cache --name lab
-    ```
-
-    ```python
-    from nomad_schemas.lab import HisPy
-
-    Entry.create(project=mine, data=HisPy(sample_id="S-7"), schema=HisPy, file_name="s_7")
-    ```
-
-The new entry's `m_def` points to the stored file
-(`../uploads/<their project>/raw/his_py.archive.json#/definitions/section_definitions/0`),
-so NOMAD and every reader resolve the same schema.
-
-### With a plugin class { #write-plugin }
+### Write with a plugin class { #write-plugin }
 
 ```python
 --8<-- "tests/snippets/data/test_using_schemas.py:using_plugins"
@@ -227,85 +199,7 @@ ahead with a warning, once per class, that NOMAD decides when it processes the f
 | `SchemaCheckStatus.MISMATCH` | Compared: `differences` lists how | `False` | `SchemaMismatchError` |
 | `SchemaCheckStatus.UNKNOWN` | Not compared: `reason` says why | `False` | ✓, with a warning |
 
-### Embedded in the entry { #write-embed }
-
-`schema="embed"` writes the class into the entry's own file. Use it for one-off data; other
-entries cannot reuse the class. See [Custom schemas](custom-schemas.md).
-
-## 3. Read data { #read }
-
-### Automatically { #read-auto }
-
-Without `schema=`, `entry.data` is built from the schema the data was written with, as the
-class you have for it:
-
-| You have | `entry.data` is |
-| --- | --- |
-| NOMAD's or a plugin's class, installed | that class |
-| One local class for the stored schema: cached (`schema generate --cache`) or stored in this session (`schemas.create`), the same schema version | that class: `isinstance` and `match` work |
-| Several such classes (your class and a module generated from the same file) | the class you pass as `schema=`; without `schema=`, NOMAD's class from the stored file: the SDK never guesses |
-| A cached class of another version (the schema changed since) | NOMAD's class from the stored file, with a warning once naming the difference ("generate it again … --cache --force") |
-| A cached class with no recorded deployment (older or hand-made modules) | NOMAD's class; pass the class as `schema=` to use it |
-| Nothing local | NOMAD's class from the stored file (read once) |
-
-**Same schema version** means: the same deployment, project, schema file, schema entry and
-section, and the same *definition fingerprint*. The fingerprint hashes what NOMAD's definition
-ID hashes — field names and aliases, types with their enum values, shapes, units, defaults,
-base sections, subsections, inner sections, reference targets — but not where the class lives.
-NOMAD's own ID includes the package path, so a class in your notebook, a generated module, and
-the stored file never share it; the fingerprint is the same for all three when their content
-is. Descriptions and GUI annotations are not part of it: they do not change the data.
-
-```python
---8<-- "tests/snippets/data/test_using_schemas.py:using_isinstance"
-```
-
-Output:
-
-```text
-True S-1
-a HisPy sample: S-1
-```
-
-Once you chose a class with `schema=`, `schema=` with *another* class for the same stored
-schema raises `SchemaBindingConflictError`, and so does any switch while the data has
-unsaved changes. Both classes would fit, but the entry's data is one object: switching would
-detach the object you hold, or lose the changes. Unchanged data read without a choice
-(NOMAD's class, or the one local class found) is simply read again as the class you name.
-
-```python
---8<-- "tests/snippets/data/test_using_schemas.py:using_binding_conflict"
-```
-
-Output:
-
-```text
-HisPy -> HisPy False
-test_using_schemas
-```
-
-The message lists the choices: keep the class, save (`entry.save_changes()`) or discard
-(`entry.refresh()`) the changes, then read again with the other class.
-
-Editing and `entry.save_changes()` work the same with your class: the file keeps its
-reference to the stored schema. Your editor still needs `schema=HisPy` (or an annotation) for
-the static type, since a type checker cannot know an entry's schema before reading it.
-
-### With `schema=`, in any form { #read-forms }
-
-```python
---8<-- "tests/snippets/data/test_using_schemas.py:using_read_forms"
-```
-
-Output:
-
-```text
-S-1 S-1 S-1 S-1 S-1 S-1 S-1 S-1
-```
-
-Data that is not what `schema=` names raises `DataModelMismatchError` with both names.
-
-### A class someone handed you { #read-handed-over }
+### Read with a class someone handed you { #read-handed-over }
 
 A copy of a class (same name, same fields) is accepted; `check_schema` compares without
 raising. A copy with other fields raises `SchemaMismatchError` listing the differences.
@@ -339,23 +233,105 @@ raising. A copy with other fields raises `SchemaMismatchError` listing the diffe
 Generate the class instead of copying it (`nomad-api schema generate --entry …`): a
 generated class knows its file and is checked against it exactly.
 
-### Without any model installed { #read-untyped }
+### One entry, one class { #binding }
 
-The data is always readable — by key, by path, or with explicitly raw dot access. Typed
-access explains what to install:
-
-```python
---8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_untyped"
-```
-
-See [When a model is not installed](typed-data.md#not-installed). The archive is also
-available as JSON, as NOMAD sends it:
+Once you chose a class with `schema=`, `schema=` with *another* class for the same stored
+schema raises `SchemaBindingConflictError`, and so does any switch while the data has
+unsaved changes. Both classes would fit, but the entry's data is one object: switching would
+detach the object you hold, or lose the changes. Unchanged data read without a choice
+(NOMAD's class, or the one local class found) is simply read again as the class you name.
 
 ```python
-archive = client.entries.get_archive("E1", required={"data": "*"})   # REST: plain JSON
+--8<-- "tests/snippets/data/test_using_schemas.py:using_binding_conflict"
 ```
 
-## 4. Same name, many schemas { #same-name }
+Output:
+
+```text
+HisPy -> HisPy False
+test_using_schemas
+```
+
+The message lists the choices: keep the class, save (`entry.save_changes()`) or discard
+(`entry.refresh()`) the changes, then read again with the other class.
+
+## 3. Advanced { #advanced }
+
+Every other way to name a schema, for when you have no class: the full list of `schema=` values,
+with what each gives for writing, reading, and the editor, is in the
+[API reference](api.md#schema-values).
+
+**Identity and version.** NOMAD names a class of a schema file
+`entry_id:<schema entry>.<Name>`: the same short name in two projects is two different
+schemas, and this name tells them apart on one deployment. The *definition ID* is a hash of
+the definition's content, so it also pins the version: change the class and the ID changes.
+
+### `schema=` in any form { #read-forms }
+
+```python
+--8<-- "tests/snippets/data/test_using_schemas.py:using_read_forms"
+```
+
+Output:
+
+```text
+S-1 S-1 S-1 S-1 S-1 S-1 S-1 S-1
+```
+
+Data that is not what `schema=` names raises `DataModelMismatchError` with both names.
+
+### Write with someone else's schema { #write-shared }
+
+Data in your project can use a schema file from another project you can read. Pick
+whichever form you have; a dict of values is checked against the stored class, so no
+local files are needed.
+
+=== "No local files"
+
+    ```python
+    --8<-- "tests/snippets/data/test_using_schemas.py:using_no_files"
+    ```
+
+    Output:
+
+    ```text
+    his_py.archive.json 95.0 nanometer
+    his_py.archive.json 95.0 nanometer
+    his_py.archive.json 95.0 nanometer
+    ```
+
+=== "Generated module"
+
+    ```python
+    --8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_module"
+    ```
+
+    ```python
+    --8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_inject"
+    ```
+
+=== "Cached module"
+
+    ```bash
+    nomad-api schema generate --definition-id 9f1e… --cache --name lab
+    ```
+
+    ```python
+    from nomad_schemas.lab import HisPy
+
+    Entry.create(project=mine, data=HisPy(sample_id="S-7"), schema=HisPy, file_name="s_7")
+    ```
+
+The new entry's `m_def` points to the stored file
+(`../uploads/<their project>/raw/his_py.archive.json#/definitions/section_definitions/0`),
+so NOMAD and every reader resolve the same schema.
+
+### Embed the class in the entry { #write-embed }
+
+`schema="embed"` writes the class into the entry's own file. Use it for one-off data; other
+entries cannot reuse the class. See [Custom schemas](custom-schemas.md).
+
+### Same name, many schemas { #same-name }
 
 Two cached modules may both define `HisPy` (two projects, two users, two versions).
 Short names work while they are unique; otherwise name the one you mean:
@@ -390,7 +366,23 @@ entry's ID (`his_py_e_up1`), so two files of the same name never overwrite each 
 Namespace attributes are `Any` for type checkers; import the module
 (`from nomad_schemas.his_py_e_up1 import HisPy`) when you want static types.
 
-## 5. Find and describe schemas { #find }
+### Without any model installed { #read-untyped }
+
+The data is always readable — by key, by path, or with explicitly raw dot access. Typed
+access explains what to install:
+
+```python
+--8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_untyped"
+```
+
+See [When a model is not installed](typed-data.md#not-installed). The archive is also
+available as JSON, as NOMAD sends it:
+
+```python
+archive = client.entries.get_archive("E1", required={"data": "*"})   # REST: plain JSON
+```
+
+## Find and describe schemas { #find }
 
 | Question | Python | Command line |
 | --- | --- | --- |
@@ -412,7 +404,7 @@ The resolver reaches the same package from every starting point:
 --8<-- "tests/snippets/data/test_schemas_anywhere.py:anywhere_resolve"
 ```
 
-## 6. Every command is also Python { #sdk-instead-of-cli }
+## Every command is also Python { #sdk-instead-of-cli }
 
 | Command | Python |
 | --- | --- |
@@ -425,7 +417,7 @@ The resolver reaches the same package from every starting point:
 In Python nothing is installed or written to site-packages unless you pass `yes=True` or
 `permanent=True`. See [Command line](api.md#cli) for every option.
 
-## 7. Options at a glance { #matrix }
+## Options at a glance { #matrix }
 
 | Situation | Write | Read typed | Read untyped | `of_type` | What to install | Static types |
 | --- | --- | --- | --- | --- | --- | --- |

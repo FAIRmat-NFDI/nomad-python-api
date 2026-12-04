@@ -109,7 +109,7 @@ mypy know `entry.data` is an `ELNSample`. A different class raises
 `DataModelMismatchError`. A generated `DataModelBinding` is accepted too and compares
 fields, so a local copy of a deployment's class works when the fields match. `schema=` also
 takes a definition ID, an entry, a schema package, `plugins.<name>`, and more — see
-[Using schemas: every case](using-schemas.md#schema-values).
+[Using schemas: every case](api.md#schema-values).
 
 **What the editor knows without stubs:** every SDK operation, its parameters and
 return types; which class `entry.data` is (from `schema=`); the class's field names.

@@ -82,7 +82,7 @@ See [How data objects work](objects.md#two-ways).
 | `Project.create(*, client, name, files=(), embargo_months=0, wait=True, timeout=600)` | `client.data.create_project(...)` | `uploads:write` |
 | `Project.list(*, client, published=None, limit=None)` | `client.data.projects(...)` | `uploads:read` |
 | `Entry(entry, /, *, client=None)` | `client.data.entry(entry)` | `entry`: an [`EntryLike`](#accepted-inputs) or a `nomad:` entry reference |
-| `Entry.get(entry, /, *, client=None, schema=None, prefetch=())` | `Entry(...)` plus checks | Returns the same object, typed `Entry[T]` for a class `schema=T` (`Entry[Any]` for the other [`schema=` values](using-schemas.md#schema-values)); `data` checked against `schema` (`DataModelMismatchError`, `SchemaMismatchError`, `SchemaBindingConflictError`); `prefetch` loads sections first (`"*"`: all) |
+| `Entry.get(entry, /, *, client=None, schema=None, prefetch=())` | `Entry(...)` plus checks | Returns the same object, typed `Entry[T]` for a class `schema=T` (`Entry[Any]` for the other [`schema=` values](#schema-values)); `data` checked against `schema` (`DataModelMismatchError`, `SchemaMismatchError`, `SchemaBindingConflictError`); `prefetch` loads sections first (`"*"`: all) |
 | `Entry.create(*, project, data, file_name, schema=None, format=None, folder="", m_def=None, strict=True, replace_existing=False, check_deployment=True, wait=True, timeout=600)` | `project.create_entry(data, ...)` | See [Building and changing data](#data-changes); `uploads:write` |
 | `Entries(*, client, owner="visible")` | `client.data.entries`, `client.data.search(owner=…)` | An [`EntryQuery`](#entry-query) |
 | `Dataset(dataset, /, *, client=None)`, `Dataset.create(*, client, name, entries=(), query=None)` | `client.data.datasets[dataset]`, `client.data.datasets.create(...)` | |
@@ -230,7 +230,7 @@ Read an entry's archive as connected sections; see
 | `entry.run` | The `run` slot; exists only with Central's `runschema` plugin (`[data]`), otherwise `AttributeError` naming the install | `entries:read` |
 | `entry.<slot>` | Any other slot the installed model defines (a plugin's own, e.g. `entry.WKlogic`); names are read when used; a misspelled name raises with the defined slots and a suggestion; Entry's own members always win (the slot stays at `entry.archive.<name>`) | `entries:read` |
 | `entry.section(name, *, schema=None)`, `entry.sections(name, *, schema=None)` | One slot, or a repeating slot's items, checked against an injected class (`DataModelMismatchError`); typed by `schema` | `entries:read` |
-| `entry.data_as_model(ModelClassOrBinding)` | Returns `entry.data` checked against the class or binding; what `Entry.get(schema=)` uses | `entries:read` |
+| `entry.data_as_model(ModelClassOrBinding)` | Advanced, supported: returns `entry.data` of an entry you already hold, checked and typed as the class or binding (a variable typed `Entry[Any]`, or a second class later); the main way is `Entry.get(..., schema=)`, which uses it | `entries:read` |
 | `entry.prefetch(*items)` | Reads complete top-level branches (`"run"`, `"results"`) or `"*"` into the connected native archive. Use `entry.archive.project(A.… )` for a detached narrow projection. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
 | `entry.referenced_by(*, path=None, owner="visible")` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry, optionally at one absolute archive path | `entries:read` |
@@ -575,6 +575,35 @@ See [Custom schemas and ELN data](custom-schemas.md).
 Define local/plugin classes with NOMAD's normal `m_def = Section(...)`, `Quantity(...)`,
 and `SubSection(...)` declarations. The SDK has no separate annotation schema language.
 
+### `schema=` values { #schema-values }
+
+Everything `schema=` accepts, as one public type: `SchemaInput` (`from nomad_python_api.data
+import SchemaInput`). A class or a `DataModelBinding` gives `Entry[YourClass]`; the other forms
+name a schema without a Python class and give `Entry[Any]`; a value that names no schema (a
+number, say) is a type error.
+
+| You have | Pass | Writing | Reading | Editor type |
+| --- | --- | --- | --- | --- |
+| A class from nomad-lab or an installed plugin | `schema=ZeissSample` | ✓ fields compared with the deployment's | ✓ | `Entry[ZeissSample]` |
+| A class you stored with `project.schemas.create` | `schema=HisPy` | ✓ | ✓ | `Entry[HisPy]` |
+| A class from a generated or cached module | `schema=LabZeiss` | ✓ | ✓ same file, same fields | `Entry[LabZeiss]` |
+| A class someone handed you as code | `schema=HisPy` | store it first | ✓ when the fields match | `Entry[HisPy]` |
+| NOMAD's definition ID | `schema="9f1e…"` | ✓ | ✓ | `Entry[Any]` |
+| NOMAD's qualified name | `schema="entry_id:<schema entry>.HisPy"` | ✓ | ✓ | `Entry[Any]` |
+| The schema file's entry, or one that uses it | `schema=entry` | ✓ | ✓ | `Entry[Any]` |
+| A schema package | `schema=package` | ✓ | ✓ | `Entry[Any]` |
+| A schema reference | `schema="../uploads/<id>/raw/<file>#/definitions/section_definitions/0"` | ✓ | ✓ | `Entry[Any]` |
+| A class name | `schema="nomad.datamodel.metainfo.eln.ELNSample"` | ✓ | ✓ base classes too | `Entry[Any]` |
+| A plugin | `schema=plugins.zeiss_lab` | ✓ the data's class must be the plugin's | ✓ "data from this plugin" | `Entry[Any]` |
+| A `DataModelBinding` | `schema=LabZeiss_Data` | ✓ | ✓ | `Entry[LabZeiss]` |
+| A class only for this entry | `schema="embed"` | ✓ the class is written into the entry's file | — | — |
+
+The same values work in `Entry.get`, `Entry.create`, `project.create_entry`,
+`entry.section(name, schema=…)`, `entry.sections(…)`, and `client.data.check_schema`.
+`entries.of_type()` takes classes, definition IDs, and qualified names.
+
+The guide walks through when to use which: [Using schemas](using-schemas.md#advanced).
+
 ### Building and changing data { #data-changes }
 
 | Member | Description |
@@ -588,7 +617,7 @@ and `SubSection(...)` declarations. The SDK has no separate annotation schema la
 | `Entry.create` parameter | Description |
 | --- | --- |
 | `data` | A section instance, or a dict of values (needs `schema`) |
-| `schema` | Anything that names a model ([every value](using-schemas.md#schema-values)): a section class (built-in, plugin, generated, or stored with `project.schemas.create`), a `DataModelBinding`, a `SchemaPackage`, an `Entry`, a definition ID, a schema reference, `entry_id:<schema entry>.<Name>`, a class name, `plugins.<name>`, or `"embed"` (the class and the classes it uses are written into the same file). Your local class is compared field by field with the stored one. Omitted for a class stored with `schemas.create` in this session: that schema |
+| `schema` | Anything that names a model, typed `SchemaInput` ([every value](#schema-values)): a section class (built-in, plugin, generated, or stored with `project.schemas.create`), a `DataModelBinding`, a `SchemaPackage`, an `Entry`, a definition ID, a schema reference, `entry_id:<schema entry>.<Name>`, a class name, `plugins.<name>`, or `"embed"` (the class and the classes it uses are written into the same file). Your local class is compared field by field with the stored one. Omitted for a class stored with `schemas.create` in this session: that schema |
 | `file_name` | A bare name (`"sample_03"`) or a full `*.archive.json`/`*.archive.yaml` name; no folders (use `folder`) |
 | `format` | `ArchiveFormat.JSON` (default) or `ArchiveFormat.YAML` (or `"json"`/`"yaml"`); must match a full `file_name` |
 | `m_def` | Overrides the written class reference; by default the schema-file reference for classes from a project's schema file, else the class name of a nomad-lab or installed plugin class |

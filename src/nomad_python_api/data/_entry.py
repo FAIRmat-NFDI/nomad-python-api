@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from nomad.metainfo import Package
 
     from ._bindings import DataModelBinding
+    from ._schema_input import SchemaInput
     from ._context import SectionContext
     from ._project import Project
     from ._workflow import WorkflowGraph
@@ -82,9 +83,9 @@ class Entry(_Bound, Generic[_DataT]):
     @overload
     @classmethod
     def get(cls, entry: EntryLike, /, *, client: NomadClient | None = None,
-            schema: object, prefetch: Sequence[Any] | str = ()) -> Entry[Any]: ...
+            schema: SchemaInput, prefetch: Sequence[Any] | str = ()) -> Entry[Any]: ...
     @classmethod
-    def get(cls, entry: EntryLike, /, *, client: NomadClient | None = None, schema: Any = None,
+    def get(cls, entry: EntryLike, /, *, client: NomadClient | None = None, schema: SchemaInput | None = None,
             prefetch: Sequence[Any] | str = ()) -> Entry[Any]:
         """The entry, with ``data`` checked against an injected schema: ``Entry.get("E1", client=c, schema=ELNSample)``.
 
@@ -106,7 +107,7 @@ class Entry(_Bound, Generic[_DataT]):
         return found
 
     @classmethod
-    def create(cls, *, project: Any, data: Any, file_name: str, schema: Any = None, format: Any = None,
+    def create(cls, *, project: Any, data: Any, file_name: str, schema: SchemaInput | None = None, format: Any = None,
                folder: str = "", m_def: str | None = None, strict: bool = True,
                replace_existing: bool = False, check_deployment: bool = True, wait: bool = True,
                timeout: float = 600) -> Entry[Any] | None:
@@ -252,8 +253,8 @@ class Entry(_Bound, Generic[_DataT]):
     @overload
     def section(self, name: str, *, schema: None = None) -> Any: ...
     @overload
-    def section(self, name: str, *, schema: object) -> Any: ...
-    def section(self, name: str, *, schema: Any = None) -> Any:
+    def section(self, name: str, *, schema: SchemaInput) -> Any: ...
+    def section(self, name: str, *, schema: SchemaInput | None = None) -> Any:
         """One archive slot by name, checked against an injected class: ``entry.section("WKlogic", schema=WKlogic)``.
 
         For repeating slots (``run``) use :meth:`sections`.
@@ -268,8 +269,8 @@ class Entry(_Bound, Generic[_DataT]):
     @overload
     def sections(self, name: str, *, schema: None = None) -> list[Any]: ...
     @overload
-    def sections(self, name: str, *, schema: object) -> list[Any]: ...
-    def sections(self, name: str, *, schema: Any = None) -> list[Any]:
+    def sections(self, name: str, *, schema: SchemaInput) -> list[Any]: ...
+    def sections(self, name: str, *, schema: SchemaInput | None = None) -> list[Any]:
         """A repeating archive slot by name, every item checked: ``entry.sections("run", schema=Run2)``."""
         value = self._slot(name)
         items = list(value) if isinstance(value, (list, tuple, MSubSectionList)) else [value]
@@ -367,7 +368,11 @@ class Entry(_Bound, Generic[_DataT]):
         archive._context.prefer(model)
 
     def data_as_model(self, model: type[_ModelT] | DataModelBinding[_ModelT]) -> _ModelT:
-        """Return ``data`` as an explicitly expected native NOMAD model.
+        """Return ``data`` as an explicitly expected native NOMAD model (advanced; supported).
+
+        The main way is ``Entry.get(entry, client=..., schema=Model)``, which calls this. Use it
+        directly for an entry you already hold: one typed ``Entry[Any]`` (from a query or a
+        project listing), to check it against a model before using it.
 
         Pass a native class directly or a generated :class:`DataModelBinding`.
         This validates identity for IDEs and type checkers; it never creates a
