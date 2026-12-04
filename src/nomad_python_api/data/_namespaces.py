@@ -254,15 +254,16 @@ def local_class_for(data: Data, reference: str, upload_id: str | None, prefer: t
     candidates: dict[type, SchemaOrigin] = {}
     with data._lock:
         candidates.update((cls, origin) for cls, origin in list(data._origins.items()) if bound_here(cls, origin))
-    for item in cached_schemas(data.endpoint):
-        if bound_here(item.cls, item.origin):
-            candidates.setdefault(item.cls, item.origin)
+    for cls, origin in _cached_index(data).get((upload, match["path"]), ()):
+        if bound_here(cls, origin):
+            candidates.setdefault(cls, origin)
     if not candidates:
         return None
     stored = data._schemas.lookup(reference, upload_id=upload)
     if stored is None:
         return None
-    schema_entry = _schema_entry_id(data, upload, match["path"])
+    package = data._schemas.package(upload, match["path"])
+    schema_entry = package.entry_id if package is not None else None
     fingerprint = definition_fingerprint(stored)
     found = [cls for cls, origin in candidates.items()
              if origin.name == stored.m_def.name
@@ -274,14 +275,53 @@ def local_class_for(data: Data, reference: str, upload_id: str | None, prefer: t
     return found[0] if found else None
 
 
-def _schema_entry_id(data: Data, upload: str, path: str) -> str | None:
-    """The entry of a project's schema file (already read with its definitions), or None."""
-    try:
-        node = data.project(upload)[path]
-        entry = getattr(node, "entry", None)
-        return entry.id if entry is not None else None
-    except Exception:
-        return None
+_CACHE_GENERATION = [0]        # bumped when this process writes a cached module
+_RESCAN_SECONDS = 2.0          # how often another process's changes to the cache folder are looked for
+
+
+def cache_changed() -> None:
+    """Tell every client's index that the cache folder changed (called after writing a module)."""
+    _CACHE_GENERATION[0] += 1
+
+
+def _folder_state() -> tuple[tuple[str, int, int], ...]:
+    folder = _cache_folder()
+    if not folder.is_dir():
+        return ()
+    found = []
+    for path in folder.glob("*.py"):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        found.append((path.name, stat.st_mtime_ns, stat.st_size))
+    return tuple(sorted(found))
+
+
+def _cached_index(data: Data) -> dict[tuple[str, str], list[tuple[type, SchemaOrigin]]]:
+    """This deployment's cached classes by ``(project, schema file)``, kept per client.
+
+    Rebuilt when this process wrote a module, or when the folder's files changed (looked at most
+    every ``_RESCAN_SECONDS``); so reading many entries does not scan the folder for each one.
+    """
+    import time
+
+    now = time.monotonic()
+    with data._lock:
+        index = getattr(data, "_local_index", None)
+        if index is not None and index["generation"] == _CACHE_GENERATION[0] and now - index["checked"] < _RESCAN_SECONDS:
+            return index["classes"]  # type: ignore[no-any-return]
+        state = _folder_state()
+        if index is not None and index["generation"] == _CACHE_GENERATION[0] and index["state"] == state:
+            index["checked"] = now
+            return index["classes"]  # type: ignore[no-any-return]
+    classes: dict[tuple[str, str], list[tuple[type, SchemaOrigin]]] = {}
+    for item in cached_schemas(data.endpoint):
+        classes.setdefault((item.origin.upload_id, item.origin.path), []).append((item.cls, item.origin))
+    with data._lock:
+        data._local_index = {"generation": _CACHE_GENERATION[0], "state": state, "checked": now,
+                             "classes": classes}
+    return classes
 
 
 def _ambiguous(name: str, matches: list[CachedSchema]) -> LookupError:

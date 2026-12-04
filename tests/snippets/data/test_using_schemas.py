@@ -685,3 +685,26 @@ def test_match_and_mismatch_statuses(client, plugins_installed, nomad_data):
             obj.refresh()
     check = client.data.check_schema(ZeissSample)
     assert check.status is SchemaCheckStatus.MISMATCH and check.differences
+
+
+def test_stored_schema_with_subsections_reads_without_local_classes(client):
+    """NOMAD resolves references inside the stored file (`#/definitions/...`), not only the SDK's registry."""
+    import json
+
+    from nomad.metainfo import MSection, SubSection
+
+    class Layer(MSection):
+        thickness = Quantity(type=float, unit="nm")
+
+    class Stack(EntryData):
+        name = Quantity(type=str)
+        layers = SubSection(sub_section=Layer, repeats=True)
+
+    project = Project("UP1", client=client)
+    project.schemas.create(Layer, Stack, file_name="stack")
+    stored = json.loads(project["stack.archive.json"].read_text())["definitions"]["section_definitions"]
+    assert stored[1]["sub_sections"][0]["sub_section"] == "#/definitions/section_definitions/0"
+    entry = Entry.create(project=project, data=Stack(name="S", layers=[Layer(thickness=1.0)]), file_name="st")
+    client.data._origins.clear()                         # another session: nothing local
+    data = Entry(entry.id, client=client).refresh().data
+    assert type(data).__name__ == "Stack" and data.layers[0].thickness.magnitude == 1.0

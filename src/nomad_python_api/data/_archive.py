@@ -114,11 +114,19 @@ def _marked(value: Any) -> Any:
     from ._schemas import is_custom_reference
 
     if isinstance(value, list):
-        return [_marked(item) for item in value]
+        if not value or not isinstance(value[0], (dict, list)):
+            return value                    # values (numbers, strings), not sections: nothing to mark
+        items = [_marked(item) for item in value]
+        return items if any(new is not old for new, old in zip(items, value)) else value
     if not isinstance(value, dict):
         return value
-    copy = {name: _marked(item) for name, item in value.items()}
-    if "m_def_id" not in copy and is_custom_reference(copy.get("m_def")):
+    changed = {name: new for name, item in value.items()
+               if isinstance(item, (dict, list)) and (new := _marked(item)) is not item}
+    mark = "m_def_id" not in value and is_custom_reference(value.get("m_def"))
+    if not changed and not mark:
+        return value                        # shared, not copied: only the path to a marked section is new
+    copy = {**value, **changed}
+    if mark:
         copy["m_def_id"] = _LOCAL_MARK
     return copy
 

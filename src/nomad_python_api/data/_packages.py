@@ -198,8 +198,13 @@ class SchemaPackage(_Bound):
             raise ValueError("Pass output='module.py', or cache=True for the per-user schema cache.")
         if binding_name is not None and root_model is None:
             root_model = names[0] if len(names) == 1 else None
-        return generate_schema_bundle(target, schema_documents=[package.raw], origins=origins, stubs=stubs,
-                                      overwrite=replace_existing, root_model=root_model, binding_name=binding_name)
+        written = generate_schema_bundle(target, schema_documents=[package.raw], origins=origins, stubs=stubs,
+                                         overwrite=replace_existing, root_model=root_model, binding_name=binding_name)
+        if cache:
+            from ._namespaces import cache_changed
+
+            cache_changed()                     # every client's index looks at the folder again
+        return written
 
     def module_name(self) -> str:
         """The default cache module name: the file's name and the start of the schema entry's ID."""

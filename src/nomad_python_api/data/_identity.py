@@ -17,14 +17,34 @@ from __future__ import annotations
 import hashlib
 import json
 from typing import Any
+from weakref import WeakKeyDictionary
+
+_FINGERPRINTS: WeakKeyDictionary[Any, tuple[int, str]] = WeakKeyDictionary()
 
 __all__ = ["definition_fingerprint", "definition_structure", "structure_differences"]
 
 
 def definition_fingerprint(cls: Any) -> str:
-    """A 40-character hash of ``cls``'s definition that does not depend on where the class lives."""
+    """A 40-character hash of ``cls``'s definition that does not depend on where the class lives.
+
+    Kept per class until its definition changes (``m_mod_count``), so reading many entries of one
+    schema computes it once.
+    """
+    definition = getattr(cls, "m_def", cls)
+    count = getattr(definition, "m_mod_count", 0)
+    try:
+        known = _FINGERPRINTS.get(cls)
+    except TypeError:
+        known = None
+    if known is not None and known[0] == count:
+        return known[1]
     text = json.dumps(definition_structure(cls), sort_keys=True, default=str, separators=(",", ":"))
-    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+    found = hashlib.sha1(text.encode("utf-8")).hexdigest()
+    try:
+        _FINGERPRINTS[cls] = (count, found)
+    except TypeError:
+        pass
+    return found
 
 
 def definition_structure(cls: Any) -> dict[str, Any]:

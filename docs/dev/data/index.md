@@ -201,6 +201,25 @@ stored reference otherwise (`_nested_m_def`, decided by the schema registry, not
 `_as_stored` writes an instance as is when its fingerprint equals the stored class's and every
 nested class is declared, upstream, or has an origin.
 
+**Cost of local classes** (`data/_namespaces.py`, `_identity.py`, `_archive.py`): each client keeps an
+index of cached classes by `(project, schema file)` (`_cached_index`), rebuilt when this process writes
+a module (`cache_changed()`, called by `to_module(cache=True)`) or when the folder's files change
+(looked at most every 2 s, so a module generated in another process is picked up within that time).
+Fingerprints are kept per class until its definition changes (`m_mod_count`); whether a top-level
+module is installed and which modules are NOMAD plugins are looked up once per process; the schema
+entry is remembered with the loaded schema file. `_marked` copies only the dicts on the path to a
+section it marks and never walks value arrays.
+
+Benchmarks (`tests/snippets/data/bench_schema_scale.py`, not in the default run:
+`python -m pytest tests/snippets/data/bench_schema_scale.py -q -s -p no:cacheprovider`) read against
+the in-process fake, so they show the SDK's own cost. On a Windows laptop: 1,000 entries read as a
+cached class 4.2 ms each cold (before the index: 23.6 ms), 6.9 ms with 100 other cached modules (38.3 ms;
+includes importing them once), the same as reading with no local classes (≈5 ms); a 20k-layer,
+200k-value entry deserializes in ≈7 s with or without a local class (that time is nomad-lab's) and
+26 MiB peak (31 MiB before, from copying); 8 threads give no speed-up against the in-process fake
+(the GIL; against a real server they overlap network time); after `refresh()` of 1,000 entries
+7 MiB stay: the `Entry` objects and their metadata (re-read by `refresh()`), not the archives.
+
 **Local classes at runtime** (`data/_archive.py`, `local_class_for`): nomad-lab's `from_dict` asks
 `Context.fetch_section(m_def, m_def_id)` before resolving a reference, but only when a section
 carries `m_def_id`. When local classes exist (per-client origins or a cache folder), `_store` marks

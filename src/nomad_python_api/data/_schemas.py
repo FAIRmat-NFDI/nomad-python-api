@@ -9,6 +9,7 @@ data typed by an injected schema and checks it before anything is uploaded.
 from __future__ import annotations
 
 import enum
+import functools
 import json
 import re
 import tempfile
@@ -72,8 +73,9 @@ def is_custom_reference(name: object) -> bool:
 class _Package:
     """One stored schema file and the native classes created by NOMAD Metainfo."""
 
-    def __init__(self, data: Data, upload_id: str, path: str, raw: Mapping[str, Any]) -> None:
-        self._data, self.upload_id, self.path = data, upload_id, path
+    def __init__(self, data: Data, upload_id: str, path: str, raw: Mapping[str, Any],
+                 entry_id: str | None = None) -> None:
+        self._data, self.upload_id, self.path, self.entry_id = data, upload_id, path, entry_id
         self.raw = dict(raw)
         self.native = Package.m_from_dict(dict(raw))
         self.name = self.native.name or path
@@ -125,7 +127,7 @@ class SchemaRegistry:
         definitions = entry.archive["definitions"]
         raw = definitions.m_to_dict() if isinstance(definitions, MSection) else definitions
         try:
-            return _Package(self._data, upload_id, path, raw)
+            return _Package(self._data, upload_id, path, raw, entry.id)
         except Exception as error:                 # e.g. written by another NOMAD version
             self.failures[(upload_id, path)] = f"{type(error).__name__}: {error}"
             return None
@@ -339,9 +341,11 @@ def _renumber_references(classes: Sequence[type[MSection]], definitions: list[di
     """Point references between the written classes at their place in the file.
 
     nomad-lab writes a reference to a class of the same Python module as ``/section_definitions/<i>``,
-    ``i`` counting every section class of that module. The file holds only the classes passed, in
-    their order, so each index is renumbered; a class the written ones use but that was not passed
-    raises ``ValueError`` instead of leaving a reference to the wrong class.
+    ``i`` counting every section class of that module and the path rooted at the package. The file
+    holds only the classes passed, in their order, inside an archive's ``definitions``; so each is
+    written as ``#/definitions/section_definitions/<place>``, the form NOMAD resolves in an archive
+    (and serves back). A class the written ones use but that was not passed raises ``ValueError``
+    instead of leaving a reference to the wrong class.
     """
     from nomad.metainfo import Package
 
@@ -361,7 +365,7 @@ def _renumber_references(classes: Sequence[type[MSection]], definitions: list[di
         if target is None or id(target) not in place:
             missing.add(target.name if target is not None else value)
             return value
-        return f"/section_definitions/{place[id(target)]}{match[2]}"
+        return f"#/definitions/section_definitions/{place[id(target)]}{match[2]}"
 
     for index, cls in enumerate(classes):
         package = cls.m_def.m_parent
@@ -693,16 +697,25 @@ def _local_closure(cls: type[MSection]) -> list[type[MSection]]:
     return seen
 
 
+_INSTALLED_ROOTS: dict[str, bool] = {}
+
+
 def _importable(cls: type[MSection]) -> bool:
     from ._compat import installed
 
     name = cls.m_def.qualified_name()
     root = name.split(".", 1)[0]
-    return root not in ("__main__", "") and not name.startswith("entry_id:") and installed(root) is not None
+    if root in ("__main__", "") or name.startswith("entry_id:"):
+        return False
+    known = _INSTALLED_ROOTS.get(root)
+    if known is None:                       # a metadata lookup: once per top-level module and process
+        known = _INSTALLED_ROOTS[root] = installed(root) is not None
+    return known
 
 
+@functools.lru_cache(maxsize=1)
 def _plugin_roots() -> frozenset[str]:
-    """Top-level modules of the installed NOMAD plugins (``nomad.plugin`` entry points)."""
+    """Top-level modules of the installed NOMAD plugins (``nomad.plugin`` entry points; read once)."""
     from importlib.metadata import entry_points
 
     return frozenset(point.value.split(":", 1)[0].split(".", 1)[0] for point in entry_points(group="nomad.plugin"))
