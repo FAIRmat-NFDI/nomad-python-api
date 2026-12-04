@@ -450,3 +450,52 @@ def test_equivalent_units_are_not_a_difference(client, plugins_installed, nomad_
     nomad_data.plugin_properties["zeiss_lab.schema.ZeissSample"] = {
         "thickness": {"nomad_type": "float64", "type": "number", "unit": "nm"}}   # nanometer, spelled short
     assert client.data.check_schema(ZeissSample).ok
+
+
+@pytest.mark.parametrize("round_", range(5))
+def test_concurrent_binding_binds_one_class(client, cache, monkeypatch, round_):
+    """Two threads bind one entry to two classes at once: one wins, the other gets the conflict."""
+    import threading
+    import time
+
+    from nomad_python_api.exceptions import SchemaBindingConflictError
+
+    project, entry = _stored(client)                    # HisPy stored here, in this session
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="lab")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.lab import HisPy as CachedHisPy
+
+    operations = type(client.entries)
+    slow = operations.get_archive
+
+    def get_archive(self, *args, **kwargs):             # keep both threads in flight
+        time.sleep(0.05)
+        return slow(self, *args, **kwargs)
+
+    monkeypatch.setattr(operations, "get_archive", get_archive)
+    Entry(entry.id, client=client)._archive = None      # a fresh entry: nothing loaded or chosen
+    start = threading.Barrier(2)
+    results: dict[str, object] = {}
+
+    def bind(model):
+        start.wait()
+        try:
+            data = Entry.get(entry.id, client=client, schema=model).data
+            results[model.__module__] = ("ok", data, model)
+        except SchemaBindingConflictError as error:
+            results[model.__module__] = ("conflict", error, model)
+
+    threads = [threading.Thread(target=bind, args=(model,)) for model in (HisPy, CachedHisPy)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    outcomes = sorted(kind for kind, _, _ in results.values())
+    assert outcomes == ["conflict", "ok"], results
+    kind, data, model = next(r for r in results.values() if r[0] == "ok")
+    assert isinstance(data, model)                                      # the winner got its class
+    assert isinstance(Entry(entry.id, client=client).data, model)       # and it is the one bound
+    assert Entry(entry.id, client=client).data is data

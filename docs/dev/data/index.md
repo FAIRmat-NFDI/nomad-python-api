@@ -197,7 +197,9 @@ by deserialization; the raw response is not changed), and `SdkContext.fetch_sect
 one local class made from the same file and section whose fields equal the stored ones. Several
 candidates → the class passed as `schema=` (`Entry._read_as`: unchanged data read without a choice
 is read again; data bound with an earlier `schema=` to another class, or with unsaved changes, raises
-`SchemaBindingConflictError` instead of silently detaching it); otherwise `None`, and nomad-lab resolves `m_def` as before. `SchemaRegistry.reference_for`
+`SchemaBindingConflictError` instead of silently detaching it; `data_as_model` runs choice, check,
+re-read and type check under the archive's load lock, and the archive itself is created once under
+the client lock, so of two threads binding one entry to two classes exactly one wins); otherwise `None`, and nomad-lab resolves `m_def` as before. `SchemaRegistry.reference_for`
 falls back to the class's origin, so saving and the read checks find the stored file.
 
 Workflow graphs stay as they are; generic graph walking is planned for the separate

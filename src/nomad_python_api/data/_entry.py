@@ -160,11 +160,15 @@ class Entry(_Bound, Generic[_DataT]):
     @property
     def archive(self) -> ArchiveRoot:
         """The entry's archive. Each top-level section is read on first use."""
-        if self._archive is None:
+        archive = self._archive
+        if archive is None:
             from ._archive import ArchiveRoot
 
-            self._archive = ArchiveRoot(self)
-        return self._archive
+            with self._data._lock:                  # one archive per entry, also when threads race
+                if self._archive is None:
+                    self._archive = ArchiveRoot(self)
+                archive = self._archive
+        return archive
 
     @property
     def results(self) -> Results:
@@ -368,7 +372,15 @@ class Entry(_Bound, Generic[_DataT]):
         Pass a native class directly or a generated :class:`DataModelBinding`.
         This validates identity for IDEs and type checkers; it never creates a
         parallel SDK model or coerces an unknown wire mapping.
+
+        Choosing the class, checking for a conflicting binding, reading again, and checking the
+        result run as one step per entry: of two threads binding one entry to two classes, one
+        wins and the other gets ``SchemaBindingConflictError``.
         """
+        with self.archive._load_lock:
+            return self._data_as_model(model)
+
+    def _data_as_model(self, model: Any) -> Any:
         from ._bindings import DataModelBinding
 
         binding = model if isinstance(model, DataModelBinding) else None
