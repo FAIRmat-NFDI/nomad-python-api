@@ -13,7 +13,7 @@ import re
 import warnings
 from dataclasses import dataclass
 from importlib import metadata
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from .._describe import Description, Row
 
@@ -283,20 +283,29 @@ KNOWN_DISTRIBUTIONS = {
 
 @dataclass(frozen=True)
 class PluginSyncItem:
-    """One plugin: what the deployment runs, what is installed, and what was (or would be) done."""
+    """One plugin: what the deployment runs, what is installed, and what was (or would be) done.
+
+    ``source`` says where the requirement comes from; ``confirmed`` is true only for an exact
+    release whose distribution name is known (installed here, or a known PyPI name). A Git tag
+    assumed from the version, or a name guessed from the plugin, is unconfirmed: installed only
+    with ``allow_unconfirmed``. Values from the deployment that are not a valid name, version, or
+    repository URL are ``refused``, never passed to pip.
+    """
 
     name: str
     deployed: str | None
     installed: str | None
-    status: Literal["matching", "planned", "installed", "failed", "skipped"]
+    status: Literal["matching", "planned", "installed", "failed", "skipped", "refused"]
     requirement: str | None = None      # the pip requirement, e.g. 'hu_lab==0.3.0' or 'git+https://...@v0.3.0'
-    confirmed: bool = True              # False when the distribution name is a guess
+    confirmed: bool = True              # False for a guessed name or an assumed (movable) Git tag
     message: str = ""
+    source: str = ""                    # where the requirement comes from
+    repository: str | None = None       # the repository URL the deployment reports, if any
 
 
 @dataclass(frozen=True)
 class PluginSyncReport:
-    """What ``sync_plugins`` found and did, per plugin."""
+    """What ``sync_plugins`` found and did, per plugin, for one deployment (``endpoint``)."""
 
     endpoint: str
     items: tuple[PluginSyncItem, ...]
@@ -308,29 +317,85 @@ class PluginSyncReport:
 
     @property
     def requirements(self) -> list[str]:
-        return [item.requirement for item in self.items if item.requirement]
+        """The requirements that are (or would be) installed: not skipped (unconfirmed) or refused ones."""
+        return [item.requirement for item in self.items
+                if item.requirement and item.status in ("planned", "installed", "failed")]
 
     def describe(self) -> Description:
         rows = tuple(Row(item.name, item.status, f"deployment {item.deployed or '?'} · installed {item.installed or '—'}",
-                         item.message or item.requirement) for item in self.items)
+                         item.message or item.requirement or "") for item in self.items)
         return Description(self.endpoint, "plugin sync", groups=(("Plugins", rows),))
 
     def __str__(self) -> str:
-        return str(self.describe())
+        """The table, then each plugin that needs something: its requirement, where it comes from, and why."""
+        lines = [str(self.describe())]
+        for item in self.items:
+            if item.status == "matching" or not (item.requirement or item.message):
+                continue
+            lines.append(f"  {item.name}: {item.requirement or '(no requirement)'}")
+            if item.source:
+                lines.append(f"      from {item.source}")
+            if item.message:
+                lines.append(f"      {item.message}")
+        return "\n".join(lines)
 
 
-def _requirement(check: PackageCheck, repository: str | None) -> tuple[str | None, bool]:
-    """(pip requirement, whether the distribution name is confirmed) for the deployment's version."""
+# What pip accepts here, and nothing that pip could read as an option (a leading "-").
+_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")                  # PEP 508 project name
+_VERSION = re.compile(r"^[0-9][A-Za-z0-9.+!_-]*$")                                    # a PEP 440 version
+_HTTPS_REPO = re.compile(r"^https://(?:github\.com|gitlab\.com|gitlab\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)"
+                         r"/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)+/?$")
+_SSH_REPO = re.compile(r"^git@(?P<host>github\.com|gitlab\.com|gitlab\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)"
+                       r":(?P<path>[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)+)$")
+
+
+@dataclass(frozen=True)
+class _Plan:
+    requirement: str | None
+    confirmed: bool
+    source: str
+    problem: str = ""                   # set: refuse, and why
+
+
+def _requirement(check: PackageCheck, repository: str | None) -> _Plan:
+    """The pip requirement for the deployment's version, where it comes from, and whether it is confirmed."""
     version = check.deployed
+    if version is not None and not _VERSION.match(version):
+        return _Plan(None, False, "the deployment", f"the deployment reports the version {version!r}, which is "
+                                                    f"not a valid version")
+    pin = f"=={version}" if version else ""
     if check.distribution:
-        name, confirmed = check.distribution, True
-    elif check.name in KNOWN_DISTRIBUTIONS:
-        name, confirmed = KNOWN_DISTRIBUTIONS[check.name], True
-    elif repository and repository.startswith(("https://github.com/", "https://gitlab.", "git@")):
-        return (f"git+{repository.rstrip('/')}@v{version}" if version else f"git+{repository.rstrip('/')}"), True
-    else:
-        name, confirmed = check.name, False
-    return (f"{name}=={version}" if version else name), confirmed
+        return _plan_name(check.distribution, pin, True, "the distribution installed here")
+    if check.name in KNOWN_DISTRIBUTIONS:
+        return _plan_name(KNOWN_DISTRIBUTIONS[check.name], pin, True, "a known PyPI distribution")
+    if repository:
+        url = _git_url(repository)
+        if url is None:
+            return _Plan(None, False, "the deployment's repository URL",
+                         f"the repository URL {repository!r} is not accepted (only https:// or git@ addresses on "
+                         f"github.com or a gitlab host, without credentials, query, or spaces)")
+        if not version:
+            return _Plan(f"git+{url}", False, "the deployment's repository URL (no version: the default branch)")
+        return _Plan(f"git+{url}@v{version}", False, f"the deployment's repository URL; the tag v{version} is "
+                                                    f"assumed and can be moved")
+    return _plan_name(check.name, pin, False, "the plugin's name (the distribution name is a guess)")
+
+
+def _plan_name(name: str, pin: str, confirmed: bool, source: str) -> _Plan:
+    if not _NAME.match(name):
+        return _Plan(None, False, source, f"{name!r} is not a valid distribution name")
+    return _Plan(f"{name}{pin}", confirmed, source)
+
+
+def _git_url(repository: str) -> str | None:
+    """The repository as a pip Git URL, or None when it is not an accepted address."""
+    text = repository.strip()
+    if _HTTPS_REPO.match(text):
+        return text.rstrip("/")
+    ssh = _SSH_REPO.match(text)
+    if ssh:
+        return f"ssh://git@{ssh['host']}/{ssh['path']}"
+    return None
 
 
 def installer_command() -> tuple[str, ...] | None:
@@ -349,12 +414,15 @@ def installer_command() -> tuple[str, ...] | None:
 
 def sync_plugins(deployment: Deployment, *, only: tuple[str, ...] | list[str] = (), dry_run: bool = False,
                  yes: bool = False, requirements: str | None = None, allow_system: bool = False,
-                 run: Any = None) -> PluginSyncReport:
+                 allow_unconfirmed: bool = False, run: Any = None) -> PluginSyncReport:
     """Install the deployment's schema plugins, in its versions, into this Python environment.
 
     Without ``yes=True`` nothing is installed: the report lists the planned commands (as with
     ``dry_run``). ``only`` limits it to some plugins. ``requirements`` writes pinned lines to a file.
     Installing into a system Python outside a virtual environment needs ``allow_system=True``.
+    Only confirmed requirements are installed (an exact release of a known distribution); a guessed
+    name or an assumed Git tag needs ``allow_unconfirmed=True``. Invalid names, versions, or
+    repository URLs reported by the deployment are refused.
     """
     import subprocess
     import sys
@@ -381,20 +449,28 @@ def sync_plugins(deployment: Deployment, *, only: tuple[str, ...] | list[str] = 
             items.append(PluginSyncItem(item.name, item.deployed, item.installed, "matching"))
             continue
         info = infos.get(item.name)
-        requirement, confirmed = _requirement(item, getattr(info, "repository", None))
-        note = "" if confirmed else "distribution name not confirmed; check the plugin's documentation"
-        if not execute:
-            items.append(PluginSyncItem(item.name, item.deployed, item.installed, "planned", requirement, confirmed,
-                                        note))
+        repository = getattr(info, "repository", None)
+        plan = _requirement(item, repository)
+        def outcome(status: Any, message: str, installed: str | None = item.installed) -> PluginSyncItem:
+            return PluginSyncItem(item.name, item.deployed, installed, status, plan.requirement, plan.confirmed,
+                                  message, plan.source, repository)
+
+        if plan.problem or plan.requirement is None:
+            items.append(outcome("refused", plan.problem))
             continue
-        done = runner([*command, requirement])
+        if not plan.confirmed and not allow_unconfirmed:
+            items.append(outcome("skipped", "not confirmed: check it, then install by hand or pass "
+                                           "allow_unconfirmed=True (--allow-unconfirmed)"))
+            continue
+        if not execute:
+            items.append(outcome("planned", "" if plan.confirmed else "unconfirmed, allowed"))
+            continue
+        done = runner([*(command or ()), plan.requirement])
         if getattr(done, "returncode", 1) == 0:
-            items.append(PluginSyncItem(item.name, item.deployed, item.deployed, "installed", requirement, confirmed,
-                                        "restart running notebook kernels to import it"))
+            items.append(outcome("installed", "restart running notebook kernels to import it", item.deployed))
         else:
             tail = (getattr(done, "stderr", "") or "").strip().splitlines()[-1:] or ["no output"]
-            items.append(PluginSyncItem(item.name, item.deployed, item.installed, "failed", requirement, confirmed,
-                                        f"pip: {tail[0]}"))
+            items.append(outcome("failed", f"pip: {tail[0]}"))
     report = PluginSyncReport(deployment.endpoint, tuple(items), command)
     if requirements:
         from pathlib import Path

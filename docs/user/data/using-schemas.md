@@ -416,7 +416,7 @@ The resolver reaches the same package from every starting point:
 
 | Command | Python |
 | --- | --- |
-| `nomad-api plugins sync [--only NAME] [--dry-run] [--yes] [--requirements FILE]` | `client.data.deployment.sync_plugins(only=…, dry_run=…, yes=…, requirements=…)` |
+| `nomad-api plugins sync [--only NAME] [--dry-run] [--yes] [--requirements FILE] [--allow-unconfirmed]` | `client.data.deployment.sync_plugins(only=…, dry_run=…, yes=…, requirements=…, allow_unconfirmed=…)` |
 | `nomad-api schema generate --definition-id ID --output lab.py` | `client.data.schema_package(ID).to_module("lab.py")` |
 | `… --entry E1` / `--reference REF` / `--project UP1 --path FILE` | `schema_package(client.data.entry("E1"))` / `schema_package(REF)` / `schema_package(project, path=FILE)` |
 | `… --cache [--name lab] [--yes]` | `….to_module(cache=True, name="lab")`, then `enable_schema_cache(permanent=True)` |

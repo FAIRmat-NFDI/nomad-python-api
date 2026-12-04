@@ -887,7 +887,7 @@ To add entries to an existing dataset, edit the entries:
 | `codes` | `{code name: homepage}` |
 | `search_quantities(*, app="entries", dynamic=None, text=None, page_size=100)` | A catalog of `SearchQuantity` (`name`, `description`, `dtype`, `unit`, `dynamic`, `aggregatable`, `schema`) that an app searches; `dynamic=True` keeps those plugins' schemas define (`apps:read`) |
 | `compatibility()` | A [`Compatibility`](#compatibility) of the installed nomad-lab and plugin distributions with this deployment |
-| `sync_plugins(*, only=(), dry_run=False, yes=False, requirements=None, allow_system=False)` | A `PluginSyncReport` (`items`: `name`, `deployed`, `installed`, `status` `matching`/`planned`/`installed`/`failed`/`skipped`, `requirement`, `confirmed`, `message`; `ok`, `requirements`, `installer`). Installs only with `yes=True`; same as `nomad-api plugins sync` |
+| `sync_plugins(*, only=(), dry_run=False, yes=False, requirements=None, allow_system=False, allow_unconfirmed=False)` | A `PluginSyncReport` (`endpoint`; `items`: `name`, `deployed`, `installed`, `status` `matching`/`planned`/`installed`/`failed`/`skipped`/`refused`, `requirement`, `confirmed`, `source`, `repository`, `message`; `ok`, `requirements`, `installer`). Installs only with `yes=True`, and only confirmed requirements unless `allow_unconfirmed=True`; invalid names, versions, or repository URLs from the deployment are refused; same as `nomad-api plugins sync` |
 | `describe()` | A [`Description`](#description) of the deployment |
 
 A catalog iterates its items; `catalog["name"]` also accepts an item's full name, ID, or
@@ -991,7 +991,7 @@ Each command wraps the Python function in parentheses. Network commands take `--
 
 | Command | Options |
 | --- | --- |
-| `nomad-api plugins sync` (`Deployment.sync_plugins`) | `--only NAME` (repeatable), `--dry-run`, `--yes`, `--requirements FILE`, `--allow-system` |
+| `nomad-api plugins sync` (`Deployment.sync_plugins`) | `--only NAME` (repeatable), `--dry-run`, `--yes`, `--requirements FILE`, `--allow-system`, `--allow-unconfirmed` |
 | `nomad-api schema generate` (`SchemaPackage.to_module`) | one of `--definition-id ID`, `--entry ENTRY_ID`, `--project UPLOAD_ID --path FILE`, `--reference REF`; `--output FILE.py` or `--cache` (with `--name NAME`, `--yes`); `--binding-name`, `--stubs`, `--force` |
 | `nomad-api schema generate` (`generate_schema_bundle`, local sources) | `--plugin`, `--plugin-path`, `--schema`, `--output`, `--config`, `--root-model`, `--binding-name`, `--stubs`, `--force` |
 | `nomad-api schema generate-full-local` (`generate_full_schema_local`) | `--schema`, `--output`, `--config`, `--stubs`, `--force` |

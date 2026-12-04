@@ -53,31 +53,79 @@ def test_sync_plans_by_default_and_names_each_source(client, server):
     report = client.data.deployment.sync_plugins()
     by_name = {item.name: item for item in report.items}
     assert by_name["nomad_simulations"].status == "matching"
-    assert by_name["runschema"].requirement == "nomad-schema-plugin-run==1.1.2"        # installed under another version
-    assert by_name["zeiss_lab"].requirement == "git+https://github.com/example/zeiss-lab@v1.4.0"
-    assert (by_name["hu_lab"].requirement, by_name["hu_lab"].confirmed) == ("hu_lab==0.3.0", False)
-    assert {item.status for item in report.items if item.name != "nomad_simulations"} == {"planned"}
-    assert not report.ok and "hu_lab" in str(report)
+    run = by_name["runschema"]                                               # installed under another version
+    assert (run.requirement, run.confirmed, run.status) == ("nomad-schema-plugin-run==1.1.2", True, "planned")
+    assert run.source == "the distribution installed here"
+    zeiss = by_name["zeiss_lab"]                                             # a Git tag assumed from the version
+    assert zeiss.requirement == "git+https://github.com/example/zeiss-lab@v1.4.0"
+    assert (zeiss.confirmed, zeiss.status) == (False, "skipped") and "can be moved" in zeiss.source
+    assert zeiss.repository == "https://github.com/example/zeiss-lab"
+    hu = by_name["hu_lab"]                                                   # a distribution name guessed
+    assert (hu.requirement, hu.confirmed, hu.status) == ("hu_lab==0.3.0", False, "skipped")
+    assert "allow_unconfirmed=True" in hu.message and "guess" in hu.source
+    assert not report.ok and "hu_lab" in str(report) and "from the distribution installed here" in str(report)
+    allowed = client.data.deployment.sync_plugins(allow_unconfirmed=True)
+    assert {i.name: i.status for i in allowed.items if i.name in ("hu_lab", "zeiss_lab")} == {
+        "hu_lab": "planned", "zeiss_lab": "planned"}
 
 
-def test_sync_installs_with_yes_and_reports_failures(client, server, monkeypatch, tmp_path):
+def test_sync_installs_only_confirmed_with_yes(client, server, monkeypatch, tmp_path):
     monkeypatch.setattr(_compat, "installer_command", lambda: ("pip-install",))
     ran = []
 
     def run(argv):
         ran.append(argv)
-        return SimpleNamespace(returncode=1 if "hu_lab" in argv[-1] else 0, stderr="ERROR: no matching distribution")
+        return SimpleNamespace(returncode=1 if "plugin-run" in argv[-1] else 0, stderr="ERROR: no matching distribution")
 
     report = _compat.sync_plugins(client.data.deployment, yes=True, allow_system=True, run=run,
-                                  only=("hu_lab", "zeiss_lab", "missing_one"),
+                                  only=("hu_lab", "zeiss_lab", "runschema", "missing_one"),
                                   requirements=str(tmp_path / "requirements.txt"))
     statuses = {item.name: (item.status, item.message) for item in report.items}
-    assert statuses["zeiss_lab"][0] == "installed"
-    assert statuses["hu_lab"] == ("failed", "pip: ERROR: no matching distribution")
+    assert statuses["runschema"] == ("failed", "pip: ERROR: no matching distribution")
+    assert statuses["hu_lab"][0] == statuses["zeiss_lab"][0] == "skipped"           # not passed to pip
     assert statuses["missing_one"] == ("skipped", "not a schema plugin of this deployment")
+    assert ran == [["pip-install", "nomad-schema-plugin-run==1.1.2"]]
+    assert (tmp_path / "requirements.txt").read_text().splitlines() == ["nomad-schema-plugin-run==1.1.2"]
+
+
+def test_sync_installs_unconfirmed_when_allowed(client, server, monkeypatch):
+    monkeypatch.setattr(_compat, "installer_command", lambda: ("pip-install",))
+    ran = []
+    report = _compat.sync_plugins(client.data.deployment, yes=True, allow_system=True, allow_unconfirmed=True,
+                                  only=("hu_lab", "zeiss_lab"),
+                                  run=lambda argv: ran.append(argv) or SimpleNamespace(returncode=0, stderr=""))
+    assert {item.status for item in report.items} == {"installed"}
     assert ran == [["pip-install", "hu_lab==0.3.0"], ["pip-install", "git+https://github.com/example/zeiss-lab@v1.4.0"]]
-    assert (tmp_path / "requirements.txt").read_text().splitlines() == [
-        "hu_lab==0.3.0", "git+https://github.com/example/zeiss-lab@v1.4.0"]
+
+
+@pytest.mark.parametrize(("package", "why"), [
+    ({"name": "--index-url=https://evil.example/simple", "version": "1.0"}, "not a valid distribution name"),
+    ({"name": "lab", "version": "1.0 --pre"}, "not a valid version"),
+    ({"name": "lab", "version": "-1"}, "not a valid version"),
+    ({"name": "lab", "version": "1.0", "repository": "http://github.com/example/lab"}, "is not accepted"),
+    ({"name": "lab", "version": "1.0", "repository": "https://user:secret@github.com/example/lab"}, "is not accepted"),
+    ({"name": "lab", "version": "1.0", "repository": "https://github.com/example/lab?x=1"}, "is not accepted"),
+    ({"name": "lab", "version": "1.0", "repository": "https://evil.example/example/lab"}, "is not accepted"),
+])
+def test_sync_refuses_invalid_values_from_the_deployment(nomad_http, monkeypatch, package, why):
+    info = {**INFO, "plugin_entry_points": [{"id": f"{package['name']}:x", "entry_point_type": "schema_package",
+                                             "plugin_package": package["name"]}],
+            "plugin_packages": [{**package, "entry_points": [f"{package['name']}:x"]}]}
+    nomad_http.respond = lambda request: (httpx.Response(200, json=info) if request.url.path.endswith("/info")
+                                          else httpx.Response(404, json={"detail": "not found"}))
+    monkeypatch.setattr(_compat, "installer_command", lambda: ("pip-install",))
+    ran = []
+    with NomadClient(credential=BearerTokenCredential("t")) as client:
+        report = _compat.sync_plugins(client.data.deployment, yes=True, allow_system=True, allow_unconfirmed=True,
+                                      run=lambda argv: ran.append(argv) or SimpleNamespace(returncode=0, stderr=""))
+    item = next(i for i in report.items if i.name == package["name"])
+    assert item.status == "refused" and why in item.message and not ran and not report.requirements
+
+
+def test_ssh_repository_becomes_a_pip_git_url():
+    assert _compat._git_url("git@gitlab.mpcdf.mpg.de:nomad/lab-plugin") == "ssh://git@gitlab.mpcdf.mpg.de/nomad/lab-plugin"
+    assert _compat._git_url("https://gitlab.example.org/group/sub/plugin/") == "https://gitlab.example.org/group/sub/plugin"
+    assert _compat._git_url("git@evil.example:x/y") is None
 
 
 def test_sync_refuses_a_system_python(client, server, monkeypatch):
@@ -217,3 +265,11 @@ def test_complex_quantities_and_inner_sections(client, monkeypatch):
 
     monkeypatch.setattr("nomad_python_api.data._schemas._importable", lambda cls: True)
     assert _schema_arg.compare_with_deployment(client.data, Outer.Inner) is None
+
+
+def test_cli_plugins_sync_allow_unconfirmed(server, monkeypatch, capsys):
+    monkeypatch.setenv("NOMAD_PAT", "t")
+    assert main(["plugins", "sync", "--dry-run", "--only", "hu_lab"]) == 0
+    assert "skipped" in capsys.readouterr().out
+    assert main(["plugins", "sync", "--dry-run", "--only", "hu_lab", "--allow-unconfirmed"]) == 0
+    assert "planned" in capsys.readouterr().out

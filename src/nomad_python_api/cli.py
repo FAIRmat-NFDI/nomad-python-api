@@ -138,8 +138,8 @@ def _run_plugins(options: argparse.Namespace) -> int:
     """``nomad-api plugins sync``: Deployment.sync_plugins()."""
     with _client(options) as client:
         deployment = client.data.deployment
-        plan = deployment.sync_plugins(only=options.only or (), dry_run=True,
-                                       requirements=options.requirements)
+        plan = deployment.sync_plugins(only=options.only or (), dry_run=True, requirements=options.requirements,
+                                       allow_unconfirmed=options.allow_unconfirmed)
         print(plan)
         pending = [item for item in plan.items if item.status == "planned"]
         if options.dry_run or not pending:
@@ -152,7 +152,8 @@ def _run_plugins(options: argparse.Namespace) -> int:
         if not _confirm("Run these commands?", options.yes):
             print("Nothing installed.")
             return 1
-        report = deployment.sync_plugins(only=options.only or (), yes=True, allow_system=options.allow_system)
+        report = deployment.sync_plugins(only=options.only or (), yes=True, allow_system=options.allow_system,
+                                         allow_unconfirmed=options.allow_unconfirmed)
         print(report)
         return 0 if report.ok else 1
 
@@ -215,6 +216,8 @@ def main(argv: list[str] | None = None) -> int:
     sync.add_argument("--requirements", help="Also write the pinned requirements to this file")
     sync.add_argument("--allow-system", action="store_true",
                       help="Allow installing into a Python that is not a virtual environment")
+    sync.add_argument("--allow-unconfirmed", action="store_true",
+                      help="Also install unconfirmed requirements: a guessed distribution name or an assumed Git tag")
     _add_connection_options(sync)
     options = parser.parse_args(argv)
     from .exceptions import NomadError

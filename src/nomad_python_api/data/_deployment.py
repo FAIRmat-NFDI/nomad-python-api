@@ -433,17 +433,21 @@ class Deployment:
         self._info, self._cache, self._read_at = None, {}, None
 
     def sync_plugins(self, *, only: tuple[str, ...] | list[str] = (), dry_run: bool = False, yes: bool = False,
-                     requirements: str | None = None, allow_system: bool = False) -> Any:
+                     requirements: str | None = None, allow_system: bool = False,
+                     allow_unconfirmed: bool = False) -> Any:
         """Install this deployment's schema plugins, in its versions, into the current Python environment.
 
         Without ``yes=True`` nothing is installed and the report lists the planned commands. Same as
-        ``nomad-api plugins sync``. Returns a ``PluginSyncReport`` (per plugin: requirement and
-        ``matching``/``planned``/``installed``/``failed``).
+        ``nomad-api plugins sync``. Only confirmed requirements are installed (an exact release of a
+        known distribution); a guessed distribution name or an assumed Git tag needs
+        ``allow_unconfirmed=True``; invalid values from the deployment are refused. Returns a
+        ``PluginSyncReport`` (per plugin: requirement, its source, and
+        ``matching``/``planned``/``installed``/``failed``/``skipped``/``refused``).
         """
         from ._compat import sync_plugins
 
         return sync_plugins(self, only=only, dry_run=dry_run, yes=yes, requirements=requirements,
-                            allow_system=allow_system)
+                            allow_system=allow_system, allow_unconfirmed=allow_unconfirmed)
 
     def compatibility(self) -> Compatibility:
         """How the installed nomad-lab and plugin distributions compare with this deployment.

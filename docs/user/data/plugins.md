@@ -373,6 +373,7 @@ deployment's versions, into the Python environment you run it from.
     nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1 --dry-run
     nomad-api plugins sync --url https://nomad.example.org/nomad-oasis/api/v1          # shows, asks, installs
     nomad-api plugins sync --url ... --only hu_lab --yes --requirements requirements-oasis.txt
+    nomad-api plugins sync --url ... --only hu_lab --allow-unconfirmed      # after checking the guess
     ```
 
 === "Python"
@@ -380,19 +381,29 @@ deployment's versions, into the Python environment you run it from.
     ```python
     report = client.data.deployment.sync_plugins()           # plans only: nothing installed
     print(report)
-    report = client.data.deployment.sync_plugins(yes=True)   # installs
+    report = client.data.deployment.sync_plugins(yes=True)   # installs confirmed requirements
     print(report.ok, report.requirements)
+    client.data.deployment.sync_plugins(yes=True, only=["hu_lab"], allow_unconfirmed=True)
     ```
 
-For each plugin the report says `matching`, `planned`, `installed`, or `failed` (with
-pip's message), and the requirement used:
+For each plugin the report says `matching`, `planned`, `installed`, `failed` (with pip's
+message), `skipped`, or `refused`, the requirement, and where the requirement comes from:
 
-| Source of the install command | Example |
-| --- | --- |
-| The distribution already installed (another version) | `nomad-schema-plugin-run==1.1.2` |
-| Central's known plugins | `runschema` → `nomad-schema-plugin-run` |
-| The plugin's repository, from the deployment's `/info` | `git+https://github.com/example/zeiss-lab@v1.4.0` |
-| Otherwise the plugin's name, marked "not confirmed" | `hu_lab==0.3.0` |
+| Source of the install command | Example | Confirmed: installed with `--yes` |
+| --- | --- | --- |
+| The distribution already installed (another version) | `nomad-schema-plugin-run==1.1.2` | ✓ |
+| Central's known plugins | `runschema` → `nomad-schema-plugin-run` | ✓ |
+| The plugin's repository, from the deployment's `/info`, with the tag assumed from the version | `git+https://github.com/example/zeiss-lab@v1.4.0` | only with `--allow-unconfirmed`: the deployment names no commit, and a tag can be moved |
+| Otherwise the plugin's name: the distribution name is a guess | `hu_lab==0.3.0` | only with `--allow-unconfirmed` |
+
+**What the deployment reports is checked before it reaches pip.** A name, version, or
+repository URL that is not valid is `refused` and never passed to the installer: names and
+versions must be valid package names and versions (nothing starting with `-`, which pip would
+read as an option); repositories must be `https://` or `git@` addresses on `github.com` or a
+GitLab host, without credentials, query, or spaces (`git@host:path` becomes
+`git+ssh://git@host/path`). `--requirements` writes only what is (or would be) installed. The
+report names the deployment, and below its table lists each plugin's requirement, its source,
+and why it was skipped or refused.
 
 It installs with `pip` when available, otherwise `uv pip install --python <this Python>`,
 and refuses a Python that is not a virtual environment unless `--allow-system`
