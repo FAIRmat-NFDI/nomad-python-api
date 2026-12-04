@@ -82,7 +82,7 @@ See [How data objects work](objects.md#two-ways).
 | `Project.create(*, client, name, files=(), embargo_months=0, wait=True, timeout=600)` | `client.data.create_project(...)` | `uploads:write` |
 | `Project.list(*, client, published=None, limit=None)` | `client.data.projects(...)` | `uploads:read` |
 | `Entry(entry, /, *, client=None)` | `client.data.entry(entry)` | `entry`: an [`EntryLike`](#accepted-inputs) or a `nomad:` entry reference |
-| `Entry.get(entry, /, *, client=None, schema=None, prefetch=())` | `Entry(...)` plus checks | Returns the same object, typed `Entry[T]` for a class `schema=T` (`Entry[Any]` for the other [`schema=` values](using-schemas.md#schema-values)); `data` checked against `schema` (`DataModelMismatchError`, `SchemaMismatchError`); `prefetch` loads sections first (`"*"`: all) |
+| `Entry.get(entry, /, *, client=None, schema=None, prefetch=())` | `Entry(...)` plus checks | Returns the same object, typed `Entry[T]` for a class `schema=T` (`Entry[Any]` for the other [`schema=` values](using-schemas.md#schema-values)); `data` checked against `schema` (`DataModelMismatchError`, `SchemaMismatchError`, `SchemaBindingConflictError`); `prefetch` loads sections first (`"*"`: all) |
 | `Entry.create(*, project, data, file_name, schema=None, format=None, folder="", m_def=None, strict=True, replace_existing=False, check_deployment=True, wait=True, timeout=600)` | `project.create_entry(data, ...)` | See [Building and changing data](#data-changes); `uploads:write` |
 | `Entries(*, client, owner="visible")` | `client.data.entries`, `client.data.search(owner=…)` | An [`EntryQuery`](#entry-query) |
 | `Dataset(dataset, /, *, client=None)`, `Dataset.create(*, client, name, entries=(), query=None)` | `client.data.datasets[dataset]`, `client.data.datasets.create(...)` | |
@@ -1015,6 +1015,7 @@ Import from `nomad_python_api.exceptions`.
 | `ProcessingTimeoutError` | `NomadError`, `TimeoutError` | Waiting ran out; `upload_id` and `last` describe the last snapshot |
 | `ProcessingFailedError` | `NomadError` | NOMAD could not process a file the SDK wrote; `mainfile`, `entry_id`, and NOMAD's `errors` |
 | `SchemaMismatchError` | `NomadError`, `TypeError` | Data does not match the injected schema; `problems` lists each field |
+| `SchemaBindingConflictError` | `NomadError`, `TypeError` | `schema=` names another class for the stored schema an entry's data is already read as (or the data has unsaved changes); `entry_id`, `bound`, `requested`, `schema`, `unsaved`, `options` |
 | `SchemaNotStoredError` | `NomadError`, `ValueError` | Writing a class NOMAD does not know, or a plugin class the deployment lacks; `name`, `reason`, `options` |
 | `PluginNotInstalledError` | `NomadError`, `AttributeError` | `plugins.<name>` (or a class name) for a plugin that is not installed; `plugin`, `fixes` |
 | `DataModelMismatchError` | `NomadError`, `TypeError` | The entry's data is not the expected class; `expected`, `actual` |

@@ -342,17 +342,25 @@ class Entry(_Bound, Generic[_DataT]):
     def _read_as(self, model: Any) -> None:
         """Let ``schema=YourClass`` decide which local class stored data is read as (see ``local_class_for``).
 
-        Data read before with another class is read again, unless it has unsaved changes.
+        Unchanged data read before without a choice (NOMAD's class, or the one local class found) is
+        read again as yours. Data read as another class chosen with an earlier ``schema=``, or with
+        unsaved changes, raises ``SchemaBindingConflictError``: switching would detach the object
+        you hold or lose the changes.
         """
         from ._origins import origin_for
 
         if not isinstance(model, type) or not issubclass(model, MSection) or origin_for(self._data, model) is None:
             return
         archive = self.archive
-        if archive._context.prefer(model) and "data" in archive._loaded and not archive.changed("data"):
-            current = getattr(archive.native, "data", None)
-            if current is not None and not isinstance(current, model):
-                archive.invalidate()
+        current = getattr(archive.native, "data", None) if "data" in archive._loaded else None
+        if isinstance(current, MSection) and not isinstance(current, model) and _same_schema(self._data, current, model):
+            unsaved = archive.changed("data")
+            if unsaved or type(current) in archive._context._prefer:     # chosen with an earlier schema=
+                raise _binding_conflict(self, current, model, unsaved)
+            archive._context.prefer(model)
+            archive.invalidate()
+            return
+        archive._context.prefer(model)
 
     def data_as_model(self, model: type[_ModelT] | DataModelBinding[_ModelT]) -> _ModelT:
         """Return ``data`` as an explicitly expected native NOMAD model.
@@ -587,6 +595,48 @@ def _matches_origin(value: MSection, model: type, data: Any) -> bool:
         raise SchemaMismatchError(origin.name, [*problems, "the schema changed since the module was generated; "
                                                            "generate it again (nomad-api schema generate ...)"])
     return True
+
+
+def _same_schema(data: Any, value: MSection, model: type) -> bool:
+    """Is ``model`` (a class with an origin) another class for the stored schema ``value`` was read with?"""
+    from ._origins import origin_for
+    from ._schemas import CUSTOM_REF, _field_differences
+
+    origin = origin_for(data, model)
+    match = CUSTOM_REF.match(data._schemas.reference_for(type(value)) or "")
+    return (origin is not None and match is not None and match["upload"] == origin.upload_id
+            and match["path"] == origin.path and value.m_def.name == origin.name
+            and not _field_differences(model, type(value)))
+
+
+def _binding_conflict(entry: Entry, value: MSection, model: type, unsaved: bool) -> Exception:
+    from ..exceptions import SchemaBindingConflictError
+    from ._schema_arg import stored_qualified
+
+    from ._namespaces import cached_schemas
+    from ._origins import origin_for
+
+    def name(cls: type) -> str:
+        if origin_for(entry._data, cls) is None:
+            return f"NOMAD's {cls.__name__} from the stored file"
+        if cls.__module__.startswith("nomad.metainfo"):        # a cached module's class
+            found = next((item for item in cached_schemas(entry._data.endpoint) if item.cls is cls), None)
+            if found is not None:
+                return f"nomad_schemas.{found.module}.{cls.__name__}"
+        return f"{cls.__module__}.{cls.__qualname__}"
+
+    bound, requested = name(type(value)), name(model)
+    again = f"Entry.get({entry.id!r}, client=client, schema={model.__name__})"
+    options = [f"keep the class it is read as: schema={bound}" if origin_for(entry._data, type(value)) is not None
+               else "keep it as it is: Entry.get(...) without schema="]
+    if unsaved:
+        options += [f"keep your changes: entry.save_changes(), then entry.refresh() and {again}",
+                    f"discard them: entry.refresh(), then {again}"]
+    else:
+        options += [f"read it again as {requested}: entry.refresh(), then {again} "
+                    f"(objects you read before stay {bound}, no longer connected to the entry)"]
+    return SchemaBindingConflictError(entry.id, bound, requested, stored_qualified(entry._data, value), unsaved,
+                                      options)
 
 
 def _refuse_untyped(value: Any, where: str) -> None:

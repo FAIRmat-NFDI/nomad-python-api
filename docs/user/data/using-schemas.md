@@ -221,7 +221,7 @@ class you have for it:
 | --- | --- |
 | NOMAD's or a plugin's class, installed | that class |
 | One local class for the stored schema: cached (`schema generate --cache`) or stored in this session (`schemas.create`), with the same fields | that class: `isinstance` and `match` work |
-| Several such classes (your class and a module generated from the same file) | the class you pass as `schema=` (the latest one passed wins); without `schema=`, NOMAD's class from the stored file: the SDK never guesses |
+| Several such classes (your class and a module generated from the same file) | the class you pass as `schema=`; without `schema=`, NOMAD's class from the stored file: the SDK never guesses |
 | A cached class whose fields differ (the schema changed since) | NOMAD's class from the stored file, with a warning once ("generate it again … --cache --force") |
 | Nothing local | NOMAD's class from the stored file (read once) |
 
@@ -235,6 +235,26 @@ Output:
 True S-1
 a HisPy sample: S-1
 ```
+
+Once you chose a class with `schema=`, `schema=` with *another* class for the same stored
+schema raises `SchemaBindingConflictError`, and so does any switch while the data has
+unsaved changes. Both classes would fit, but the entry's data is one object: switching would
+detach the object you hold, or lose the changes. Unchanged data read without a choice
+(NOMAD's class, or the one local class found) is simply read again as the class you name.
+
+```python
+--8<-- "tests/snippets/data/test_using_schemas.py:using_binding_conflict"
+```
+
+Output:
+
+```text
+HisPy -> HisPy False
+test_using_schemas
+```
+
+The message lists the choices: keep the class, save (`entry.save_changes()`) or discard
+(`entry.refresh()`) the changes, then read again with the other class.
 
 Editing and `entry.save_changes()` work the same with your class: the file keeps its
 reference to the stored schema. Your editor still needs `schema=HisPy` (or an annotation) for
@@ -396,4 +416,5 @@ In Python nothing is installed or written to site-packages unless you pass `yes=
 | `DataModelMismatchError` | The data is another class than `schema=` names | Pass the right schema, or none |
 | `ModelNotInstalledError` | Typed access to data whose model is not here | The message names the command |
 | `PluginNotInstalledError` | `plugins.<name>` for a plugin that is not installed | `nomad-api plugins sync --only <name>` |
+| `SchemaBindingConflictError` | The data is already read as another class for the same stored schema, or has unsaved changes | Keep that class, or `entry.save_changes()` / `entry.refresh()` and read again |
 | `LookupError` | A short name in `custom_schemas` is not unique | Use a key the message lists |

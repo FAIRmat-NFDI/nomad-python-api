@@ -302,8 +302,51 @@ def test_several_local_classes_need_schema(client, cache):
 
     plain = Entry.get(entry.id, client=client).data     # two local classes: no guess, NOMAD's class
     assert not isinstance(plain, (HisPy, CachedHisPy)) and plain.sample_id == "S-1"
+    # NOMAD's class, unchanged → read again as the class schema= names
     assert isinstance(Entry.get(entry.id, client=client, schema=CachedHisPy).data, CachedHisPy)
-    assert isinstance(Entry.get(entry.id, client=client, schema=HisPy).data, HisPy)   # the latest schema= wins
+
+
+def test_rebinding_to_another_class_is_refused(client, cache, capsys):
+    from nomad_python_api.exceptions import SchemaBindingConflictError
+
+    project, entry = _stored(client)                    # HisPy stored here, in this session
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="lab")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.lab import HisPy as CachedHisPy
+
+    held = Entry.get(entry.id, client=client, schema=CachedHisPy).data
+    # --8<-- [start:using_binding_conflict]
+    try:
+        Entry.get(entry.id, client=client, schema=HisPy)   # the same stored schema, another class
+    except SchemaBindingConflictError as error:
+        print(error.bound.rsplit(".", 1)[-1], "->", error.requested.rsplit(".", 1)[-1], error.unsaved)
+    Entry(entry.id, client=client).refresh()                # forget the loaded data, then choose again
+    print(type(Entry.get(entry.id, client=client, schema=HisPy).data).__module__)
+    # --8<-- [end:using_binding_conflict]
+
+    assert capsys.readouterr().out.splitlines() == ["HisPy -> HisPy False", "test_using_schemas"]
+    assert isinstance(held, CachedHisPy)
+
+
+def test_rebinding_with_unsaved_changes_is_refused(client, cache):
+    from nomad_python_api.exceptions import SchemaBindingConflictError
+
+    project, entry = _stored(client)
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="lab")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.lab import HisPy as CachedHisPy
+
+    plain = Entry.get(entry.id, client=client).data     # NOMAD's class (two local classes, no schema=)
+    plain.sample_id = "edited"
+    with pytest.raises(SchemaBindingConflictError) as caught:
+        Entry.get(entry.id, client=client, schema=CachedHisPy)
+    assert caught.value.unsaved and "entry.save_changes()" in str(caught.value)
+    assert Entry(entry.id, client=client).data.sample_id == "edited"     # nothing lost
+    assert isinstance(caught.value, TypeError)
 
 
 def test_changed_schema_is_not_read_as_the_cached_class(client, cache):

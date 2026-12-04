@@ -39,6 +39,7 @@ __all__ = [
     "ModelNotInstalledError",
     "PluginNotInstalledError",
     "SchemaNotStoredError",
+    "SchemaBindingConflictError",
     "ProcessingFailedError",
     "SchemaMismatchError",
     "UntypedDataWarning",
@@ -372,6 +373,24 @@ class SchemaMismatchError(NomadError, TypeError):
         self.name = name
         self.problems = problems
         super().__init__(f"{name} does not match its schema in NOMAD: " + "; ".join(problems))
+
+
+class SchemaBindingConflictError(NomadError, TypeError):
+    """An entry's data is already read as one class, and ``schema=`` names another for the same stored schema.
+
+    Both classes match the stored schema (otherwise it would be ``SchemaMismatchError``), but one
+    entry's data is one object of one class at a time. Switching silently would detach the
+    object you already hold, or lose unsaved changes. ``options`` lists what to do.
+    """
+
+    def __init__(self, entry_id: str, bound: str, requested: str, schema: str | None, unsaved: bool,
+                 options: list[str]) -> None:
+        self.entry_id, self.bound, self.requested = entry_id, bound, requested
+        self.schema, self.unsaved, self.options = schema, unsaved, options
+        why = "it has unsaved changes" if unsaved else "the object you already hold would be detached"
+        lines = [f"Entry {entry_id}: its data is read as {bound}; schema={requested} names the same stored "
+                 f"schema{f' ({schema})' if schema else ''} with another class, and {why}. Choose:"]
+        super().__init__("\n".join(lines + [f"  - {option}" for option in options]))
 
 
 class UntypedDataWarning(UserWarning):
