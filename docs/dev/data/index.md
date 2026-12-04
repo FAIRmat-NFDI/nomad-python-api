@@ -189,6 +189,16 @@ imported normally), filters by the client's endpoint, and resolves short name â†
 (`warn_if_stale`; only when the cache folder exists). `check_processed` drops a rewritten file's
 loaded archive.
 
+**Stored classes** (`data/_schemas.py`): `_record_origins` records every class passed to
+`schemas.create` except nomad-lab's and NOMAD plugins' (`_upstream`: importable and the root is
+`nomad` or a `nomad.plugin` entry point), so a lab package importable only locally writes data that
+refers to the stored file. `definitions_document` renumbers nomad-lab's `/section_definitions/<i>`
+references (module-wide indices) to the file's order and refuses classes used but not passed;
+`_data_values` drops a nested `m_def` that equals the declared subsection class and writes the
+stored reference otherwise (`_nested_m_def`, decided by the schema registry, not by the name).
+`_as_stored` writes an instance as is when its fingerprint equals the stored class's and every
+nested class is declared, upstream, or has an origin.
+
 **Local classes at runtime** (`data/_archive.py`, `local_class_for`): nomad-lab's `from_dict` asks
 `Context.fetch_section(m_def, m_def_id)` before resolving a reference, but only when a section
 carries `m_def_id`. When local classes exist (per-client origins or a cache folder), `_store` marks

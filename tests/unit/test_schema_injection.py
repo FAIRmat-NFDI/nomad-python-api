@@ -292,8 +292,13 @@ def test_new_data_writes_references_nomad_can_resolve(client, server):
     scan = Scan(peaks=[Peak(position=1.0), Peak(position=2.0)], sample=sample)
     scan.best = scan.peaks[1]
 
+    class _Registry:
+        def reference_for(self, cls, *, relative_to=None):
+            return None                                               # no schema-file classes here
+
     class _Project:
         id = "UP1"
+        _data = type("_Data", (), {"_schemas": _Registry()})()
 
     values = _data_values(scan, _Project())
     assert values["best"] == "/data/peaks/1"                          # not "/peaks/1"

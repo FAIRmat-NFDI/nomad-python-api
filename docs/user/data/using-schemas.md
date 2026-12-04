@@ -105,6 +105,17 @@ Output:
 S-1 120.0 nanometer
 ```
 
+Pass every class the file needs (subsection classes, base sections, reference targets of
+your own); a class that is used but not passed is named in a `ValueError` before anything is
+uploaded. Nested sections are written so NOMAD resolves them: no `m_def` when the class is the
+one the subsection declares, otherwise the reference to its place in the stored file.
+
+**A lab package installed only here.** Classes from your own package (`pip install -e my_lab`)
+that the deployment does not run work the same way: after `project.schemas.create(...)`,
+data written with them refers to the stored file, not to `my_lab.schema…`, which the
+deployment could not import. Classes of nomad-lab and of NOMAD plugins keep their names, since
+the deployment resolves those itself.
+
 A class NOMAD does not know yet is refused before anything is uploaded, with the options:
 
 ```python

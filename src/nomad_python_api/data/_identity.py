@@ -7,8 +7,8 @@ content without the path: names, aliases, types (enum values included), shapes, 
 dimensionality, virtual flags, base sections, subsections, inner sections, and reference targets.
 Descriptions and annotations (how the GUI shows a field) are left out: they do not change the data.
 
-Sections from nomad-lab or an installed plugin are identified by their qualified name; sections of
-a schema file or your own code are compared by content, recursively, so a base section or a
+Sections from nomad-lab or an installed NOMAD plugin are identified by their qualified name; sections
+of a schema file or your own code (also a lab package installed here) are compared by content, recursively, so a base section or a
 reference target that changed changes the fingerprint too.
 """
 
@@ -35,11 +35,11 @@ def definition_structure(cls: Any) -> dict[str, Any]:
 
 def _external(section: Any) -> str | None:
     """The qualified name of a section NOMAD imports by name (nomad-lab or an installed plugin)."""
-    from ._schemas import _importable
+    from ._schemas import _upstream
 
     cls = getattr(section, "section_cls", None)
     try:
-        return section.qualified_name() if cls is not None and _importable(cls) else None
+        return section.qualified_name() if cls is not None and _upstream(cls) else None
     except Exception:                       # a definition that cannot name itself is compared by content
         return None
 

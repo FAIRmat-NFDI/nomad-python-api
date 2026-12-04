@@ -162,8 +162,8 @@ class SchemaRegistry:
 
         origin = origin_for(self._data, cls)        # your class, read as the stored schema it stands for
         package = self.package(origin.upload_id, origin.path) if origin is not None else None
-        index = package.index_of(origin.name) if package is not None and origin is not None else None
-        return package.reference(index, relative_to=relative_to) if package is not None and index is not None else None
+        place = package.index_of(origin.name) if package is not None and origin is not None else None
+        return package.reference(place, relative_to=relative_to) if package is not None and place is not None else None
 
     def forget(self, upload_id: str | None = None, path: str | None = None) -> None:
         """Forget the packages of one project (or one file of it), or all of them."""
@@ -303,12 +303,14 @@ class ProjectSchemas:
 def _record_origins(project: Project, classes: Sequence[type[MSection]], path: str, schema_entry_id: str) -> None:
     """Remember where your classes are stored, so ``schema=HisPy`` finds them without IDs (this session).
 
-    Only classes NOMAD could not import by name are recorded (yours, not nomad-lab's or a plugin's).
+    Every class you stored is recorded, also one this environment can import (a lab package installed
+    here but not on the deployment): data written with it then refers to the stored file. Classes of
+    nomad-lab and of NOMAD plugins are not: the deployment finds them by name, and they keep doing so.
     """
     from ._origins import SchemaOrigin
 
     for cls in classes:
-        if _importable(cls):
+        if _upstream(cls):
             continue
         project._data._origins[cls] = SchemaOrigin(name=cls.m_def.name, upload_id=project.id, path=path,
                                                    schema_entry_id=schema_entry_id, endpoint=project._data.endpoint)
@@ -326,7 +328,49 @@ def definitions_document(classes: Sequence[type[MSection]], name: str) -> dict[s
         if definition is None:
             raise TypeError(f"{getattr(cls, '__name__', cls)!r} is not a native NOMAD section class.")
         definitions.append(definition.m_to_dict())
+    _renumber_references(classes, definitions)
     return {"name": name, "section_definitions": definitions}
+
+
+_SIBLING = re.compile(r"^/section_definitions/(\d+)(.*)$")
+
+
+def _renumber_references(classes: Sequence[type[MSection]], definitions: list[dict[str, Any]]) -> None:
+    """Point references between the written classes at their place in the file.
+
+    nomad-lab writes a reference to a class of the same Python module as ``/section_definitions/<i>``,
+    ``i`` counting every section class of that module. The file holds only the classes passed, in
+    their order, so each index is renumbered; a class the written ones use but that was not passed
+    raises ``ValueError`` instead of leaving a reference to the wrong class.
+    """
+    from nomad.metainfo import Package
+
+    place = {id(cls.m_def): index for index, cls in enumerate(classes)}
+    missing: set[str] = set()
+
+    def renumber(value: Any, package: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: renumber(item, package) for key, item in value.items()}
+        if isinstance(value, list):
+            return [renumber(item, package) for item in value]
+        match = _SIBLING.match(value) if isinstance(value, str) else None
+        if match is None:
+            return value
+        siblings = package.section_definitions
+        target = siblings[int(match[1])] if int(match[1]) < len(siblings) else None
+        if target is None or id(target) not in place:
+            missing.add(target.name if target is not None else value)
+            return value
+        return f"/section_definitions/{place[id(target)]}{match[2]}"
+
+    for index, cls in enumerate(classes):
+        package = cls.m_def.m_parent
+        if isinstance(package, Package):
+            definitions[index] = renumber(definitions[index], package)
+    if missing:
+        names = ", ".join(sorted(missing))
+        raise ValueError(f"The classes to store use {names}, which is not among them; pass it too, such as "
+                         f"project.schemas.create({names.split(', ')[0]}, {', '.join(c.__name__ for c in classes)}).")
 
 
 def _refuse_existing(project: Project, folder: str, file_name: str, replace_existing: bool) -> None:
@@ -432,7 +476,7 @@ def create_entry(
             from ..exceptions import DataModelMismatchError
 
             raise DataModelMismatchError(cls.m_def.qualified_name(), type(data).m_def.qualified_name())
-        section = data if package is None else _as_stored(data, cls)
+        section = data if package is None else _as_stored(data, cls, project._data)
     else:
         raise TypeError("data must be a native NOMAD section or a dict of values.")
     problem = check_data_section(type(section))
@@ -483,17 +527,39 @@ def _data_values(section: MSection, project: Project) -> dict[str, Any]:
         values = section.m_to_dict(with_meta=True)
         for current in (section, *section.m_all_contents()):
             fixes = _external_references(current, project)
-            if not fixes:
+            m_def = _nested_m_def(current, section, project)
+            if not fixes and m_def is None:
                 continue
             node: Any = values
             for part in current.m_path().split("/")[2:]:          # below /data
                 node = node[int(part)] if part.isdecimal() else node[part]
             for name, written in fixes.items():
                 node[name] = written
+            if m_def == "":
+                node.pop("m_def", None)
+            elif m_def is not None:
+                node["m_def"] = m_def
     finally:
         if holder is not None:
             holder.data = None
     return values
+
+
+def _nested_m_def(current: MSection, root: MSection, project: Project) -> str | None:
+    """How a nested section's ``m_def`` must be written: ``""`` to drop it, a reference, or None to keep it.
+
+    nomad-lab writes a nested section's ``m_def`` as its qualified name, which for a class of a
+    project's schema file (``my_lab.Layer``) no module provides. When the class is the one the
+    subsection declares, NOMAD needs no ``m_def``; another class of a schema file gets its reference.
+    """
+    if current is root:
+        return None
+    cls = type(current)
+    reference = project._data._schemas.reference_for(cls, relative_to=project.id)
+    if reference is None:
+        return None             # not a schema file's class: NOMAD imports it by name (also when the names clash)
+    declared = current.m_parent_sub_section.sub_section.m_resolved() if current.m_parent_sub_section else None
+    return "" if declared is cls.m_def else reference
 
 
 def _external_references(section: MSection, project: Project) -> dict[str, Any]:
@@ -536,17 +602,34 @@ def _schema_class(project: Project, data: Any, schema: SchemaLike) -> tuple[type
     return for_create(project, data, schema)
 
 
-def _as_stored(local: MSection, stored_cls: type[MSection]) -> MSection:
+def _as_stored(local: MSection, stored_cls: type[MSection], data: Any = None) -> MSection:
     """Your local class's instance rebuilt as the class NOMAD stored, after checking both have the same fields."""
     from ..exceptions import SchemaMismatchError
 
     if type(local) is stored_cls:
         return local
+    from ._identity import definition_fingerprint
+
+    if definition_fingerprint(type(local)) == definition_fingerprint(stored_cls) and _references_known(local, data):
+        return local        # the same definition: written as is, each class with its stored reference
     problems = _field_differences(type(local), stored_cls)
     if problems:
         raise SchemaMismatchError(stored_cls.m_def.name, [
             *problems, "update the stored schema with project.schemas.create(...) or use its classes"])
     return stored_cls.m_from_dict(local.m_to_dict())
+
+
+def _references_known(local: MSection, data: Any) -> bool:
+    """Every nested section has the class its subsection declares, or one whose stored file is known."""
+    from ._origins import origin_for
+
+    for current in local.m_all_contents():
+        declared = current.m_parent_sub_section.sub_section.m_resolved() if current.m_parent_sub_section else None
+        cls = type(current)
+        if declared is cls.m_def or _upstream(cls) or origin_for(data, cls) is not None:
+            continue
+        return False
+    return True
 
 
 def _signature(cls: type[MSection]) -> dict[str, tuple[Any, ...]]:
@@ -616,6 +699,19 @@ def _importable(cls: type[MSection]) -> bool:
     name = cls.m_def.qualified_name()
     root = name.split(".", 1)[0]
     return root not in ("__main__", "") and not name.startswith("entry_id:") and installed(root) is not None
+
+
+def _plugin_roots() -> frozenset[str]:
+    """Top-level modules of the installed NOMAD plugins (``nomad.plugin`` entry points)."""
+    from importlib.metadata import entry_points
+
+    return frozenset(point.value.split(":", 1)[0].split(".", 1)[0] for point in entry_points(group="nomad.plugin"))
+
+
+def _upstream(cls: type[MSection]) -> bool:
+    """A class of nomad-lab or of an installed NOMAD plugin: the deployment resolves it by its name."""
+    root = cls.m_def.qualified_name().split(".", 1)[0]
+    return _importable(cls) and (root == "nomad" or root in _plugin_roots())
 
 
 def _require_importable(cls: type[MSection]) -> None:

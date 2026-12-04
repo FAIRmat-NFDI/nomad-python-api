@@ -550,3 +550,97 @@ def test_cached_class_without_deployment_needs_schema(client, cache):
     register_schema_origin(CachedHisPy, **{**origin_of(CachedHisPy).__dict__, "endpoint": None})
     assert not isinstance(Entry.get(entry.id, client=client).data, CachedHisPy)     # not picked by itself
     assert isinstance(Entry.get(entry.id, client=client, schema=CachedHisPy).data, CachedHisPy)
+
+
+def test_stored_lab_package_class_is_recorded(client, tmp_path, monkeypatch):
+    """A lab package installed here (not on the deployment), stored in a project: data refers to the stored file."""
+    import importlib
+    import json
+
+    from nomad_python_api.data import _schemas
+    from nomad_python_api.data._origins import origin_for
+
+    (tmp_path / "my_lab").mkdir()
+    (tmp_path / "my_lab" / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / "my_lab" / "schema.py").write_text(
+        "from nomad.datamodel.data import EntryData\n"
+        "from nomad.metainfo import MSection, Quantity, SubSection\n"
+        "class LabBase(EntryData):\n    operator = Quantity(type=str)\n"
+        "class Layer(MSection):\n    thickness = Quantity(type=float, unit='nm')\n"
+        "class LabSample(LabBase):\n    sample_id = Quantity(type=str)\n"
+        "    layers = SubSection(sub_section=Layer, repeats=True)\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    real = _schemas._importable
+    monkeypatch.setattr(_schemas, "_importable",            # as if pip-installed here
+                        lambda cls: cls.m_def.qualified_name().startswith("my_lab.") or real(cls))
+    schema = importlib.import_module("my_lab.schema")
+    try:
+        project = Project("UP1", client=client)
+        project.schemas.create(schema.LabBase, schema.Layer, schema.LabSample, file_name="my_lab")
+        assert origin_for(client.data, schema.LabSample).path == "my_lab.archive.json"
+
+        entry = Entry.create(project=project, file_name="m_1",
+                             data=schema.LabSample(sample_id="M-1", operator="ann",
+                                                   layers=[schema.Layer(thickness=5.0)]))
+        written = json.loads(project["m_1.archive.json"].read_text())["data"]["m_def"]
+        assert written.endswith("/raw/my_lab.archive.json#/definitions/section_definitions/2")  # not my_lab.schema…
+
+        Entry(entry.id, client=client).refresh()
+        data = Entry.get(entry.id, client=client).data
+        assert isinstance(data, schema.LabSample) and isinstance(data.layers[0], schema.Layer)
+        assert data.operator == "ann" and data.layers[0].thickness.magnitude == 5.0
+    finally:
+        sys.modules.pop("my_lab.schema", None)
+        sys.modules.pop("my_lab", None)
+
+
+def test_nomad_and_plugin_classes_are_not_redirected(client):
+    from nomad.datamodel.metainfo.eln import ELNSample
+
+    from nomad_python_api.data._schemas import _record_origins
+
+    _record_origins(Project("UP1", client=client), [ELNSample], "eln.archive.json", "E1")
+    assert ELNSample not in client.data._origins
+
+
+def test_nested_sections_of_a_stored_schema_round_trip(client):
+    """Subsections of a schema file's class are written so NOMAD resolves them (not as `lab.Layer`)."""
+    import json
+
+    from nomad.metainfo import MSection, SubSection
+
+    class Layer(MSection):
+        thickness = Quantity(type=float, unit="nm")
+
+    class CoatedLayer(Layer):
+        coating = Quantity(type=str)
+
+    class Stack(EntryData):
+        name = Quantity(type=str)
+        layers = SubSection(sub_section=Layer, repeats=True)
+
+    project = Project("UP1", client=client)
+    project.schemas.create(Layer, CoatedLayer, Stack, file_name="stack")
+    entry = Entry.create(project=project, file_name="st_1",
+                         data=Stack(name="A", layers=[Layer(thickness=5.0), CoatedLayer(thickness=2.0, coating="Au")]))
+    layers = json.loads(project["st_1.archive.json"].read_text())["data"]["layers"]
+    assert "m_def" not in layers[0]                                                   # the declared class
+    assert layers[1]["m_def"].endswith("/raw/stack.archive.json#/definitions/section_definitions/1")
+
+    Entry(entry.id, client=client).refresh()
+    data = Entry.get(entry.id, client=client).data
+    assert isinstance(data, Stack) and type(data.layers[0]) is Layer and type(data.layers[1]) is CoatedLayer
+    assert data.layers[1].coating == "Au"
+
+
+def test_storing_a_class_without_the_classes_it_uses_is_refused(client):
+    from nomad.metainfo import MSection, SubSection
+
+    class Layer(MSection):
+        thickness = Quantity(type=float)
+
+    class Stack(EntryData):
+        layers = SubSection(sub_section=Layer, repeats=True)
+
+    with pytest.raises(ValueError, match=r"use Layer, which is not among them; pass it too"):
+        Project("UP1", client=client).schemas.create(Stack, file_name="stack_only")
