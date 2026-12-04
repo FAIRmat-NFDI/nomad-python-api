@@ -30,3 +30,21 @@ def test_objects_are_one_per_id_across_threads(nomad_http):
         assert _all_same(lambda: Dataset("DS1", client=client))
         assert _all_same(lambda: Schema("runschema.calculation.Calculation", client=client))
         assert _all_same(lambda: Deployment(client=client))
+
+
+def test_client_data_is_made_once_across_threads(nomad_http, monkeypatch):
+    """Threads touching a fresh client's ``data`` at once share one ``Data`` (one identity map)."""
+    import time
+
+    from nomad_python_api.data import Data
+
+    make = Data._make.__func__
+
+    def slow_make(cls, client):                      # widen the window the race needs
+        time.sleep(0.05)
+        return make(cls, client)
+
+    monkeypatch.setattr(Data, "_make", classmethod(slow_make))
+    with NomadClient(credential=BearerTokenCredential("t")) as client:
+        assert _all_same(lambda: client.data)
+        assert _all_same(lambda: Entry("E2", client=client))

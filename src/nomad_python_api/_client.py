@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from threading import Lock
 from os import PathLike
 from types import TracebackType
 from typing import TYPE_CHECKING
@@ -71,6 +72,7 @@ class NomadClient:
         self._metainfo = MetainfoOperations(self._pipeline)
         self._info = InfoOperations(self._pipeline)
         self._data: Data | None = None
+        self._data_lock = Lock()
 
     @property
     def identity(self) -> IdentityOperations:
@@ -85,17 +87,21 @@ class NomadClient:
     @property
     def data(self) -> Data:
         """Connected typed data objects (requires ``nomad-python-api[core]`` or ``[data]``)."""
-        if self._data is None:
-            try:
-                from nomad import metainfo as _nomad_metainfo  # noqa: F401
-            except ImportError as exc:
-                from .exceptions import MissingOptionalDependencyError
+        data = self._data
+        if data is not None:
+            return data
+        try:
+            from nomad import metainfo as _nomad_metainfo  # noqa: F401
+        except ImportError as exc:
+            from .exceptions import MissingOptionalDependencyError
 
-                raise MissingOptionalDependencyError("client.data", "core") from exc
-            from .data import Data
+            raise MissingOptionalDependencyError("client.data", "core") from exc
+        from .data import Data
 
-            self._data = Data._make(self)
-        return self._data
+        with self._data_lock:                   # one Data (and one identity map) per client, also across threads
+            if self._data is None:
+                self._data = Data._make(self)
+            return self._data
 
     @property
     def uploads(self) -> UploadOperations:
