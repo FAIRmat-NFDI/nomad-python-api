@@ -171,7 +171,9 @@ origins recorded by `schemas.create`, then generated-module origins of the same 
 packages, entries, definition IDs (`section_defs` search, else `/metainfo`), qualified names,
 references, dotted names, `PluginScope`, bindings, `"embed"`. Reads of a plain local class compare
 fields with the stored class (`_matches_fields`). Before writing a plugin class, its own fields are
-compared with `/schemas/<class>` (`deployment_differences`; `check_deployment=False` skips): names,
+compared with `/schemas/<class>` (`compare_with_deployment` → `SchemaCheck` with status `MATCH`/`MISMATCH`/`UNKNOWN`; an unreadable
+`/schemas` — HTTP error or transport failure — is `UNKNOWN` with a reason, never an empty match;
+`check_deployment=False` skips): names,
 and per quantity `nomad_type` (= `quantity.type.standard_type()`, as NOMAD writes it), the unit
 (pint equality; on the innermost value, or under `re` for complex numbers), and the shape (one
 `array` level per dimension, fixed sizes as `minItems == maxItems`). Inner sections are skipped

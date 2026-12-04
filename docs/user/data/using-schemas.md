@@ -216,6 +216,17 @@ and `nomad_simulations` in the versions `[data]` installs match exactly. A deplo
 not run the plugin raises `SchemaNotStoredError`. `check_deployment=False` skips the check;
 NOMAD then decides when it processes the file.
 
+**When the deployment cannot be read.** Without permission for `/schemas`, on a server
+error, or without a connection, nothing is compared, and the SDK does not pretend it was:
+`check_schema` returns status `UNKNOWN` with the `reason` (`ok` is false), and a write goes
+ahead with a warning, once per class, that NOMAD decides when it processes the file.
+
+| `check.status` | Meaning | `check.ok` | Writing |
+| --- | --- | --- | --- |
+| `SchemaCheckStatus.MATCH` | Compared: the same | `True` | ✓ |
+| `SchemaCheckStatus.MISMATCH` | Compared: `differences` lists how | `False` | `SchemaMismatchError` |
+| `SchemaCheckStatus.UNKNOWN` | Not compared: `reason` says why | `False` | ✓, with a warning |
+
 ### Embedded in the entry { #write-embed }
 
 `schema="embed"` writes the class into the entry's own file. Use it for one-off data; other

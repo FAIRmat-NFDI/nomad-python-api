@@ -644,3 +644,44 @@ def test_storing_a_class_without_the_classes_it_uses_is_refused(client):
 
     with pytest.raises(ValueError, match=r"use Layer, which is not among them; pass it too"):
         Project("UP1", client=client).schemas.create(Stack, file_name="stack_only")
+
+
+@pytest.mark.parametrize("failure", ["forbidden", "server error", "unreachable"])
+def test_unknown_deployment_check_is_not_a_match(client, plugins_installed, nomad_data, failure):
+    from zeiss_lab.schema import ZeissSample
+
+    from nomad_python_api.data import SchemaCheckStatus
+
+    if failure == "unreachable":
+        nomad_data.schemas_unreachable = True
+    else:
+        nomad_data.schemas_status = 403 if failure == "forbidden" else 500
+    check = client.data.check_schema(ZeissSample)
+    assert check.status is SchemaCheckStatus.UNKNOWN and not check.ok and not check
+    assert check.reason and str(check).startswith("not compared with the deployment's zeiss_lab.schema.ZeissSample")
+    assert "NOMAD decides" in str(check)
+
+    project = Project("UP1", client=client)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        first = Entry.create(project=project, data=ZeissSample(name="W-05"), file_name="w05")    # still written
+        Entry.create(project=project, data=ZeissSample(name="W-06"), file_name="w06")
+    notes = [w for w in caught if "was not compared" in str(w.message)]
+    assert first.data.name == "W-05" and len(notes) == 1 and "NOMAD decides" in str(notes[0].message)
+
+
+def test_match_and_mismatch_statuses(client, plugins_installed, nomad_data):
+    from zeiss_lab.schema import ZeissSample
+
+    from nomad_python_api.data import SchemaCheckStatus
+
+    assert client.data.check_schema(ZeissSample).status is SchemaCheckStatus.MATCH
+    nomad_data.plugin_fields["zeiss_lab.schema.ZeissSample"] = {"thickness"}
+    client.data.refresh()
+    from nomad_python_api.data._packages import Schema
+
+    for obj in list(client.data._objects.values()):
+        if isinstance(obj, Schema):
+            obj.refresh()
+    check = client.data.check_schema(ZeissSample)
+    assert check.status is SchemaCheckStatus.MISMATCH and check.differences

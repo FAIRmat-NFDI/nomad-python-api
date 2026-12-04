@@ -352,6 +352,8 @@ class FakeNomad:
         self.missing_plugins: set[str] = set()      # plugins the deployment does not run
         self.plugin_fields: dict[str, set[str]] = {}  # the deployment's fields of a class, when they differ
         self.plugin_properties: dict[str, dict] = {}  # the deployment's JSON Schema of single fields
+        self.schemas_status: int | None = None        # /schemas answers this status (403, 500, ...)
+        self.schemas_unreachable = False               # /schemas: the connection fails
         archives = ARCHIVES if projects is PROJECTS else _archives(projects)
         self.uploads, self.entries = {}, {}
         self.archives = copy.deepcopy(archives)
@@ -642,6 +644,10 @@ class FakeNomad:
                     and (wanted.get("aggregatable") is None or q.get("aggregatable", False) == wanted["aggregatable"])]
             return httpx.Response(200, json=hits[:(body.get("pagination") or {}).get("page_size", 10)])
         if path.startswith("/schemas/"):
+            if self.schemas_unreachable:
+                raise httpx.ConnectError("connection refused", request=request)
+            if self.schemas_status is not None:
+                return httpx.Response(self.schemas_status, json={"detail": "not available"})
             name = path.removeprefix("/schemas/").split("@", 1)[0]
             if name in self.schemas:
                 return httpx.Response(200, json=self.schemas[name])

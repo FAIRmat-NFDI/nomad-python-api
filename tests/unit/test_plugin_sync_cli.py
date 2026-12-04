@@ -216,4 +216,4 @@ def test_complex_quantities_and_inner_sections(client, monkeypatch):
         inner = SubSection(section_def=Inner)
 
     monkeypatch.setattr("nomad_python_api.data._schemas._importable", lambda cls: True)
-    assert _schema_arg.deployment_differences(client.data, Outer.Inner) is None
+    assert _schema_arg.compare_with_deployment(client.data, Outer.Inner) is None

@@ -116,7 +116,7 @@ another process and resolve it there with `client.data.resolve()`.
 | `deployment` | — | The [`Deployment`](#deployment) (one per client) | — |
 | `plugins` | — | The installed plugins: `plugins.zeiss_lab` is a `PluginScope` (for `schema=`; `.classes()`, `.contains(cls)`), `plugins.zeiss_lab.ZeissSample` the plugin's own class; `plugins.list()`. A plugin that is not installed raises `PluginNotInstalledError` with the install command | — |
 | `custom_schemas` | — | Classes in the per-user schema cache for this deployment: `custom_schemas.HisPy` (unique short name), `custom_schemas.<module>.HisPy`, `custom_schemas["entry_id:<schema entry>.HisPy"]` or `[<definition ID>]`; `find(name=, definition_id=, project=)`, `list()` (`CachedSchema`: `cls`, `module`, `origin`, `key`), `describe()`. Ambiguous names raise `LookupError` listing the keys | — |
-| `check_schema(cls, source=None)` | Anything `schema=` accepts; omitted: the class's origin, or the deployment's plugin class | A `SchemaCheck` (`ok`, `differences`, `source`); never raises for a mismatch | `entries:read`, `schemas:read` |
+| `check_schema(cls, source=None)` | Anything `schema=` accepts; omitted: the class's origin, or the deployment's plugin class | A `SchemaCheck`: `status` (`SchemaCheckStatus.MATCH`, `MISMATCH`, or `UNKNOWN` when the deployment could not be read), `differences`, `source`, `reason`; `ok` is true only for `MATCH`; never raises for a mismatch | `entries:read`, `schemas:read` |
 | `refresh()` | — | Forgets the deployment, `Schema` and `SchemaPackage` objects, and classes read from schema files; each reads again on next use. Projects and entries are kept ([Long sessions](objects.md#long-sessions)). | — |
 
 <strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)` (use a constructor for IDs), and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
@@ -594,7 +594,7 @@ and `SubSection(...)` declarations. The SDK has no separate annotation schema la
 | `m_def` | Overrides the written class reference; by default the schema-file reference for classes from a project's schema file, else the class name of a nomad-lab or installed plugin class |
 | `strict` | For dict data: refuse converted types (`"12.5"` for a number, `42` for text) |
 | `replace_existing` | `False` (default): an existing file raises `FileExistsError`; `True` replaces it (the same entry is reprocessed). Also on `schemas.create()` and `schemas.upload()` |
-| `check_deployment` | `True` (default): a plugin class's own fields (names; for quantities type, unit, and shape) are compared with the deployment's (`/schemas/<class>`, once per class and client); differences raise `SchemaMismatchError`, a class the deployment lacks `SchemaNotStoredError` |
+| `check_deployment` | `True` (default): a plugin class's own fields (names; for quantities type, unit, and shape) are compared with the deployment's (`/schemas/<class>`, once per class and client); differences raise `SchemaMismatchError`, a class the deployment lacks `SchemaNotStoredError`; when `/schemas` cannot be read (permission, server error, connection) the write goes ahead with a warning, once per class |
 
 Before uploading, `Entry.create` raises `SchemaMismatchError` for unknown field names
 (dict keys or attributes), wrong types in dicts (with `strict`), incompatible units, a

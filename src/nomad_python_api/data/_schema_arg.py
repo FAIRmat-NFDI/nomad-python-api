@@ -10,6 +10,7 @@ with, and holds ``check_schema`` and the field comparison with the deployment's 
 
 from __future__ import annotations
 
+import enum
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
     from ._packages import SchemaPackage
     from ._project import Project
 
-__all__ = ["SchemaCheck", "check_schema"]
+__all__ = ["SchemaCheck", "SchemaCheckStatus", "check_schema"]
 
 DEFINITION_ID = re.compile(r"[a-f0-9]{40}")
 QUALIFIED = re.compile(r"^entry_id:(?P<entry>[A-Za-z0-9_-]+)\.(?P<name>[A-Za-z_][\w.]*)$")
@@ -34,21 +35,45 @@ _ACCEPTED = ("a section class, a SchemaPackage, an Entry, a definition ID, a sch
              "or 'embed'")
 
 
+class SchemaCheckStatus(str, enum.Enum):
+    """Whether a class was compared with a schema, and with what outcome."""
+
+    MATCH = "match"            # compared: the same
+    MISMATCH = "mismatch"      # compared: ``differences`` lists how
+    UNKNOWN = "unknown"        # not compared (``reason``): the deployment could not be read; NOMAD decides
+
+
 @dataclass(frozen=True)
 class SchemaCheck:
-    """The result of :func:`check_schema`: ``ok``, and how your class differs from the stored one."""
+    """The result of :func:`check_schema`: ``status``, and how your class differs from the stored one.
 
-    ok: bool
+    ``ok`` (and ``bool(check)``) is true only for ``MATCH``: a comparison that could not run is
+    ``UNKNOWN`` with a ``reason``, never reported as a match.
+    """
+
+    status: SchemaCheckStatus
     differences: tuple[str, ...]
     source: str
+    reason: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.status is SchemaCheckStatus.MATCH
 
     def __bool__(self) -> bool:
         return self.ok
 
     def __str__(self) -> str:
-        if self.ok:
+        if self.status is SchemaCheckStatus.MATCH:
             return f"matches {self.source}"
+        if self.status is SchemaCheckStatus.UNKNOWN:
+            return (f"not compared with {self.source}: {self.reason}; NOMAD decides when it processes the file")
         return f"differs from {self.source}:\n" + "\n".join(f"  {line}" for line in self.differences)
+
+    @classmethod
+    def compared(cls, differences: list[str] | tuple[str, ...], source: str) -> SchemaCheck:
+        status = SchemaCheckStatus.MISMATCH if differences else SchemaCheckStatus.MATCH
+        return cls(status, tuple(differences), source)
 
 
 # ── what a schema= value names ─────────────────────────────────────────────
@@ -186,16 +211,17 @@ def for_create(project: Project, data: Any, schema: Any) -> tuple[type[MSection]
     return cls, package
 
 
-def deployment_differences(data: Data, cls: type[MSection]) -> list[str] | None:
-    """How an installed plugin class differs from the deployment's; None if not a plugin class.
+def compare_with_deployment(data: Data, cls: type[MSection]) -> SchemaCheck | None:
+    """An installed plugin class compared with the deployment's; None if not a plugin class.
 
     Reads NOMAD's JSON Schema of the class once per client (``/schemas/<class>``) and compares
     the fields the class defines itself: names, and for quantities NOMAD's type (``nomad_type``),
     unit, and shape. Inherited fields come from nomad-lab, whose version is compared by
     ``deployment.compatibility()``; normalizer code is never published, so it is not compared.
-    ``SchemaNotStoredError`` if the deployment does not have the class.
+    ``SchemaNotStoredError`` if the deployment does not have the class; ``UNKNOWN`` (with the reason)
+    when its definition cannot be read: no permission, a server error, or no connection.
     """
-    from ..exceptions import HttpResponseError, SchemaNotFoundError, SchemaNotStoredError
+    from ..exceptions import HttpResponseError, SchemaNotFoundError, SchemaNotStoredError, TransportError
     from ._packages import Schema
     from ._schemas import _importable
 
@@ -213,8 +239,10 @@ def deployment_differences(data: Data, cls: type[MSection]) -> list[str] | None:
             f"write it with a schema file instead: project.schemas.create({cls.__name__}), then schema={cls.__name__}",
             "skip this check: check_deployment=False (NOMAD then decides when it processes the file)",
         ]) from None
-    except HttpResponseError:
-        return []                                   # not readable with this token: NOMAD checks when processing
+    except HttpResponseError as error:
+        return _unknown(name, f"the deployment answered {error.status_code} for /schemas/{name}")
+    except TransportError as error:
+        return _unknown(name, f"the deployment could not be reached ({error})")
     properties = document.get("properties") or {}
     theirs = set(properties) - {"m_def"}
     mine = {q.name for q in cls.m_def.quantities} | {s.name for s in cls.m_def.sub_sections}
@@ -226,7 +254,11 @@ def deployment_differences(data: Data, cls: type[MSection]) -> list[str] | None:
             problems += [f"{cls.__name__}.{quantity.name}: {what} is {here} in your installed {root}, "
                          f"{there} on the deployment"
                          for what, here, there in _quantity_differences(quantity, spec)]
-    return problems
+    return SchemaCheck.compared(problems, f"the deployment's {name}")
+
+
+def _unknown(name: str, reason: str) -> SchemaCheck:
+    return SchemaCheck(SchemaCheckStatus.UNKNOWN, (), f"the deployment's {name}", reason)
 
 
 def _type_name(quantity: Any) -> str:
@@ -277,16 +309,32 @@ def _same_unit(mine: str | None, theirs: Any) -> bool:
         return False
 
 
-def check_deployment(data: Data, cls: type[MSection]) -> None:
-    """``SchemaMismatchError`` when the installed plugin class differs from the deployment's."""
-    problems = deployment_differences(data, cls)
-    if problems:
+def check_deployment(data: Data, cls: type[MSection]) -> SchemaCheck | None:
+    """``SchemaMismatchError`` when the installed plugin class differs from the deployment's.
+
+    When the comparison cannot run (``UNKNOWN``) the write goes ahead and a warning, once per class
+    and client, says so: NOMAD then decides when it processes the file.
+    """
+    check = compare_with_deployment(data, cls)
+    if check is not None and check.status is SchemaCheckStatus.UNKNOWN:
+        key = f"unknown:{cls.m_def.qualified_name()}"
+        with data._lock:
+            first = key not in data._warned
+            data._warned.add(key)
+        if first:
+            import warnings
+
+            warnings.warn(f"{cls.m_def.qualified_name()} was not compared with {check.source}: {check.reason}. "
+                          f"Writing anyway; NOMAD decides when it processes the file.", UserWarning, stacklevel=5)
+    if check is not None and check.status is SchemaCheckStatus.MISMATCH:
         from ..exceptions import SchemaMismatchError
 
+        problems = list(check.differences)
         root = cls.m_def.qualified_name().split(".", 1)[0]
         raise SchemaMismatchError(cls.m_def.qualified_name(), [
             *problems, f"install the deployment's version: nomad-api plugins sync --url {data.endpoint} --only {root} "
                        f"(or pass check_deployment=False)"])
+    return check
 
 
 # ── reading ────────────────────────────────────────────────────────────────
@@ -447,13 +495,13 @@ def check_schema(data: Data, cls: type[MSection], source: Any = None) -> SchemaC
             source = schema_package(data, cls).section(origin.name)
             label = f"{origin.path} in project {origin.upload_id}"
         else:
-            problems = deployment_differences(data, cls)
-            if problems is None:
+            check = compare_with_deployment(data, cls)
+            if check is None:
                 raise ValueError(f"{cls.__name__} has no recorded origin and is not a plugin class (or is an inner "
                                  f"section, which the deployment cannot look up by name): pass source=, such as a "
                                  f"definition ID, an entry, or project.schemas.packages[0]; for an inner section, "
                                  f"check the section it belongs to.")
-            return SchemaCheck(not problems, tuple(problems), f"the deployment's {cls.m_def.qualified_name()}")
+            return check
     else:
         label = source if isinstance(source, str) else repr(source)
     if is_section_class(source):
@@ -463,7 +511,11 @@ def check_schema(data: Data, cls: type[MSection], source: Any = None) -> SchemaC
         if package is not None:
             label = f"{package.path} in project {package.project.id}"
     if stored is cls:
-        problems = deployment_differences(data, cls) or []
-        return SchemaCheck(not problems, tuple(problems), f"the deployment's {cls.m_def.qualified_name()}")
+        return compare_with_deployment(data, cls) or SchemaCheck.compared([], f"the deployment's {cls.m_def.qualified_name()}")
     problems = _field_differences(cls, stored)
-    return SchemaCheck(not problems, tuple(problems), str(label))
+    if not problems:
+        from ._identity import definition_fingerprint, structure_differences
+
+        if definition_fingerprint(cls) != definition_fingerprint(stored):
+            problems = structure_differences(cls, stored)
+    return SchemaCheck.compared(problems, str(label))
