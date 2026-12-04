@@ -49,7 +49,7 @@ class PackageDefinitionResponse(BaseModel):
         except ImportError as exc:
             from ..exceptions import MissingOptionalDependencyError
 
-            raise MissingOptionalDependencyError("PackageDefinitionResponse.section_definitions", "data") from exc
+            raise MissingOptionalDependencyError("PackageDefinitionResponse.section_definitions", "core") from exc
         return list(Package.m_from_dict(dict(self.data)).section_definitions)
 
 

@@ -26,22 +26,52 @@ _SUPPORTED_MODULE_ROOTS = ("nomad.datamodel", *_SHORT_NAME_ROOTS)
 
 
 def _initialize_supported_packages() -> None:
-    """Register the schema packages shipped by the SDK's ``data`` extra."""
+    """Register nomad-lab's own packages, and Central's schema plugins when they are installed.
+
+    With ``nomad-python-api[core]`` only nomad-lab is installed: the plugins are skipped, exactly as
+    nomad-lab itself skips them (``EntryArchive`` then has no ``run`` slot). ``[data]`` installs them.
+    Users' own models register themselves when imported.
+    """
     import nomad.datamodel  # noqa: F401
     from nomad.datamodel import data, results  # noqa: F401
     from nomad.datamodel.metainfo import eln, simulation, workflow  # noqa: F401
     from nomad.datamodel.metainfo.basesections import v1, v2  # noqa: F401
+
+    for load in (_load_runschema, _load_simulationworkflowschema, _load_nomad_simulations):
+        try:
+            load()
+        except ImportError:
+            continue                                   # plugin not installed: core mode
+
+
+def _load_runschema() -> None:
     from runschema import load_module
-    from simulationworkflowschema import load_modules
 
     load_module()
+
+
+def _load_simulationworkflowschema() -> None:
+    from simulationworkflowschema import load_modules
+
     load_modules()
 
+
+def _load_nomad_simulations() -> None:
     # The new simulation package exposes its Metainfo through its NOMAD entry
     # point rather than importing schema modules from the distribution root.
     from nomad_simulations.schema_packages import nomad_simulations_plugin
 
     nomad_simulations_plugin.load()
+
+
+def plugin_installed(module: str) -> bool:
+    """Whether an optional schema plugin (``runschema``…) can be imported here."""
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 @lru_cache(maxsize=1)
@@ -243,3 +273,32 @@ __all__ = [
     "sub_definition",
     "sub_kind",
 ]
+
+
+def resolve_definition_proxies(package: Any) -> Any:
+    """Point base sections and subsections of a package built from a document at their definitions.
+
+    ``Package.m_from_dict`` leaves these references as proxies. Reading ``section_cls`` on a proxy
+    makes nomad-lab build a *new* class from the proxy, so a subsection's class and a subclass's
+    base would not be the package's own classes (a nested section would not be an instance of the
+    class you import, and nomad-lab warns that it "is not derived from its definition"). Call this
+    before the first ``section_cls``; a reference that cannot be resolved (a plugin that is not
+    installed) stays a proxy, as before.
+    """
+    from nomad.metainfo import Section
+
+    def resolved(proxy: Any) -> Any:
+        try:
+            return proxy.m_resolved()
+        except Exception:
+            return proxy
+
+    for section in [package, *package.m_all_contents()]:
+        if not isinstance(section, Section):
+            continue
+        if section.base_sections:
+            section.base_sections = [resolved(base) for base in section.base_sections]
+        for sub in section.sub_sections:
+            if sub.sub_section is not None:
+                sub.sub_section = resolved(sub.sub_section)
+    return package

@@ -12,7 +12,7 @@ def test_program_energy_and_structure(client, capsys):
 
     print(run.program.name)
     print(calculation.energy.total.value.to(u.eV))
-    print(calculation.system_ref.m_proxy_resolve().atoms.labels)
+    print(client.data.resolve(calculation.system_ref).atoms.labels)
     # --8<-- [end:simulation_read]
 
     output = capsys.readouterr().out
@@ -22,7 +22,7 @@ def test_program_energy_and_structure(client, capsys):
 def test_download_structure_via_operation(client, tmp_path):
     # --8<-- [start:simulation_download]
     entry = Entry("E_relax", client=client)
-    system_path = entry.run[0].system[-1].m_path()
+    system_path = client.data.context(entry.run[0].system[-1]).path
 
     xyz = client.entries.get_system(entry, path=system_path, format=StructureFormat.XYZ)
     saved = client.entries.download_system(

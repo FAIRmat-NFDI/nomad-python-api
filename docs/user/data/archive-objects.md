@@ -9,6 +9,28 @@ native NOMAD `MSection`, `MSubSectionList`, `MProxy`, and Pint objects.
 --8<-- "tests/snippets/data/test_archive_objects.py:objects_chain"
 ```
 
+## Archive slots { #slots }
+
+An entry's archive has fixed top-level **slots**; every step below a slot is defined by
+the model in it.
+
+| Slot | Access | Holds |
+| --- | --- | --- |
+| `data` | `entry.data` | ELN, custom schema, or plugin data (an `EntryData`) |
+| `results` | `entry.results` | NOMAD's summary used for search |
+| `workflow2` | `entry.workflow2` | A `Workflow` or subclass |
+| `run` | `entry.run` | Central's simulation runs (needs `[data]`) |
+| `measurement`, `tabular_tree`, `definitions` | `entry.measurement`, … | NOMAD's measurement, tabular, and schema sections |
+| any slot a plugin adds | `entry.WKlogic` | Read from the installed model when used |
+
+`entry.section("WKlogic", schema=WKlogic)` returns a slot checked against an injected
+class (`entry.sections(...)` for repeating slots such as `run`). A misspelled slot raises
+`AttributeError` listing the slots defined here, with a suggestion. If the deployment
+returns a slot whose plugin is not installed locally, it is kept as a mapping and an
+`UntypedDataWarning` names it; reading it is covered in
+[When a model is not installed](typed-data.md#not-installed). See
+[Foundation and your models](typed-data.md#slots).
+
 ## Resolve an exact archive path { #exact-path }
 
 When a path is known, `entry.at()` is the simple object-oriented entry point. It
@@ -31,22 +53,28 @@ as `system` can occur in several runs or calculations.
 --8<-- "tests/snippets/data/test_archive_objects.py:objects_find"
 ```
 
-## Native paths and definitions
+## Paths, definitions, and containment
 
-Use `section.m_path()` for its archive path, `section.m_def` for its canonical
-definition, and `section.m_to_dict(with_meta=False)` for a plain representation.
+Use `node = entry.context(section)` (or `client.data.context(section)`) for its path,
+definition, parent, direct children, owning entry/project, and portable identity.
+Context creation does not perform a request and `node.value is section`.
+`show_path(section)` prints the same as text, with the section's references
+([Show where a section sits](navigation.md#show-where-a-section-sits)).
 
-| Native value | Useful members |
+| Value | Scientist-facing operation |
 | --- | --- |
-| `MSection` | `m_def`, `m_path()`, `m_to_dict()` |
+| `MSection` | `context.path`, `.definition`, `.parent`, `.children` |
 | Repeating subsection | indexing, slicing, iteration |
 | Pint quantity | `units`, `magnitude`, `to(...)` |
-| `MProxy` reference | `m_proxy_value`, `m_proxy_resolve()` |
+| Native reference | `client.data.resolve(reference)` |
+
+Use `section.m_to_dict(with_meta=False)` when a plain representation is genuinely
+needed. Native `m_*` methods are the [advanced escape hatch](navigation.md#advanced-native-metainfo-escape-hatch).
 
 ## Reuse a native object in another operation { #context-locator }
 
 Every connected native section has an SDK context: its deployment, project/upload,
-entry, archive path, and `m_def`. The SDK can turn that context into a safe,
+entry, archive path, and definition. The SDK can turn that context into a safe,
 serializable `SectionLocator`. This is useful when a worker or another query needs
 to refer to a section without manually reconstructing a `#/...` reference.
 
@@ -89,6 +117,10 @@ referencing_entries = client.data.entries_referencing(system)
 
 The SDK derives the owning entry and archive path from the native context and uses
 NOMAD's indexed `entry_references` search; it does not scan every archive.
+
+See [Navigate relationships and references](navigation.md) for containment,
+workflow links, portable HPC references, Central/Oasis behavior, request costs, and
+all friendly/native equivalents.
 
 ## Loading behavior { #loading }
 

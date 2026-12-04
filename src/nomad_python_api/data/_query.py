@@ -25,7 +25,8 @@ from ._metainfo import (QuantityDefinition, SectionDefinition, convert_value,
 if TYPE_CHECKING:
     from .._client import NomadClient
     from .._describe import Description
-    from ._objects import Data, Entry
+    from ._data import Data
+    from ._entry import Entry
 
 _METADATA = "nomad.datamodel.datamodel.EntryMetadata"
 _RESULTS = "nomad.datamodel.results.Results"
@@ -313,6 +314,39 @@ def _present(field_: Field, value: Any) -> Any:
 
 
 # ── queries ────────────────────────────────────────────────────────────────────
+def _indexed_condition(data: Data, definition: Any) -> dict[str, Any] | None:
+    """The search condition for a class of a project's schema file, as NOMAD indexes it, or None.
+
+    NOMAD names such classes ``entry_id:<schema entry>.<Section>`` in ``section_defs``; a class
+    from a generated module with a pinned ``definition_id`` is searched by that ID.
+    """
+    from ._origins import origin_for
+    from ._schemas import CUSTOM_REF
+
+    cls = definition.section_cls if isinstance(definition, SectionDefinition) else definition
+    if not isinstance(cls, type):
+        return None
+    origin = origin_for(data, cls)
+    if origin is not None:
+        if origin.definition_id:
+            return {"section_defs.definition_id": origin.definition_id}
+        if origin.qualified_name:
+            return {"section_defs.definition_qualified_name": origin.qualified_name}
+    reference = data._schemas.reference_for(cls)
+    match = CUSTOM_REF.match(reference or "")
+    if match is None:
+        return None
+    from ._packages import SchemaPackage
+
+    package = SchemaPackage._make(data, upload_id=match["upload"], path=match["path"])
+    names = []
+    current = cls.m_def
+    while current is not None and getattr(current, "name", None) and type(current).__name__ == "Section":
+        names.append(current.name)
+        current = current.m_parent
+    return {"section_defs.definition_qualified_name": package.qualified_name(".".join(reversed(names)))}
+
+
 class EntryQuery:
     """A search over entries; immutable and lazy. Iterate it to get :class:`Entry` objects."""
 
@@ -338,10 +372,20 @@ class EntryQuery:
     def of_type(self, definition: type | str | SectionDefinition) -> EntryQuery:
         """Keep entries that contain a section of this definition or of a subclass of it.
 
-        Accepts a native NOMAD class, a definition, or a name as in
-        ``m_def``. NOMAD matches base definitions too, so ``of_type(basesections.Activity)``
+        Accepts a native NOMAD class, a definition, a name as in ``m_def``, a definition ID,
+        or ``entry_id:<schema entry>.<Name>``. NOMAD matches base definitions too, so ``of_type(basesections.Activity)``
         finds every process, measurement, and analysis.
         """
+        indexed = _indexed_condition(self._data, definition)
+        if indexed is not None:                               # a class from a project's schema file
+            return self._copy(conditions=self._conditions + (indexed,))
+        from ._schema_arg import DEFINITION_ID, QUALIFIED
+
+        if isinstance(definition, str) and DEFINITION_ID.fullmatch(definition):
+            return self._copy(conditions=self._conditions + ({"section_defs.definition_id": definition},))
+        if isinstance(definition, str) and QUALIFIED.match(definition):
+            return self._copy(conditions=self._conditions + (
+                {"section_defs.definition_qualified_name": definition},))
         if isinstance(definition, SectionDefinition):
             name = definition.qualified_name()
         elif isinstance(definition, type):
@@ -354,8 +398,20 @@ class EntryQuery:
             name = cls.m_def.qualified_name() if cls is not None else definition
         else:
             raise TypeError("Pass a native NOMAD class, a definition, or a definition name.")
-        if name.startswith("custom:") or "/raw/" in name:     # custom schemas: by section name
-            label = definition.name if isinstance(definition, SectionDefinition) else definition.m_def.name
+        if name.startswith("custom:") or "/raw/" in name:     # a schema reference given as text
+            from ._schemas import CUSTOM_REF
+
+            label = name.rsplit("/", 1)[-1] if not isinstance(definition, (SectionDefinition, type)) else (
+                definition.name if isinstance(definition, SectionDefinition) else definition.m_def.name)
+            match = CUSTOM_REF.match(name)
+            if match and match["upload"]:                     # scoped to the schema's project, never global
+                from ._packages import SchemaPackage
+
+                package = SchemaPackage._make(self._data, upload_id=match["upload"], path=match["path"])
+                index = match["fragment"].rstrip("/").rsplit("/", 1)[-1]
+                section = package._package().names()[int(index)] if index.isdecimal() else index
+                return self._copy(conditions=self._conditions + (
+                    {"section_defs.definition_qualified_name": package.qualified_name(section)},))
             return self._copy(conditions=self._conditions + ({"entry_type": label},))
         return self._copy(conditions=self._conditions + ({"section_defs.definition_qualified_name": name},))
 
@@ -483,7 +539,7 @@ class EntryQuery:
         ``fields`` are ``comment``, ``references``, and ``external_id``. With
         ``verify_only=True`` NOMAD checks the change without storing it.
         """
-        from ._objects import _EDITABLE
+        from ._entry import _EDITABLE
 
         unknown = sorted(set(fields) - _EDITABLE)
         if unknown or not fields:
@@ -539,7 +595,7 @@ class Entries(EntryQuery):
     """
 
     def __init__(self, *, client: NomadClient, owner: str = "visible") -> None:
-        from ._objects import _data_for
+        from ._data import _data_for
 
         super().__init__(_data_for(client, None, "Entries"), owner=owner)
 

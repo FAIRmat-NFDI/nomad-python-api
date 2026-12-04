@@ -134,15 +134,6 @@ checks them for unsafe member paths.
     Prints `UP2 Si PBE relaxation SUCCESS`. `create_project()` waits until NOMAD has
     processed the files.
 
-=== "Operation"
-
-    ```python
-    --8<-- "tests/snippets/data/test_upload_data.py:upload_create"
-    ```
-
-    Prints `UP2 Si PBE relaxation PENDING`. The request returns before processing
-    starts; [wait](#wait-for-processing) afterwards.
-
 === "With an embargo"
 
     ```python
@@ -151,6 +142,15 @@ checks them for unsafe member paths.
 
     Prints `UP2 PENDING`. `embargo_length` (0 to 36 months) applies once the upload
     is published.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_create"
+    ```
+
+    Prints `UP2 Si PBE relaxation PENDING`. The request returns before processing
+    starts; [wait](#wait-for-processing) afterwards.
 
 ## Wait for processing { #wait-for-processing }
 
@@ -163,12 +163,6 @@ intervals, from 2 s up to 15 s, until processing ends.
     --8<-- "tests/snippets/data/test_upload_data.py:upload_wait_object"
     ```
 
-=== "Operation"
-
-    ```python
-    --8<-- "tests/snippets/data/test_upload_data.py:upload_wait"
-    ```
-
 === "When time runs out"
 
     ```python
@@ -178,25 +172,22 @@ intervals, from 2 s up to 15 s, until processing ends.
     Prints `still PENDING - check again later`. Processing continues on NOMAD;
     `error.last` holds the last snapshot.
 
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_wait"
+    ```
+
 The first two print `SUCCESS True`. A failed run ends with
 `process_status == "FAILURE"`, and the upload's `errors` list explains why.
 
 ## List your uploads { #list }
 
-=== "Objects"
+=== "Object"
 
     ```python
     --8<-- "tests/snippets/data/test_upload_data.py:upload_list_object"
     ```
-
-=== "Operation"
-
-    ```python
-    --8<-- "tests/snippets/data/test_upload_data.py:upload_list"
-    ```
-
-    Filters use NOMAD's REST names, such as `is_published`, `roles`, `upload_name`,
-    and `process_status`.
 
 === "Page by page"
 
@@ -206,6 +197,15 @@ The first two print `SUCCESS True`. A failed run ends with
 
     Prints `total: 3 | on this page: 3`. `pages()` gives the raw pages with their
     `pagination` information.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_list"
+    ```
+
+    Filters use NOMAD's REST names, such as `is_published`, `roles`, `upload_name`,
+    and `process_status`.
 
 The first two print `UP1 Si PBE relaxation 1 entries`. Listings are lazy: requests
 happen while you iterate.
@@ -234,21 +234,13 @@ Both print `Si PBE relaxation | published: False | license: CC BY 4.0`. See the
 Each entry comes from one mainfile. The listing reports each entry's processing
 state, so you can find files that failed to parse.
 
-=== "Objects"
+=== "Object"
 
     ```python
     --8<-- "tests/snippets/data/test_upload_data.py:upload_entries_object"
     ```
 
     Prints `E_relax relax/vasprun.xml`; each item is an `Entry` object.
-
-=== "Operation"
-
-    ```python
-    --8<-- "tests/snippets/data/test_upload_data.py:upload_entries"
-    ```
-
-    Prints `E_relax relax/vasprun.xml parsers/vasp SUCCESS`.
 
 === "One entry"
 
@@ -258,6 +250,14 @@ state, so you can find files that failed to parse.
 
     Prints `relax/vasprun.xml SUCCESS`. `entry_id=` also takes an `Entry` or an entry
     reference.
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_upload_data.py:upload_entries"
+    ```
+
+    Prints `E_relax relax/vasprun.xml parsers/vasp SUCCESS`.
 
 Use [Entries and metadata](entries.md) to search entries across uploads.
 

@@ -14,3 +14,6 @@ site/
 /.pytest-*/
 /.base-smoke/
 /.data-smoke/
+
+# Live-run reports contain account identifiers
+/LIVE_*.md

@@ -274,6 +274,14 @@ An entry's raw files are its mainfile and the auxiliary files next to it.
 
     Lists the files in the mainfile's folder, sorted by name.
 
+=== "For a search"
+
+    ```python
+    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_raw_files_search"
+    ```
+
+    Prints `E_relax 4 files`, one line per matching entry.
+
 === "Operation"
 
     ```python
@@ -289,14 +297,6 @@ An entry's raw files are its mainfile and the auxiliary files next to it.
       relax/KPOINTS          48 B
       relax/POSCAR          135 B
     ```
-
-=== "For a search"
-
-    ```python
-    --8<-- "tests/snippets/data/test_entries_metadata.py:entries_raw_files_search"
-    ```
-
-    Prints `E_relax 4 files`, one line per matching entry.
 
 ## Download an entry's raw files { #download-raw }
 

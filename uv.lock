@@ -4962,6 +4962,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+core = [
+    { name = "nomad-lab" },
+]
 data = [
     { name = "nomad-lab" },
     { name = "nomad-schema-plugin-run" },
@@ -4987,6 +4990,7 @@ docs = ">=3.11"
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1,<0.29" },
+    { name = "nomad-lab", marker = "extra == 'core'", specifier = "==2.0.1" },
     { name = "nomad-lab", marker = "extra == 'data'", specifier = "==2.0.1" },
     { name = "nomad-schema-plugin-run", marker = "extra == 'data'", specifier = "==1.0.5" },
     { name = "nomad-schema-plugin-simulation-workflow", marker = "extra == 'data'", specifier = "==1.0.12" },
@@ -4994,7 +4998,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14,<3" },
     { name = "tomli", marker = "python_full_version < '3.11'", specifier = ">=2.2,<3" },
 ]
-provides-extras = ["data"]
+provides-extras = ["core", "data"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.2,<10" }]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from nomad.metainfo import MProxy
 
@@ -12,10 +12,12 @@ from ..exceptions import AuthorizationError, EntryNotFoundError, RawFileNotFound
 
 if TYPE_CHECKING:
     from ._archive import ArchiveReference, Section
-    from ._objects import Entry
-    from ._objects import Project
+    from ._entry import Entry
+    from ._project import Project
 
 _UNREADABLE = (EntryNotFoundError, AuthorizationError, RawFileNotFoundError)
+_TargetT = TypeVar("_TargetT")
+_UNRESOLVED = object()
 
 
 @dataclass
@@ -142,23 +144,32 @@ class WorkflowOverview:
         return self.to_text()
 
 
-class LinkView:
+class LinkView(Generic[_TargetT]):
     """Contextual view over a workflow link and its lazily resolvable target."""
 
     def __init__(self, entry: Entry, native: Any) -> None:
         self.entry = entry
         self.project = entry.project
         self.native = native
+        self._resolved: Any = _UNRESOLVED
 
     @property
     def name(self) -> str:
         return getattr(self.native, "name", None) or "link"
 
-    def resolve(self) -> Any:
+    def resolve(self) -> _TargetT:
         """Resolve the link through NOMAD's native proxy context."""
+        if self._resolved is not _UNRESOLVED:
+            return self._resolved
         target = getattr(self.native, "section", None)
         resolver = getattr(target, "m_proxy_resolve", None)
-        return resolver() if callable(resolver) else target
+        self._resolved = resolver() if callable(resolver) else target
+        return self._resolved
+
+    @property
+    def target(self) -> _TargetT:
+        """The lazily resolved native target; first access may perform I/O."""
+        return self.resolve()
 
 
 class TaskView:
@@ -175,11 +186,11 @@ class TaskView:
         return getattr(self.native, "name", None) or "task"
 
     @property
-    def inputs(self) -> list[Any]:
+    def inputs(self) -> list[LinkView[Any]]:
         return [LinkView(self.entry, link) for link in getattr(self.native, "inputs", None) or []]
 
     @property
-    def outputs(self) -> list[Any]:
+    def outputs(self) -> list[LinkView[Any]]:
         return [LinkView(self.entry, link) for link in getattr(self.native, "outputs", None) or []]
 
     @property

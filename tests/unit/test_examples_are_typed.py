@@ -9,7 +9,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "tests" / "snippets" / "data"
-PATH_FORMS = {"files_path_chain"}   # project["relax"]["POSCAR"]: a file path, folder by folder
+PATH_FORMS = {"files_path_chain",   # project["relax"]["POSCAR"]: a file path, folder by folder
+              "anywhere_untyped"}   # data whose model is not installed: key access is the point
 BLOCK = re.compile(r"# --8<-- \[start:(?P<name>\w+)\]\n(?P<body>.*?)# --8<-- \[end:(?P=name)\]", re.S)
 STRINGY = {
     r"query=\{": "a query dict; use F conditions",

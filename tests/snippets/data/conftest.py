@@ -147,8 +147,19 @@ def _plugin_names(name, schemas):
     return found
 
 
-def _section_defs(archive, schemas=None):
-    """NOMAD indexes every definition an archive uses, with its base definitions."""
+def _definition_id(qualified):
+    """A stable stand-in for NOMAD's definition hash."""
+    import hashlib
+
+    return hashlib.sha1(qualified.encode("utf-8")).hexdigest()
+
+
+def _section_defs(archive, schemas=None, custom=None):
+    """NOMAD indexes every definition an archive uses, with its base definitions.
+
+    ``custom`` is ``entry_id:<schema entry>.<Section>`` for data typed by a project's schema
+    file — how NOMAD names such classes (checked on Central).
+    """
     from nomad_python_api.data._metainfo import section_class
 
     names, direct = set(), set()
@@ -172,7 +183,11 @@ def _section_defs(archive, schemas=None):
     if archive.get("run"):
         names.add("runschema.run.Run")
         direct.add("runschema.run.Run")
-    return [{"definition_qualified_name": name, "used_directly": name in direct} for name in sorted(names)]
+    if custom:
+        names.add(custom)
+        direct.add(custom)
+    return [{"definition_qualified_name": name, "definition_id": _definition_id(name), "used_directly": name in direct}
+            for name in sorted(names)]
 
 
 def _field_values(entry, key):
@@ -234,6 +249,18 @@ def _processed_definitions(definitions):
 
 _DTYPES = {"float": "float", "int": "int", "str": "string", "bool": "boolean", "enum": "enum",
            "datetime": "timestamp"}
+
+
+def _definitions_broken(definitions):
+    """Like NOMAD's definition validation, for the fake: a section whose base cannot be resolved."""
+    from nomad_python_api.data._metainfo import section_class
+
+    for section in (definitions or {}).get("section_definitions") or []:
+        for base in section.get("base_sections") or []:
+            if isinstance(base, str) and "." in base and not base.startswith(("#", "../", "/")) \
+                    and section_class(base) is None:
+                return True
+    return False
 
 
 def _plugin_spec(name, schemas):
@@ -311,6 +338,21 @@ def _structure_file(atoms, fmt, wrap_mode):
     return ("\n".join(lines) + "\n").encode()
 
 
+def _with_upload_id(value, upload_id):
+    """Data as Central serves it after processing: ``../upload/<id>/raw/...`` m_defs, each with ``m_def_id``."""
+    if isinstance(value, list):
+        return [_with_upload_id(item, upload_id) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _with_upload_id(item, upload_id) for key, item in value.items()}
+    m_def = out.get("m_def")
+    if isinstance(m_def, str) and m_def.startswith("../upload/raw/"):
+        out["m_def"] = f"../upload/{upload_id}/raw/" + m_def.removeprefix("../upload/raw/")
+    if isinstance(out.get("m_def"), str) and "/raw/" in out["m_def"]:
+        out.setdefault("m_def_id", _definition_id(out["m_def"]))   # Central adds the deployment's definition ID
+    return out
+
+
 def _sort_key(value):
     return (value is None, value)
 
@@ -322,6 +364,11 @@ class FakeNomad:
         self.created = CREATED if created is None else created
         self.info = INFO if info is None else info
         self.schemas = SCHEMAS if schemas is None else schemas
+        self.missing_plugins: set[str] = set()      # plugins the deployment does not run
+        self.plugin_fields: dict[str, set[str]] = {}  # the deployment's fields of a class, when they differ
+        self.plugin_properties: dict[str, dict] = {}  # the deployment's JSON Schema of single fields
+        self.schemas_status: int | None = None        # /schemas answers this status (403, 500, ...)
+        self.schemas_unreachable = False               # /schemas: the connection fails
         archives = ARCHIVES if projects is PROJECTS else _archives(projects)
         self.uploads, self.entries = {}, {}
         self.archives = copy.deepcopy(archives)
@@ -382,16 +429,75 @@ class FakeNomad:
             name = head.split(b'filename="', 1)[1].split(b'"', 1)[0].decode()
             (target / name).write_bytes(data[:-2])
 
-    def _entry_type(self, upload_id, data):
-        """The section name of an archive file's data, as NOMAD reports it in ``entry_type``."""
+    def _entry_type(self, upload_id, data, definitions=None):
+        """The section name of an archive file's data, as NOMAD reports it in ``entry_type``.
+
+        Raises ``ValueError`` like NOMAD's processing fails when ``m_def`` cannot be resolved.
+        """
+        from nomad_python_api.data._metainfo import section_class
+
         m_def = data.get("m_def", "")
+        if m_def.startswith("#/definitions/"):              # a class defined in the same file
+            sections = (definitions or {}).get("section_definitions") or []
+            index = m_def.rstrip("/").rsplit("/", 1)[-1]
+            if index.isdigit() and int(index) < len(sections):
+                return sections[int(index)]["name"]
+            raise ValueError(f"could not resolve m_def {m_def!r} in this file's definitions")
         if "/raw/" in m_def:
             path, _, fragment = m_def.split("/raw/", 1)[1].partition("#")
             schema = self._mainfile_entry(upload_id, path)
             sections = self.archives[schema["entry_id"]]["definitions"]["section_definitions"] if schema else []
             index = fragment.rstrip("/").rsplit("/", 1)[-1]
             return sections[int(index)]["name"] if index.isdigit() and int(index) < len(sections) else "EntryData"
+        if m_def and section_class(m_def) is None and not (self.schemas and _plugin_spec(m_def, self.schemas)):
+            # Like NOMAD: a dotted m_def must name a class installed on the deployment;
+            # classes of a project's schema file need a ../upload/raw/...#/definitions/... reference.
+            raise ValueError(f"could not resolve m_def {m_def!r}: no installed class has this name")
         return m_def.rsplit(".", 1)[-1] or "EntryData"
+
+    def _installed_schema(self, name):
+        """The deployment runs the plugins installed in the test environment (except ``missing_plugins``)."""
+        from nomad_python_api.data._metainfo import section_class
+
+        if name.split(".", 1)[0] in self.missing_plugins:
+            return None
+        cls = section_class(name)
+        if cls is None:
+            return None
+        document = cls.m_def.m_to_json_schema()                  # what NOMAD's /schemas sends
+        properties = document.setdefault("properties", {})
+        fields = self.plugin_fields.get(name)
+        if fields is not None:                                   # the deployment's version has other fields
+            for field in set(properties) - set(fields):
+                del properties[field]
+            for field in set(fields) - set(properties):
+                properties[field] = {"description": field, "nomad_type": "str", "type": "string"}
+        for field, spec in self.plugin_properties.get(name, {}).items():
+            properties[field] = spec                             # ... or other types, units, shapes
+        return document
+
+    def _custom_class(self, upload_id, entry_id, document):
+        """``entry_id:<schema entry>.<Section>`` for data typed by a schema file (or the file's own definitions)."""
+        m_def = (document.get("data") or {}).get("m_def") if isinstance(document.get("data"), dict) else None
+        if not isinstance(m_def, str):
+            return None
+        if m_def.startswith("#/definitions/"):
+            sections = (document.get("definitions") or {}).get("section_definitions") or []
+            index = m_def.rstrip("/").rsplit("/", 1)[-1]
+            return f"entry_id:{entry_id}.{sections[int(index)]['name']}" if index.isdigit() and int(index) < len(sections) else None
+        if "/raw/" not in m_def:
+            return None
+        prefix, _, rest = m_def.partition("/raw/")
+        path, _, fragment = rest.partition("#")
+        upload = prefix.rsplit("/", 1)[-1] if prefix.startswith("../uploads/") else upload_id
+        schema = self._mainfile_entry(upload, path)
+        if schema is None:
+            return None
+        sections = self.archives[schema["entry_id"]].get("definitions", {}).get("section_definitions") or []
+        index = fragment.rstrip("/").rsplit("/", 1)[-1]
+        if not (index.isdigit() and int(index) < len(sections)):
+            return None
+        return f"entry_id:{schema['entry_id']}.{sections[int(index)]['name']}"
 
     def _parse_archive_files(self, upload_id):
         """Processing of *.archive.json/.yaml files: schemas become Schema entries, data becomes data entries."""
@@ -412,18 +518,32 @@ class FakeNomad:
             else:
                 document = json.loads(path.read_text(encoding="utf-8"))
             entry_id = existing["entry_id"] if existing else f"E_{upload_id}_{path.name.split('.')[0]}"
-            entry_type = "Schema" if "definitions" in document else self._entry_type(upload_id, document["data"])
+            status, errors = "SUCCESS", []
+            if "definitions" in document and _definitions_broken(document["definitions"]):
+                status, errors = "FAILURE", ["Archive contains definitions that have validation errors"]
+            if "data" in document:                     # NOMAD types a file with data by its data class
+                try:
+                    entry_type = self._entry_type(upload_id, document["data"], document.get("definitions"))
+                except ValueError as error:
+                    entry_type, status, errors = None, "FAILURE", [str(error)]
+            else:
+                entry_type = "Schema"
+            kept = ("data", "definitions") if status == "SUCCESS" else ()
             archive = {"metadata": {"entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile,
                                     "parser_name": "parsers/archive", "entry_type": entry_type},
-                       "results": {"eln": {"sections": [entry_type]}}, **{k: v for k, v in document.items()
-                                                                          if k in ("data", "definitions")}}
+                       "results": {"eln": {"sections": [entry_type]}} if entry_type else {},
+                       **{k: v for k, v in document.items() if k in kept}}
+            if "data" in archive:                      # like Central: processing names this project in references
+                archive["data"] = _with_upload_id(archive["data"], upload_id)
             self.archives[entry_id] = archive
             self.entries[entry_id] = {
                 "entry_id": entry_id, "upload_id": upload_id, "mainfile": mainfile, "parser_name": "parsers/archive",
                 "entry_type": entry_type, "comment": None, "published": self.uploads[upload_id]["published"],
+                "process_status": status, "processing_errors": errors,
                 "results": archive["results"],
                 "upload_create_time": self.created.get(upload_id, "2026-11-27T09:00:00+00:00"),
-                "entry_create_time": "2026-11-27T12:00:00+00:00", "section_defs": _section_defs(archive, self.schemas)}
+                "entry_create_time": "2026-11-27T12:00:00+00:00",
+                "section_defs": _section_defs(archive, self.schemas, self._custom_class(upload_id, entry_id, document))}
 
     def _index_search_quantities(self):
         """NOMAD indexes the quantities of plugin data as ``search_quantities`` (``data.<path>#<class>``)."""
@@ -541,12 +661,22 @@ class FakeNomad:
                     and (wanted.get("aggregatable") is None or q.get("aggregatable", False) == wanted["aggregatable"])]
             return httpx.Response(200, json=hits[:(body.get("pagination") or {}).get("page_size", 10)])
         if path.startswith("/schemas/"):
+            if self.schemas_unreachable:
+                raise httpx.ConnectError("connection refused", request=request)
+            if self.schemas_status is not None:
+                return httpx.Response(self.schemas_status, json={"detail": "not available"})
             name = path.removeprefix("/schemas/").split("@", 1)[0]
             if name in self.schemas:
                 return httpx.Response(200, json=self.schemas[name])
+            served = self._installed_schema(name)
+            if served is not None:
+                return httpx.Response(200, json=served)
             return httpx.Response(404, json={"detail": f"Schema {name!r} not found."})
         if path.startswith("/metainfo/"):
-            return httpx.Response(200, json=PACKAGE)
+            # Like Central: /metainfo serves the stored packages it has, not every schema file's IDs.
+            if path.rsplit("/", 1)[-1] in PACKAGE.get("snapshot_section_ids", []):
+                return httpx.Response(200, json=PACKAGE)
+            return httpx.Response(404, json={"detail": "The package does not exist."})
         if path.startswith("/users"):
             user = USERS.get(path.rsplit("/", 1)[-1] if path != "/users/me" else "alice-id")
             return httpx.Response(200, json=user) if user else httpx.Response(404, json={"detail": "not found"})

@@ -1,4 +1,4 @@
-"""Typed identity bindings for native NOMAD data and archives."""
+"""Typed identity bindings for native NOMAD data models (injected with ``schema=`` or ``bind()``)."""
 
 from __future__ import annotations
 
@@ -7,14 +7,12 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from nomad.datamodel import EntryArchive
 from nomad.metainfo import MSection
 
 if TYPE_CHECKING:
-    from ._objects import Entry
+    from ._entry import Entry
 
 _DataT = TypeVar("_DataT", bound=MSection, covariant=True)
-_ArchiveT = TypeVar("_ArchiveT", bound=EntryArchive, covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,26 +76,4 @@ def _definition_fingerprint(model: type[MSection]) -> str:
     return sha256(payload.encode("utf-8")).hexdigest()
 
 
-@dataclass(frozen=True, slots=True)
-class ArchiveModelBinding(Generic[_ArchiveT]):
-    """A typed view declaration for a complete native ``EntryArchive``.
-
-    ``data_model`` is optional because a standard NOMAD archive may have no
-    ``data`` section. When supplied, it is validated after the complete archive
-    is loaded. The returned object is NOMAD's native ``EntryArchive``.
-    """
-
-    data_model: DataModelBinding[MSection] | type[MSection] | None = None
-
-    def __post_init__(self) -> None:
-        value = self.data_model
-        if value is not None and not isinstance(value, DataModelBinding):
-            if not isinstance(value, type) or not issubclass(value, MSection):
-                raise TypeError("data_model must be a DataModelBinding or native MSection class.")
-
-    def bind(self, entry: Entry) -> _ArchiveT:
-        """Load, validate, and return the entry's complete native archive."""
-        return entry.archive_as_model(self)
-
-
-__all__ = ["ArchiveModelBinding", "DataModelBinding"]
+__all__ = ["DataModelBinding"]

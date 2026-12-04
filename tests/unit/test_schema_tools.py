@@ -44,13 +44,14 @@ def test_generate_combines_exact_plugin_import_and_custom_schema(tmp_path):
     assert generated.LabSample.m_def.name == "LabSample"
     assert generated.XRDScan.m_def.all_sub_sections["peaks"].repeats
     assert generated.UP1_Data.model is generated.LabSample
-    assert generated.UP1_Archive.data_model is generated.UP1_Data
+    assert not hasattr(generated, "UP1_Archive")                  # only the data binding is generated
     assert "theta_x" not in generated.LabSample.m_def.all_quantities
     stub = output.with_suffix(".pyi").read_text(encoding="utf-8")
     ast.parse(stub)
     assert "UP1_Data: DataModelBinding[LabSample]" in stub
-    assert "UP1_Archive: ArchiveModelBinding[UP1Archive]" in stub
+    assert "ArchiveModelBinding" not in stub and "UP1_Archive" not in stub
     assert "peaks: Sequence[Peak] | None" in stub
+    assert "sample: ReferenceTo[LabSample] | None" in stub
 
 
 def test_generate_rejects_overwrite_and_invalid_sources(tmp_path):
@@ -107,3 +108,46 @@ def test_local_plugin_path_remains_loadable_from_generated_module(tmp_path):
 
     model = next(cls for name, cls in generated.MODELS.items() if name.endswith("LocalMeasurement"))
     assert model(theta_x=12.5).theta_x == 12.5
+
+
+def test_in_memory_definitions_with_enum_annotations_write_valid_python(tmp_path):
+    """Definitions read from an archive can hold enum objects (tabular parser annotations)."""
+    import enum
+    import importlib.util
+
+    class Mode(enum.Enum):
+        row = "row"
+
+    document = {"name": "tabular", "section_definitions": [{
+        "name": "Table", "base_sections": ["nomad.datamodel.data.EntryData"],
+        "quantities": [{"name": "data_file", "type": {"type_kind": "python", "type_data": "str"},
+                        "m_annotations": {"tabular_parser": [{"mapping_options": [{"mapping_mode": Mode.row}]}]}}]}]}
+    output = tmp_path / "tabular_schema.py"
+    generate_schema_bundle(output, schema_documents=[document])
+    spec = importlib.util.spec_from_file_location("tabular_schema", output)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.Table.m_def.name == "Table"
+    assert "'mapping_mode': 'row'" in output.read_text(encoding="utf-8")
+
+
+def test_schema_cache_pth_is_written_once_and_reported(tmp_path, monkeypatch):
+    """enable_schema_cache(permanent=True) writes nomad_schemas.pth only when it is missing or stale."""
+    import sys
+
+    from nomad_python_api import schema_tools
+
+    pth = tmp_path / "site-packages" / "nomad_schemas.pth"
+    pth.parent.mkdir()
+    monkeypatch.setattr(schema_tools, "schema_cache_pth", lambda: pth)
+    monkeypatch.setattr(schema_tools, "schema_cache_dir", lambda: tmp_path / "cache")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    assert not schema_tools.schema_cache_is_permanent()
+    schema_tools.enable_schema_cache()                                   # this process only
+    assert not pth.exists()
+    schema_tools.enable_schema_cache(permanent=True)
+    assert pth.read_text(encoding="utf-8").strip() == str(tmp_path / "cache")
+    assert schema_tools.schema_cache_is_permanent()
+    written = pth.stat().st_mtime_ns
+    schema_tools.enable_schema_cache(permanent=True)                     # already in place: not rewritten
+    assert pth.stat().st_mtime_ns == written

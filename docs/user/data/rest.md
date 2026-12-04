@@ -129,6 +129,16 @@ Entries join a dataset through their `datasets` metadata:
 | `metainfo.get_schema()` | `GET /schemas/{schema_id}`, `schemas:read` | Path: a full class name (optionally `@<definition_id>`); query: `format`, `unit_value`, `section_subtypes`, `property_subtypes` | `200` with the JSON Schema; `404` raises `SchemaNotFoundError` |
 | `metainfo.get_package()` | `GET /metainfo/{definition_id}`, `metainfo:read` | Path: a 40-character section definition ID | `200` with `entry_id`, `upload_id`, `snapshot_package_id`, `snapshot_section_id`, `snapshot_section_ids`, `data` |
 
+Writing schemas and entries uses the raw-file routes: the SDK writes an archive file and
+uploads it, then reads the entry NOMAD made from it.
+
+| SDK object call | REST requests | Scope |
+| --- | --- | --- |
+| `project.schemas.create(...)`, `project.schemas.upload(path)` | `PUT /uploads/{upload_id}/raw/{folder}` (file `*.archive.json`/`*.archive.yaml` with `definitions`), wait via `GET /uploads/{upload_id}`, then `GET /entries/{entry_id}` for `process_status` and `processing_errors` | `uploads:write`, `uploads:read`, `entries:read` |
+| `Entry.create(...)`, `project.create_entry(...)` | The same, with a file holding `data` (and `definitions` for `schema="embed"`) | as above |
+| `entry.save_changes()` | `GET /uploads/{upload_id}/raw/{mainfile}`, then the same upload and checks | as above |
+| `package.status()` | `GET /entries/{entry_id}` of the schema file's entry | `entries:read` |
+
 ## Statuses
 
 | Status | SDK handling |

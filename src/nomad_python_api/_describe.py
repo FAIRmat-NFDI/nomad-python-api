@@ -124,6 +124,20 @@ def _table(rows: Iterable[Row], indent: str) -> list[str]:
 
 
 # ── helpers shared by the describe() implementations ───────────────────────────
+def read_ago(read_at: float | None) -> str:
+    """When something was read from NOMAD, for ``describe()``: ``just now``, ``12 min ago``, ``3 h ago``."""
+    import time
+
+    if read_at is None:
+        return "not yet"
+    seconds = max(0.0, time.time() - read_at)
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{int(seconds // 60)} min ago"
+    return f"{int(seconds // 3600)} h ago"
+
+
 def first_sentence(text: str, limit: int = _WIDTH) -> str:
     """The first sentence of a description, on one line, shortened to ``limit`` characters."""
     text = " ".join((text or "").split("\n\n", 1)[0].split())
