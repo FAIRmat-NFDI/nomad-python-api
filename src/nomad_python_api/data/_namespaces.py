@@ -230,36 +230,58 @@ def has_local_classes(data: Data) -> bool:
 def local_class_for(data: Data, reference: str, upload_id: str | None, prefer: tuple[type, ...] = ()) -> type | None:
     """Your local class for a stored schema reference, so data read with it is an instance of that class.
 
-    Candidates are classes stored with ``project.schemas.create`` on this client and classes of cached
-    modules for this deployment, made from the same schema file and section. One candidate whose
-    fields equal the stored definition is used. With several (your class and a module generated from
-    the same file), the one passed as ``schema=`` (``prefer``) is used; otherwise NOMAD's class from
-    the stored file stays, so a read never guesses.
+    A candidate must be bound to this deployment (its recorded endpoint), come from the same project,
+    schema file, schema entry, and section, and have the same definition fingerprint as the stored
+    section (``_identity``: types, enum values, units, shapes, defaults, base sections, subsections,
+    reference targets). Classes of cached modules without a recorded deployment are never picked
+    automatically; pass them as ``schema=``. One such candidate is used. With several (your class and
+    a module generated from the same file), the one passed as ``schema=`` (``prefer``) is used;
+    otherwise NOMAD's class from the stored file stays, so a read never guesses.
     """
-    from ._schemas import CUSTOM_REF, _field_differences
+    from ._identity import definition_fingerprint
+    from ._schemas import CUSTOM_REF
 
     match = CUSTOM_REF.match(reference)
     upload = (match["upload"] or upload_id) if match else None
     if match is None or upload is None:
         return None
+    endpoint = data.endpoint.rstrip("/")
+
+    def bound_here(cls: type, origin: SchemaOrigin) -> bool:
+        here = origin.endpoint.rstrip("/") == endpoint if origin.endpoint else cls in prefer   # no endpoint: schema= only
+        return here and origin.upload_id == upload and origin.path == match["path"]
+
     candidates: dict[type, SchemaOrigin] = {}
     with data._lock:
-        candidates.update((cls, origin) for cls, origin in list(data._origins.items())
-                          if origin.upload_id == upload and origin.path == match["path"])
+        candidates.update((cls, origin) for cls, origin in list(data._origins.items()) if bound_here(cls, origin))
     for item in cached_schemas(data.endpoint):
-        if item.origin.upload_id == upload and item.origin.path == match["path"]:
+        if bound_here(item.cls, item.origin):
             candidates.setdefault(item.cls, item.origin)
     if not candidates:
         return None
     stored = data._schemas.lookup(reference, upload_id=upload)
     if stored is None:
         return None
+    schema_entry = _schema_entry_id(data, upload, match["path"])
+    fingerprint = definition_fingerprint(stored)
     found = [cls for cls, origin in candidates.items()
-             if origin.name == stored.m_def.name and not _field_differences(cls, stored)]
+             if origin.name == stored.m_def.name
+             and (origin.schema_entry_id is None or schema_entry is None or origin.schema_entry_id == schema_entry)
+             and definition_fingerprint(cls) == fingerprint]
     if len(found) > 1:
         chosen = [cls for cls in reversed(prefer) if cls in found]    # the latest schema= wins
         return chosen[0] if chosen else None
     return found[0] if found else None
+
+
+def _schema_entry_id(data: Data, upload: str, path: str) -> str | None:
+    """The entry of a project's schema file (already read with its definitions), or None."""
+    try:
+        node = data.project(upload)[path]
+        entry = getattr(node, "entry", None)
+        return entry.id if entry is not None else None
+    except Exception:
+        return None
 
 
 def _ambiguous(name: str, matches: list[CachedSchema]) -> LookupError:
@@ -371,6 +393,11 @@ def warn_if_stale(data: Data, value: Any) -> None:
     for item in cached_schemas(data.endpoint):
         if item.origin.qualified_name == qualified and item.cls is not type(value):
             problems = _field_differences(item.cls, type(value))
+            if not problems:
+                from ._identity import definition_fingerprint, structure_differences
+
+                if definition_fingerprint(item.cls) != definition_fingerprint(type(value)):
+                    problems = structure_differences(item.cls, type(value), limit=3)
             if problems:
                 warnings.warn(f"The cached nomad_schemas.{item.module}.{item.cls.__name__} differs from the schema "
                               f"this data was written with ({'; '.join(problems[:3])}); the stored schema is used. "

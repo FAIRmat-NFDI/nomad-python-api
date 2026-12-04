@@ -601,6 +601,11 @@ def _matches_origin(value: MSection, model: type, data: Any) -> bool:
     if not same_file or value.m_def.name != origin.name:
         return False
     problems = _field_differences(model, type(value))
+    if not problems:
+        from ._identity import definition_fingerprint, structure_differences
+
+        if definition_fingerprint(model) != definition_fingerprint(type(value)):
+            problems = structure_differences(model, type(value))   # enum values, defaults, bases, targets…
     if problems:
         from ..exceptions import SchemaMismatchError
 
@@ -611,14 +616,15 @@ def _matches_origin(value: MSection, model: type, data: Any) -> bool:
 
 def _same_schema(data: Any, value: MSection, model: type) -> bool:
     """Is ``model`` (a class with an origin) another class for the stored schema ``value`` was read with?"""
+    from ._identity import definition_fingerprint
     from ._origins import origin_for
-    from ._schemas import CUSTOM_REF, _field_differences
+    from ._schemas import CUSTOM_REF
 
     origin = origin_for(data, model)
     match = CUSTOM_REF.match(data._schemas.reference_for(type(value)) or "")
     return (origin is not None and match is not None and match["upload"] == origin.upload_id
             and match["path"] == origin.path and value.m_def.name == origin.name
-            and not _field_differences(model, type(value)))
+            and definition_fingerprint(model) == definition_fingerprint(type(value)))
 
 
 def _binding_conflict(entry: Entry, value: MSection, model: type, unsaved: bool) -> Exception:

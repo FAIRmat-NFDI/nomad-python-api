@@ -569,10 +569,10 @@ def _signature(cls: type[MSection]) -> dict[str, tuple[Any, ...]]:
 
 
 def _field_differences(local: type[MSection], stored: type[MSection], where: str = "",
-                       seen: set[tuple[str, str]] | None = None) -> list[str]:
+                       seen: set[tuple[int, int]] | None = None) -> list[str]:
     """How your local class differs from the stored one, field by field (subsections included)."""
     seen = seen if seen is not None else set()
-    key = (local.m_def.name, stored.m_def.name)
+    key = (id(local.m_def), id(stored.m_def))     # by definition, not name: two nested `Step`s are two sections
     if key in seen:
         return []
     seen.add(key)

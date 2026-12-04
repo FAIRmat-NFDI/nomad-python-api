@@ -194,7 +194,13 @@ loaded archive.
 carries `m_def_id`. When local classes exist (per-client origins or a cache folder), `_store` marks
 each `data` section whose `m_def` is a schema-file reference with `m_def_id` (an `m_` key, ignored
 by deserialization; the raw response is not changed), and `SdkContext.fetch_section` returns the
-one local class made from the same file and section whose fields equal the stored ones. Several
+one local class bound to the client's endpoint (classes without one only via `schema=`), from the
+same project, file, schema entry and section, whose definition fingerprint (`data/_identity.py`)
+equals the stored section's. NOMAD's `definition_id` cannot be used: it hashes the package path, and
+schema files carry no IDs (checked on Central: recomputed `3a82…` vs deployed `86f6…`); the fingerprint
+hashes the same content without the path. Field comparison (`_field_differences`, visited sections
+tracked by definition identity) stays for messages; `structure_differences` names what else differs.
+Several
 candidates → the class passed as `schema=` (`Entry._read_as`: unchanged data read without a choice
 is read again; data bound with an earlier `schema=` to another class, or with unsaved changes, raises
 `SchemaBindingConflictError` instead of silently detaching it; `data_as_model` runs choice, check,

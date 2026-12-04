@@ -499,3 +499,54 @@ def test_concurrent_binding_binds_one_class(client, cache, monkeypatch, round_):
     assert isinstance(data, model)                                      # the winner got its class
     assert isinstance(Entry(entry.id, client=client).data, model)       # and it is the one bound
     assert Entry(entry.id, client=client).data is data
+
+
+def test_enum_change_is_not_read_as_the_cached_class(client, cache):
+    """Same field names and types, other enum values: not the same schema version."""
+    from nomad.metainfo import MEnum
+
+    class Coated(EntryData):
+        sample_id = Quantity(type=str)
+        coating = Quantity(type=MEnum("gold", "silver"))
+
+    project = Project("UP1", client=client)
+    project.schemas.create(Coated, file_name="coated")
+    client.data._origins.clear()
+    client.data.schema_package(project, path="coated.archive.json").to_module(cache=True, name="coated_v1")
+
+    class CoatedV2(EntryData):
+        sample_id = Quantity(type=str)
+        coating = Quantity(type=MEnum("gold", "silver", "carbon"))
+
+    CoatedV2.m_def.name = "Coated"
+    project.schemas.create(CoatedV2, file_name="coated", replace_existing=True)
+    client.data._origins.clear()
+    client.data.refresh()
+    entry = Entry.create(project=project, data={"sample_id": "C-1", "coating": "carbon"},
+                         schema=project.schemas.packages[0], file_name="c_1")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.coated_v1 import Coated as CachedV1
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        data = Entry(entry.id, client=client).refresh().data
+    assert not isinstance(data, CachedV1) and data.coating == "carbon"
+    assert any("coated_v1.Coated differs" in str(w.message) and "carbon" in str(w.message) for w in caught)
+
+
+def test_cached_class_without_deployment_needs_schema(client, cache):
+    from nomad_python_api.data._origins import origin_of, register_schema_origin
+
+    project, entry = _stored(client)
+    client.data._origins.clear()
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="lab")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.lab import HisPy as CachedHisPy
+
+    register_schema_origin(CachedHisPy, **{**origin_of(CachedHisPy).__dict__, "endpoint": None})
+    assert not isinstance(Entry.get(entry.id, client=client).data, CachedHisPy)     # not picked by itself
+    assert isinstance(Entry.get(entry.id, client=client, schema=CachedHisPy).data, CachedHisPy)

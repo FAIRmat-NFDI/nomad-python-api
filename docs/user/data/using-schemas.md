@@ -220,10 +220,19 @@ class you have for it:
 | You have | `entry.data` is |
 | --- | --- |
 | NOMAD's or a plugin's class, installed | that class |
-| One local class for the stored schema: cached (`schema generate --cache`) or stored in this session (`schemas.create`), with the same fields | that class: `isinstance` and `match` work |
+| One local class for the stored schema: cached (`schema generate --cache`) or stored in this session (`schemas.create`), the same schema version | that class: `isinstance` and `match` work |
 | Several such classes (your class and a module generated from the same file) | the class you pass as `schema=`; without `schema=`, NOMAD's class from the stored file: the SDK never guesses |
-| A cached class whose fields differ (the schema changed since) | NOMAD's class from the stored file, with a warning once ("generate it again … --cache --force") |
+| A cached class of another version (the schema changed since) | NOMAD's class from the stored file, with a warning once naming the difference ("generate it again … --cache --force") |
+| A cached class with no recorded deployment (older or hand-made modules) | NOMAD's class; pass the class as `schema=` to use it |
 | Nothing local | NOMAD's class from the stored file (read once) |
+
+**Same schema version** means: the same deployment, project, schema file, schema entry and
+section, and the same *definition fingerprint*. The fingerprint hashes what NOMAD's definition
+ID hashes — field names and aliases, types with their enum values, shapes, units, defaults,
+base sections, subsections, inner sections, reference targets — but not where the class lives.
+NOMAD's own ID includes the package path, so a class in your notebook, a generated module, and
+the stored file never share it; the fingerprint is the same for all three when their content
+is. Descriptions and GUI annotations are not part of it: they do not change the data.
 
 ```python
 --8<-- "tests/snippets/data/test_using_schemas.py:using_isinstance"
