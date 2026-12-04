@@ -155,7 +155,15 @@ class SchemaRegistry:
             for index, definition in enumerate(package.native.section_definitions):
                 if definition.section_cls is cls:
                     return package.reference(index, relative_to=relative_to)
-        return _loaded_reference(cls, relative_to)
+        loaded = _loaded_reference(cls, relative_to)
+        if loaded is not None:
+            return loaded
+        from ._origins import origin_for
+
+        origin = origin_for(self._data, cls)        # your class, read as the stored schema it stands for
+        package = self.package(origin.upload_id, origin.path) if origin is not None else None
+        index = package.index_of(origin.name) if package is not None and origin is not None else None
+        return package.reference(index, relative_to=relative_to) if package is not None and index is not None else None
 
     def forget(self, upload_id: str | None = None, path: str | None = None) -> None:
         """Forget the packages of one project (or one file of it), or all of them."""

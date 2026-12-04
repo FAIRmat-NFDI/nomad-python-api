@@ -339,6 +339,21 @@ class Entry(_Bound, Generic[_DataT]):
                         visit(section)
         return found
 
+    def _read_as(self, model: Any) -> None:
+        """Let ``schema=YourClass`` decide which local class stored data is read as (see ``local_class_for``).
+
+        Data read before with another class is read again, unless it has unsaved changes.
+        """
+        from ._origins import origin_for
+
+        if not isinstance(model, type) or not issubclass(model, MSection) or origin_for(self._data, model) is None:
+            return
+        archive = self.archive
+        if archive._context.prefer(model) and "data" in archive._loaded and not archive.changed("data"):
+            current = getattr(archive.native, "data", None)
+            if current is not None and not isinstance(current, model):
+                archive.invalidate()
+
     def data_as_model(self, model: type[_ModelT] | DataModelBinding[_ModelT]) -> _ModelT:
         """Return ``data`` as an explicitly expected native NOMAD model.
 
@@ -350,6 +365,7 @@ class Entry(_Bound, Generic[_DataT]):
 
         binding = model if isinstance(model, DataModelBinding) else None
         expected_model = binding.model if binding is not None else model
+        self._read_as(expected_model)
         try:
             value = self.data
         except AttributeError:

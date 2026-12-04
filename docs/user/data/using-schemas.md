@@ -9,7 +9,8 @@ situation, from the recommended setup to working with no models installed at all
 
     1. Install the deployment's plugins and cache the schema files you use, once:
        `nomad-api plugins sync` and `nomad-api schema generate … --cache`.
-    2. After that, reading is typed automatically: `entry.data.thickness`, no `schema=`.
+    2. After that, reading is typed automatically: `entry.data` is an instance of your plugin
+       or cached class (`isinstance` works), no `schema=`.
     3. `schema=` is optional. Pass it to check what you read, to give your editor the type,
        or to say which schema to write with. It takes anything that names a model.
 
@@ -213,10 +214,31 @@ entries cannot reuse the class. See [Custom schemas](custom-schemas.md).
 
 ### Automatically { #read-auto }
 
-Without `schema=`, `entry.data` is built from the schema the data was written with: NOMAD's
-or a plugin's class when installed, otherwise the stored schema file's class (read once).
-When a cached module holds the same schema but with other fields, reading warns once
-("generate it again … --cache --force"); the stored schema is used.
+Without `schema=`, `entry.data` is built from the schema the data was written with, as the
+class you have for it:
+
+| You have | `entry.data` is |
+| --- | --- |
+| NOMAD's or a plugin's class, installed | that class |
+| One local class for the stored schema: cached (`schema generate --cache`) or stored in this session (`schemas.create`), with the same fields | that class: `isinstance` and `match` work |
+| Several such classes (your class and a module generated from the same file) | the class you pass as `schema=` (the latest one passed wins); without `schema=`, NOMAD's class from the stored file: the SDK never guesses |
+| A cached class whose fields differ (the schema changed since) | NOMAD's class from the stored file, with a warning once ("generate it again … --cache --force") |
+| Nothing local | NOMAD's class from the stored file (read once) |
+
+```python
+--8<-- "tests/snippets/data/test_using_schemas.py:using_isinstance"
+```
+
+Output:
+
+```text
+True S-1
+a HisPy sample: S-1
+```
+
+Editing and `entry.save_changes()` work the same with your class: the file keeps its
+reference to the stored schema. Your editor still needs `schema=HisPy` (or an annotation) for
+the static type, since a type checker cannot know an entry's schema before reading it.
 
 ### With `schema=`, in any form { #read-forms }
 

@@ -40,6 +40,7 @@ def cache(tmp_path, monkeypatch):
     from nomad_python_api import schema_tools
 
     monkeypatch.setattr(schema_tools, "schema_cache_dir", lambda: tmp_path / "cache" / "schemas")
+    monkeypatch.setattr(sys, "path", list(sys.path))     # enable_schema_cache() adds this test's folder
     yield tmp_path / "cache" / "schemas"
     for name in [m for m in sys.modules if m == "nomad_schemas" or m.startswith("nomad_schemas.")]:
         sys.modules.pop(name)
@@ -264,6 +265,71 @@ def test_cached_module_types_reads(client, cache, capsys):
     # --8<-- [end:using_cached]
 
     assert capsys.readouterr().out.splitlines() == ["S-1 True"]
+
+
+def test_cached_class_is_the_runtime_class(client, cache, capsys):
+    project, entry = _stored(client)
+    client.data._origins.clear()                # a fresh session: HisPy only in the cached module
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="lab")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    # --8<-- [start:using_isinstance]
+    from nomad_schemas.lab import HisPy
+
+    data = Entry.get(entry.id, client=client).data        # no schema=
+    print(isinstance(data, HisPy), data.sample_id)
+    match data:
+        case HisPy(sample_id=sample):
+            print("a HisPy sample:", sample)
+    # --8<-- [end:using_isinstance]
+
+    assert capsys.readouterr().out.splitlines() == ["True S-1", "a HisPy sample: S-1"]
+    data.sample_id = "S-9"
+    Entry(entry.id, client=client).save_changes()
+    saved = Entry(entry.id, client=client).refresh().data
+    assert isinstance(saved, HisPy) and saved.sample_id == "S-9"
+    assert client.data.check_schema(HisPy).ok
+
+
+def test_several_local_classes_need_schema(client, cache):
+    project, entry = _stored(client)                    # HisPy stored here, in this session
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="lab")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.lab import HisPy as CachedHisPy
+
+    plain = Entry.get(entry.id, client=client).data     # two local classes: no guess, NOMAD's class
+    assert not isinstance(plain, (HisPy, CachedHisPy)) and plain.sample_id == "S-1"
+    assert isinstance(Entry.get(entry.id, client=client, schema=CachedHisPy).data, CachedHisPy)
+    assert isinstance(Entry.get(entry.id, client=client, schema=HisPy).data, HisPy)   # the latest schema= wins
+
+
+def test_changed_schema_is_not_read_as_the_cached_class(client, cache):
+    project, _ = _stored(client)
+    client.data._origins.clear()
+    client.data.schema_package(project, path="his_py.archive.json").to_module(cache=True, name="old_lab")
+
+    class HisPyV2(EntryData):
+        sample_id = Quantity(type=str)
+        operator = Quantity(type=str)
+
+    HisPyV2.m_def.name = "HisPy"
+    project.schemas.create(HisPyV2, file_name="his_py", replace_existing=True)
+    client.data._origins.clear()
+    client.data.refresh()
+    newer = Entry.create(project=project, data={"sample_id": "S-2", "operator": "ann"},
+                         schema=project.schemas.packages[0], file_name="s_2")
+    from nomad_python_api.schema_tools import enable_schema_cache
+
+    enable_schema_cache()
+    from nomad_schemas.old_lab import HisPy as Old
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        data = Entry(newer.id, client=client).refresh().data
+    assert not isinstance(data, Old) and data.operator == "ann"
 
 
 def test_stale_cached_module_warns(client, cache):

@@ -222,6 +222,46 @@ def cached_schemas(endpoint: str | None = None) -> list[CachedSchema]:
     return found
 
 
+def has_local_classes(data: Data) -> bool:
+    """Whether any local class could stand for a stored schema: one stored on this client, or a cache folder."""
+    return bool(len(data._origins)) or _cache_folder().is_dir()
+
+
+def local_class_for(data: Data, reference: str, upload_id: str | None, prefer: tuple[type, ...] = ()) -> type | None:
+    """Your local class for a stored schema reference, so data read with it is an instance of that class.
+
+    Candidates are classes stored with ``project.schemas.create`` on this client and classes of cached
+    modules for this deployment, made from the same schema file and section. One candidate whose
+    fields equal the stored definition is used. With several (your class and a module generated from
+    the same file), the one passed as ``schema=`` (``prefer``) is used; otherwise NOMAD's class from
+    the stored file stays, so a read never guesses.
+    """
+    from ._schemas import CUSTOM_REF, _field_differences
+
+    match = CUSTOM_REF.match(reference)
+    upload = (match["upload"] or upload_id) if match else None
+    if match is None or upload is None:
+        return None
+    candidates: dict[type, SchemaOrigin] = {}
+    with data._lock:
+        candidates.update((cls, origin) for cls, origin in list(data._origins.items())
+                          if origin.upload_id == upload and origin.path == match["path"])
+    for item in cached_schemas(data.endpoint):
+        if item.origin.upload_id == upload and item.origin.path == match["path"]:
+            candidates.setdefault(item.cls, item.origin)
+    if not candidates:
+        return None
+    stored = data._schemas.lookup(reference, upload_id=upload)
+    if stored is None:
+        return None
+    found = [cls for cls, origin in candidates.items()
+             if origin.name == stored.m_def.name and not _field_differences(cls, stored)]
+    if len(found) > 1:
+        chosen = [cls for cls in reversed(prefer) if cls in found]    # the latest schema= wins
+        return chosen[0] if chosen else None
+    return found[0] if found else None
+
+
 def _ambiguous(name: str, matches: list[CachedSchema]) -> LookupError:
     keys = "\n".join(f"  custom_schemas[{m.key!r}]   # {m.origin.path} in project {m.origin.upload_id}, "
                      f"module {m.module}" for m in matches)
@@ -310,7 +350,8 @@ custom_schemas = CustomSchemas()
 def warn_if_stale(data: Data, value: Any) -> None:
     """Once per class: warn when a cached module's class differs from the schema the data was written with.
 
-    Runs only when the cache folder exists; the runtime object stays NOMAD's class from the stored schema.
+    Runs only when the cache folder exists. Such a module is never used to read the data: it stays
+    NOMAD's class from the stored file, or your own class when its fields equal the stored ones.
     """
     from nomad.metainfo import MSection
 
@@ -318,11 +359,7 @@ def warn_if_stale(data: Data, value: Any) -> None:
         return
     from ._schema_arg import stored_qualified
 
-    definition = type(value).m_def
-    root = definition.m_root()
-    if root is definition or getattr(root, "m_context", None) is None:
-        return
-    qualified = stored_qualified(None, value)
+    qualified = stored_qualified(data, value)
     if qualified is None:
         return
     with data._lock:
@@ -332,7 +369,7 @@ def warn_if_stale(data: Data, value: Any) -> None:
     from ._schemas import _field_differences
 
     for item in cached_schemas(data.endpoint):
-        if item.origin.qualified_name == qualified:
+        if item.origin.qualified_name == qualified and item.cls is not type(value):
             problems = _field_differences(item.cls, type(value))
             if problems:
                 warnings.warn(f"The cached nomad_schemas.{item.module}.{item.cls.__name__} differs from the schema "

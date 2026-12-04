@@ -189,6 +189,16 @@ imported normally), filters by the client's endpoint, and resolves short name â†
 (`warn_if_stale`; only when the cache folder exists). `check_processed` drops a rewritten file's
 loaded archive.
 
+**Local classes at runtime** (`data/_archive.py`, `local_class_for`): nomad-lab's `from_dict` asks
+`Context.fetch_section(m_def, m_def_id)` before resolving a reference, but only when a section
+carries `m_def_id`. When local classes exist (per-client origins or a cache folder), `_store` marks
+each `data` section whose `m_def` is a schema-file reference with `m_def_id` (an `m_` key, ignored
+by deserialization; the raw response is not changed), and `SdkContext.fetch_section` returns the
+one local class made from the same file and section whose fields equal the stored ones. Several
+candidates â†’ the latest class passed as `schema=` (`Entry._read_as`, which re-reads unchanged
+data); otherwise `None`, and nomad-lab resolves `m_def` as before. `SchemaRegistry.reference_for`
+falls back to the class's origin, so saving and the read checks find the stored file.
+
 Workflow graphs stay as they are; generic graph walking is planned for the separate
 `nomad-workflow-api` library, which builds on these public fundamentals: `Entry`
 slots, `client.data.resolve`/`context`/locators, slot-only reference loading, and

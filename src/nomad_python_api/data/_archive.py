@@ -40,7 +40,30 @@ class SdkContext(Context):
 
     def __init__(self, entry: Entry) -> None:
         self._entry = entry
+        self._local: dict[str, type | None] = {}
+        self._prefer: tuple[type, ...] = ()          # classes passed as schema=, which settle a tie
         super().__init__(installation_url=str(entry._data._client._pipeline.endpoint))
+
+    def prefer(self, cls: type) -> bool:
+        """Read stored data as ``cls`` when it is one of several local classes for that schema (the latest
+        ``schema=`` wins); True if this changed the choice."""
+        if self._prefer[-1:] == (cls,):
+            return False
+        self._prefer = (*(c for c in self._prefer if c is not cls), cls)
+        self._local.clear()
+        return True
+
+    def fetch_section(self, def_ref: str | None, def_id: str) -> Any:
+        """NOMAD's hook for a section's definition: your local class when it stands for the stored schema."""
+        if def_ref:
+            if def_ref not in self._local:
+                from ._namespaces import local_class_for
+
+                self._local[def_ref] = local_class_for(self._entry._data, def_ref, self.upload_id, self._prefer)
+            local = self._local[def_ref]
+            if local is not None:
+                return local.m_def
+        return None if def_id == _LOCAL_MARK else super().fetch_section(def_ref, def_id)
 
     @property
     def upload_id(self) -> str | None:
@@ -76,6 +99,28 @@ class SdkContext(Context):
             raise LookupError(f"{path!r} is not a processed schema entry in project {upload_id}.")
         target.archive.m_load("*")
         return target.archive.native
+
+
+_LOCAL_MARK = "nomad-python-api:local-class"
+
+
+def _marked(value: Any) -> Any:
+    """A copy of ``value`` where each section using a stored schema asks the context for its class.
+
+    nomad-lab calls ``Context.fetch_section`` only for sections that carry ``m_def_id``; the
+    marker (an ``m_`` key, which deserialization ignores) lets ``SdkContext.fetch_section`` hand
+    over your local class. Without a matching local class, nomad-lab resolves ``m_def`` as usual.
+    """
+    from ._schemas import is_custom_reference
+
+    if isinstance(value, list):
+        return [_marked(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    copy = {name: _marked(item) for name, item in value.items()}
+    if "m_def_id" not in copy and is_custom_reference(copy.get("m_def")):
+        copy["m_def_id"] = _LOCAL_MARK
+    return copy
 
 
 def _section(entry: Entry, path: tuple, values: dict[str, Any], hint: str | None = None) -> MSection:
@@ -195,6 +240,9 @@ class ArchiveRoot:
         data = self._entry._data
         warn_version(data)
         slots = archive_slots()
+        from ._namespaces import has_local_classes
+
+        local = has_local_classes(data)
         # Definitions first: data in the same file may refer to them (``m_def: "#/definitions/..."``).
         for name, value in sorted(archive.items(), key=lambda item: item[0] != "definitions"):
             if name not in slots:
@@ -203,7 +251,7 @@ class ArchiveRoot:
                 warn_untyped(data, name, slot=True)
                 continue
             try:
-                self._native.m_update_from_dict({name: value})
+                self._native.m_update_from_dict({name: _marked(value) if local and name == "data" else value})
             except (LookupError, MetainfoError, NotImplementedError):
                 # A deployment-only plugin without its matching local wheel cannot
                 # be represented as its original Python class. Preserve its wire
