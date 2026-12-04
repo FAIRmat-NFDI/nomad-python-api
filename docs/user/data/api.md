@@ -594,7 +594,7 @@ and `SubSection(...)` declarations. The SDK has no separate annotation schema la
 | `m_def` | Overrides the written class reference; by default the schema-file reference for classes from a project's schema file, else the class name of a nomad-lab or installed plugin class |
 | `strict` | For dict data: refuse converted types (`"12.5"` for a number, `42` for text) |
 | `replace_existing` | `False` (default): an existing file raises `FileExistsError`; `True` replaces it (the same entry is reprocessed). Also on `schemas.create()` and `schemas.upload()` |
-| `check_deployment` | `True` (default): a plugin class's own fields are compared with the deployment's (`/schemas/<class>`, once per class and client); differences raise `SchemaMismatchError`, a class the deployment lacks `SchemaNotStoredError` |
+| `check_deployment` | `True` (default): a plugin class's own fields (names; for quantities type, unit, and shape) are compared with the deployment's (`/schemas/<class>`, once per class and client); differences raise `SchemaMismatchError`, a class the deployment lacks `SchemaNotStoredError` |
 
 Before uploading, `Entry.create` raises `SchemaMismatchError` for unknown field names
 (dict keys or attributes), wrong types in dicts (with `strict`), incompatible units, a
@@ -614,7 +614,7 @@ deployment's gives a `DeploymentVersionWarning`.
 | `SchemaPackage(definition_id, *, client)` | The package containing a section definition: `/metainfo` when it has it, else NOMAD's search index (`section_defs.definition_id`); one object per ID and client | `metainfo:read`, `entries:read` |
 | `package.qualified_name(section)` | How NOMAD's search index names a class of the file: `entry_id:<schema entry>.<section>` | — |
 | `package.to_module(output=None, *, cache=False, name=None, binding_name=None, root_model=None, stubs=False, replace_existing=False)` | Writes an importable module of the schema's classes (definitions only), each recording its origin so `schema=<Class>` needs no IDs; `cache=True` writes `nomad_schemas.<name>` to the per-user cache (default name: `package.module_name()`, the file's name and the start of the schema entry's ID). Returns the written paths | `entries:read` |
-| `package.section_name(definition_id)` | The name of the package's section with that definition ID | `metainfo:read` |
+| `package.section_name(definition_id)` | The name of the package's section with that definition ID: matched by each stored section's own ID, else by position in `snapshot_section_ids` (file order) | `metainfo:read` |
 | `package.name`, `project`, `entry`, `path` | The package name, the project and `Schema` entry of its file, the file path | `metainfo:read` (once) |
 | `package.sections`, `package.section(name)` | The package's section classes, as used for its data | `entries:read` |
 | `package.definition_ids`, `package.record` | NOMAD's section definition IDs; the `PackageDefinitionResponse` | `metainfo:read` |

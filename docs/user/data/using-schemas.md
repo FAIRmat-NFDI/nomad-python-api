@@ -178,8 +178,9 @@ ZeissSample 120.0 nanometer
 ```
 
 Before writing, the SDK compares the fields your installed plugin class defines with the
-deployment's (`/schemas/<class>`, read once per class and client). A different plugin
-version is refused before upload:
+deployment's (`/schemas/<class>`, read once per class and client): their names, and for each
+quantity NOMAD's type, its unit (`nm` and `nanometer` are the same), and its shape. A
+different plugin version is refused before upload:
 
 ```python
 --8<-- "tests/snippets/data/test_using_schemas.py:using_plugin_differs"
@@ -192,11 +193,16 @@ zeiss_lab.schema.ZeissSample does not match its schema in NOMAD: ZeissSample.ori
 False
 ```
 
-The comparison covers field names of the class itself (inherited fields come from nomad-lab,
-compared by [`compatibility()`](plugins.md#compatibility)); it cannot see differences in a
-plugin's normalizers. A deployment that does not run the plugin raises
-`SchemaNotStoredError`. `check_deployment=False` skips the check; NOMAD then decides when it
-processes the file.
+| Compared | Not compared, and why |
+| --- | --- |
+| Field names of the class itself | Inherited fields: they come from nomad-lab, whose version [`compatibility()`](plugins.md#compatibility) compares |
+| Each quantity's type (`float64`, `int32`, `str`, …), unit, and shape (dimensions and fixed sizes, also for complex numbers) | Normalizer code: a deployment publishes schemas, never code, so only the plugin version tells; `plugins sync` installs it |
+| | Inner sections (classes defined inside another class): NOMAD cannot look them up by name; they are covered through the section that contains them |
+
+Checked against Central: the 452 top-level classes of `runschema`, `simulationworkflowschema`,
+and `nomad_simulations` in the versions `[data]` installs match exactly. A deployment that does
+not run the plugin raises `SchemaNotStoredError`. `check_deployment=False` skips the check;
+NOMAD then decides when it processes the file.
 
 ### Embedded in the entry { #write-embed }
 

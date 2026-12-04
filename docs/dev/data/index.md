@@ -134,8 +134,10 @@ request) so files with embedded definitions resolve.
 any starting point into one `SchemaPackage`. Facts it relies on, checked on Central: data
 typed by a schema file stores `m_def: ../upload/raw/<file>#/definitions/section_definitions/<i>`;
 NOMAD indexes such classes in `section_defs` as `entry_id:<schema entry>.<Section>` with a
-`definition_id`; `/metainfo/{definition_id}` returns 404 for them, so a definition ID is
-resolved through `section_defs.definition_id` (search) → the schema entry. Classes nomad-lab
+`definition_id`. `/metainfo/{definition_id}` serves the package NOMAD stored when it processed
+the schema file (149 of 150 sampled IDs on Central; packages it never stored give 404), so a
+definition ID is resolved there first, else through `section_defs.definition_id` (search) → the
+schema entry. Classes nomad-lab
 builds while reading data live in the schema entry's loaded archive; `reference_for` derives
 their file and fragment from the definition's own path (`_loaded_reference`).
 `of_type` uses `section_defs.definition_qualified_name` (or a pinned `definition_id`), never the
@@ -169,7 +171,14 @@ origins recorded by `schemas.create`, then generated-module origins of the same 
 packages, entries, definition IDs (`section_defs` search, else `/metainfo`), qualified names,
 references, dotted names, `PluginScope`, bindings, `"embed"`. Reads of a plain local class compare
 fields with the stored class (`_matches_fields`). Before writing a plugin class, its own fields are
-compared with `/schemas/<class>` (`deployment_differences`; `check_deployment=False` skips).
+compared with `/schemas/<class>` (`deployment_differences`; `check_deployment=False` skips): names,
+and per quantity `nomad_type` (= `quantity.type.standard_type()`, as NOMAD writes it), the unit
+(pint equality; on the innermost value, or under `re` for complex numbers), and the shape (one
+`array` level per dimension, fixed sizes as `minItems == maxItems`). Inner sections are skipped
+(`/schemas` cannot resolve them by name). Checked on Central 2.0.1: 452 classes of the `[data]`
+plugins match. `SchemaPackage.section_name` matches each stored section's `definition_id`
+(`/metainfo` stores packages `with_def_id`); `snapshot_section_ids` is in file order by
+construction (`PackageDefinition.create_new`), confirmed on 125 multi-section packages.
 `check_schema` reuses the same comparisons and never raises for a mismatch.
 
 **Namespaces** (`data/_namespaces.py`): `Plugins`/`PluginScope` import installed plugins by module

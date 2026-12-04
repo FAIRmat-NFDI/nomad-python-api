@@ -181,3 +181,39 @@ def test_check_schema_needs_a_source_for_a_plain_class(client):
         client.data.check_schema(Plain)
     with pytest.raises(TypeError, match="compares a section class"):
         client.data.check_schema(dict)
+
+
+def test_section_name_uses_each_stored_definition_id(client):
+    from nomad_python_api.data import SchemaPackage
+    from nomad_python_api.metainfo import PackageDefinitionResponse
+
+    a, b = "a" * 40, "b" * 40
+    package = SchemaPackage(a, client=client)
+    # The stored sections carry their own IDs; the result must not depend on list order.
+    package._record = PackageDefinitionResponse(
+        snapshot_section_ids=(b, a),
+        data={"name": "lab", "section_definitions": [{"name": "Sample", "definition_id": a},
+                                                     {"name": "Measurement", "definition_id": b}]})
+    assert package.section_name(a) == "Sample" and package.section_name(b) == "Measurement"
+
+
+def test_complex_quantities_and_inner_sections(client, monkeypatch):
+    """Complex values are written {"re": ..., "im": ...}; inner sections are not looked up by name."""
+    from runschema.method import FrequencyMesh
+
+    from nomad_python_api.data import _schema_arg
+
+    spec = FrequencyMesh.m_def.m_to_json_schema()["properties"]["points"]
+    assert _schema_arg._quantity_differences(FrequencyMesh.m_def.all_quantities["points"], spec) == []
+
+    from nomad.datamodel.data import ArchiveSection
+    from nomad.metainfo import SubSection
+
+    class Outer(ArchiveSection):
+        class Inner(ArchiveSection):
+            pass
+
+        inner = SubSection(section_def=Inner)
+
+    monkeypatch.setattr("nomad_python_api.data._schemas._importable", lambda cls: True)
+    assert _schema_arg.deployment_differences(client.data, Outer.Inner) is None

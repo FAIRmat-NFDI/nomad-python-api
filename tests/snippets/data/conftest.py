@@ -351,6 +351,7 @@ class FakeNomad:
         self.schemas = SCHEMAS if schemas is None else schemas
         self.missing_plugins: set[str] = set()      # plugins the deployment does not run
         self.plugin_fields: dict[str, set[str]] = {}  # the deployment's fields of a class, when they differ
+        self.plugin_properties: dict[str, dict] = {}  # the deployment's JSON Schema of single fields
         archives = ARCHIVES if projects is PROJECTS else _archives(projects)
         self.uploads, self.entries = {}, {}
         self.archives = copy.deepcopy(archives)
@@ -446,12 +447,17 @@ class FakeNomad:
         cls = section_class(name)
         if cls is None:
             return None
+        document = cls.m_def.m_to_json_schema()                  # what NOMAD's /schemas sends
+        properties = document.setdefault("properties", {})
         fields = self.plugin_fields.get(name)
-        if fields is None:
-            fields = {q.name for q in cls.m_def.quantities} | {s.name for s in cls.m_def.sub_sections}
-        return {"title": cls.m_def.name, "type": "object",
-                "$id": f"https://nomad-lab.eu/prod/v1/api/v1/schemas/{name}@{_definition_id(name)}",
-                "properties": {field: {"description": field} for field in sorted(fields)}}
+        if fields is not None:                                   # the deployment's version has other fields
+            for field in set(properties) - set(fields):
+                del properties[field]
+            for field in set(fields) - set(properties):
+                properties[field] = {"description": field, "nomad_type": "str", "type": "string"}
+        for field, spec in self.plugin_properties.get(name, {}).items():
+            properties[field] = spec                             # ... or other types, units, shapes
+        return document
 
     def _custom_class(self, upload_id, entry_id, document):
         """``entry_id:<schema entry>.<Section>`` for data typed by a schema file (or the file's own definitions)."""

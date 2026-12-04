@@ -141,7 +141,16 @@ class SchemaPackage(_Bound):
         return (self.id,) if self.id else ()
 
     def section_name(self, definition_id: str) -> str:
-        """The name of the package's section with this definition ID."""
+        """The name of the package's section with this definition ID.
+
+        Matched by each section's own ``definition_id`` in the stored package (``/metainfo``);
+        otherwise by position in ``snapshot_section_ids``, which NOMAD writes in file order.
+        """
+        record = self.record
+        stored = (record.data.get("section_definitions") if record is not None else None) or []
+        for section in stored:
+            if isinstance(section, dict) and section.get("definition_id") == definition_id and section.get("name"):
+                return str(section["name"])
         ids = self.definition_ids
         names = self._package().names()
         if definition_id in ids and len(ids) == len(names):

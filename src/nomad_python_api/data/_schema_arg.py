@@ -187,12 +187,13 @@ def for_create(project: Project, data: Any, schema: Any) -> tuple[type[MSection]
 
 
 def deployment_differences(data: Data, cls: type[MSection]) -> list[str] | None:
-    """How an installed plugin class differs from the deployment's (field names); None if not a plugin class.
+    """How an installed plugin class differs from the deployment's; None if not a plugin class.
 
-    Reads NOMAD's JSON Schema of the class once per client (``/schemas/<class>``). Compares the
-    fields the class defines itself; inherited fields come from nomad-lab, whose version is
-    compared by ``deployment.compatibility()``. ``SchemaNotStoredError`` if the deployment does
-    not have the class.
+    Reads NOMAD's JSON Schema of the class once per client (``/schemas/<class>``) and compares
+    the fields the class defines itself: names, and for quantities NOMAD's type (``nomad_type``),
+    unit, and shape. Inherited fields come from nomad-lab, whose version is compared by
+    ``deployment.compatibility()``; normalizer code is never published, so it is not compared.
+    ``SchemaNotStoredError`` if the deployment does not have the class.
     """
     from ..exceptions import HttpResponseError, SchemaNotFoundError, SchemaNotStoredError
     from ._packages import Schema
@@ -201,6 +202,8 @@ def deployment_differences(data: Data, cls: type[MSection]) -> list[str] | None:
     name = cls.m_def.qualified_name()
     root = name.split(".", 1)[0]
     if root == "nomad" or not _importable(cls):    # nomad-lab's own, or not from an installed package
+        return None
+    if type(cls.m_def.m_parent).__name__ == "Section":  # an inner section: /schemas cannot find it by name
         return None
     try:
         document = Schema(name, client=data._client).json_schema()
@@ -212,11 +215,66 @@ def deployment_differences(data: Data, cls: type[MSection]) -> list[str] | None:
         ]) from None
     except HttpResponseError:
         return []                                   # not readable with this token: NOMAD checks when processing
-    theirs = set((document.get("properties") or {}).keys()) - {"m_def"}
+    properties = document.get("properties") or {}
+    theirs = set(properties) - {"m_def"}
     mine = {q.name for q in cls.m_def.quantities} | {s.name for s in cls.m_def.sub_sections}
     problems = [f"{cls.__name__}.{field}: only in your installed {root}" for field in sorted(mine - theirs)]
     problems += [f"{cls.__name__}.{field}: only in the deployment's {root}" for field in sorted(theirs - mine)]
+    for quantity in sorted(cls.m_def.quantities, key=lambda q: q.name):
+        spec = properties.get(quantity.name)
+        if isinstance(spec, Mapping) and "nomad_type" in spec:
+            problems += [f"{cls.__name__}.{quantity.name}: {what} is {here} in your installed {root}, "
+                         f"{there} on the deployment"
+                         for what, here, there in _quantity_differences(quantity, spec)]
     return problems
+
+
+def _type_name(quantity: Any) -> str:
+    """NOMAD's name for a quantity's type, as its JSON Schema writes it (``nomad_type``)."""
+    kind = quantity.type
+    return str(kind.standard_type()) if hasattr(kind, "standard_type") else type(kind).__name__
+
+
+def _quantity_differences(quantity: Any, spec: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """``(aspect, yours, theirs)`` for the type, unit, and shape of one quantity."""
+    found = []
+    mine_type, their_type = _type_name(quantity), str(spec.get("nomad_type"))
+    if mine_type != their_type:
+        found.append(("the type", mine_type, their_type))
+    value, levels = spec, []
+    complex_parts = spec.get("properties") if spec.get("type") == "object" else None
+    if isinstance(complex_parts, Mapping) and isinstance(complex_parts.get("re"), Mapping):
+        value = complex_parts["re"]             # complex numbers: {"re": ..., "im": ...}, each shaped and unit-ed
+    while isinstance(value, Mapping) and value.get("type") == "array" and isinstance(value.get("items"), Mapping):
+        size = value.get("minItems")
+        levels.append(size if isinstance(size, int) and size == value.get("maxItems") else "*")
+        value = value["items"]
+    their_unit = value.get("unit") if isinstance(value, Mapping) else None
+    mine_unit = str(quantity.unit) if quantity.unit is not None else None
+    if not _same_unit(mine_unit, their_unit):
+        found.append(("the unit", mine_unit or "none", str(their_unit or "none")))
+    if "$ref" not in (value if isinstance(value, Mapping) else {}):
+        mine_shape = [size if isinstance(size, int) else "*" for size in (quantity.shape or [])]
+        if mine_shape != levels:
+            found.append(("the shape", _shape(mine_shape), _shape(levels)))
+    return found
+
+
+def _shape(levels: list[Any]) -> str:
+    return "scalar" if not levels else "[" + ", ".join(str(level) for level in levels) + "]"
+
+
+def _same_unit(mine: str | None, theirs: Any) -> bool:
+    if mine is None or theirs is None:
+        return mine is None and theirs is None
+    if mine == theirs:
+        return True
+    try:
+        from nomad.units import ureg
+
+        return bool(ureg.Unit(mine) == ureg.Unit(str(theirs)))
+    except Exception:
+        return False
 
 
 def check_deployment(data: Data, cls: type[MSection]) -> None:
@@ -391,8 +449,10 @@ def check_schema(data: Data, cls: type[MSection], source: Any = None) -> SchemaC
         else:
             problems = deployment_differences(data, cls)
             if problems is None:
-                raise ValueError(f"{cls.__name__} has no recorded origin and is not a plugin class: pass source=, "
-                                 f"such as a definition ID, an entry, or project.schemas.packages[0].")
+                raise ValueError(f"{cls.__name__} has no recorded origin and is not a plugin class (or is an inner "
+                                 f"section, which the deployment cannot look up by name): pass source=, such as a "
+                                 f"definition ID, an entry, or project.schemas.packages[0]; for an inner section, "
+                                 f"check the section it belongs to.")
             return SchemaCheck(not problems, tuple(problems), f"the deployment's {cls.m_def.qualified_name()}")
     else:
         label = source if isinstance(source, str) else repr(source)

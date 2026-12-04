@@ -312,3 +312,32 @@ def test_wrong_schema_forms(client):
     with pytest.raises(ValueError, match="section inside"):
         Entry.create(project=Project("UP1", client=client), data={"x": 1}, schema="entry_id:E.A.B",
                      file_name="n")
+
+
+@pytest.mark.parametrize(("spec", "expected"), [
+    ({"nomad_type": "float64", "type": "number", "unit": "micrometer"},
+     "ZeissSample.thickness: the unit is nanometer in your installed zeiss_lab, micrometer on the deployment"),
+    ({"nomad_type": "int32", "type": "integer", "unit": "nanometer"},
+     "ZeissSample.thickness: the type is float64 in your installed zeiss_lab, int32 on the deployment"),
+    ({"nomad_type": "float64", "type": "array", "minItems": 3, "maxItems": 3,
+      "items": {"type": "number", "unit": "nanometer"}},
+     "ZeissSample.thickness: the shape is scalar in your installed zeiss_lab, [3] on the deployment"),
+])
+def test_plugin_type_unit_and_shape_are_compared(client, plugins_installed, nomad_data, spec, expected):
+    from zeiss_lab.schema import ZeissSample
+
+    from nomad_python_api.exceptions import SchemaMismatchError
+
+    nomad_data.plugin_properties["zeiss_lab.schema.ZeissSample"] = {"thickness": spec}
+    check = client.data.check_schema(ZeissSample)
+    assert not check.ok and list(check.differences) == [expected]
+    with pytest.raises(SchemaMismatchError, match=expected.split(":")[1].strip()[:20]):
+        Entry.create(project=Project("UP1", client=client), data=ZeissSample(name="W"), file_name="w")
+
+
+def test_equivalent_units_are_not_a_difference(client, plugins_installed, nomad_data):
+    from zeiss_lab.schema import ZeissSample
+
+    nomad_data.plugin_properties["zeiss_lab.schema.ZeissSample"] = {
+        "thickness": {"nomad_type": "float64", "type": "number", "unit": "nm"}}   # nanometer, spelled short
+    assert client.data.check_schema(ZeissSample).ok
