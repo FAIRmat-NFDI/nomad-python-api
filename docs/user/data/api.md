@@ -82,6 +82,8 @@ See [How data objects work](objects.md#two-ways).
 | `Project.create(*, client, name, files=(), embargo_months=0, wait=True, timeout=600)` | `client.data.create_project(...)` | `uploads:write` |
 | `Project.list(*, client, published=None, limit=None)` | `client.data.projects(...)` | `uploads:read` |
 | `Entry(entry, /, *, client=None)` | `client.data.entry(entry)` | `entry`: an [`EntryLike`](#accepted-inputs) or a `nomad:` entry reference |
+| `Entry.get(entry, /, *, client=None, schema=None, prefetch=())` | `Entry(...)` plus checks | Returns the same object, typed `Entry[T]` for a class `schema=T` (`Entry[Any]` for the other [`schema=` values](#schema-values)); `data` checked against `schema` (`DataModelMismatchError`, `SchemaMismatchError`, `SchemaBindingConflictError`); `prefetch` loads sections first (`"*"`: all) |
+| `Entry.create(*, project, data, file_name, schema=None, format=None, folder="", m_def=None, strict=True, replace_existing=False, check_deployment=True, wait=True, timeout=600)` | `project.create_entry(data, ...)` | See [Building and changing data](#data-changes); `uploads:write` |
 | `Entries(*, client, owner="visible")` | `client.data.entries`, `client.data.search(owner=…)` | An [`EntryQuery`](#entry-query) |
 | `Dataset(dataset, /, *, client=None)`, `Dataset.create(*, client, name, entries=(), query=None)` | `client.data.datasets[dataset]`, `client.data.datasets.create(...)` | |
 | `Datasets(*, client)` | `client.data.datasets` | |
@@ -90,6 +92,11 @@ Constructors return the client's existing object for the ID (one object per ID).
 an object together with another `client` rebinds it to that client, after checking that
 both use the same deployment (`ValueError` otherwise). Without `client`, a string ID
 raises `TypeError`.
+
+**Threads.** One client and its objects can be shared between threads: constructors
+are synchronized, so every thread gets the same object for an ID, and each entry's
+archive loads one branch at a time. Objects cannot be pickled; send `obj.reference` to
+another process and resolve it there with `client.data.resolve()`.
 
 ### Data { #data }
 
@@ -107,8 +114,19 @@ raises `TypeError`.
 | `__call__(target)` | A reference, or a `Project`/`Entry` from another client on the same deployment. | `Project` or `Entry` | — |
 | `endpoint` | — | The client's API base URL | — |
 | `deployment` | — | The [`Deployment`](#deployment) (one per client) | — |
+| `plugins` | — | The installed plugins: `plugins.zeiss_lab` is a `PluginScope` (for `schema=`; `.classes()`, `.contains(cls)`), `plugins.zeiss_lab.ZeissSample` the plugin's own class; `plugins.list()`. A plugin that is not installed raises `PluginNotInstalledError` with the install command | — |
+| `custom_schemas` | — | Classes in the per-user schema cache for this deployment: `custom_schemas.HisPy` (unique short name), `custom_schemas.<module>.HisPy`, `custom_schemas["entry_id:<schema entry>.HisPy"]` or `[<definition ID>]`; `find(name=, definition_id=, project=)`, `list()` (`CachedSchema`: `cls`, `module`, `origin`, `key`), `describe()`. Ambiguous names raise `LookupError` listing the keys | — |
+| `check_schema(cls, source=None)` | Anything `schema=` accepts; omitted: the class's origin, or the deployment's plugin class | A `SchemaCheck`: `status` (`SchemaCheckStatus.MATCH`, `MISMATCH`, or `UNKNOWN` when the deployment could not be read), `differences`, `source`, `reason`; `ok` is true only for `MATCH`; never raises for a mismatch | `entries:read`, `schemas:read` |
+| `refresh()` | — | Forgets the deployment, `Schema` and `SchemaPackage` objects, and classes read from schema files; each reads again on next use. Projects and entries are kept ([Long sessions](objects.md#long-sessions)). | — |
 
 <strong class="api-reference-label">Raises</strong> `ValueError` for an invalid ID or reference, for a bare ID passed to `client.data(...)` (use a constructor for IDs), and for an object from another deployment; `ProcessingTimeoutError` when `create_project` waits longer than `timeout`; `DataWriteOutcomeUnknownError` when the create outcome is uncertain.
+
+#### Navigation additions
+
+| Member | Parameters | Returns | Network |
+| --- | --- | --- | --- |
+| `context(section)` | A connected native NOMAD `MSection` | `SectionContext[T]` | None |
+| `resolve(reference)` | Portable reference, `Reference`, `SectionLocator`, native reference proxy, or workflow `LinkView[T]` | Resource, archive value, or native target `T` | Only when the target must load |
 
 ### Project { #project }
 
@@ -141,7 +159,9 @@ Iterating a `Project` iterates its entries.
 | `project` | The entry's `Project` | `entries:read` if not yet known |
 | `folder` | The [`RawDir`](#raw-dir) that holds the mainfile | `entries:read` if not yet known |
 | `reference` | `"nomad:/uploads/<upload_id>/archive/<entry_id>"` | `entries:read` if not yet known |
-| `refresh()` | Reads the metadata again; returns the entry | `entries:read` |
+| `refresh()` | Reads the metadata again and forgets loaded archive sections (and unsaved changes); returns the entry | `entries:read` |
+| `context(section)` | The section's [`SectionContext`](#section-context); same as `client.data.context(section)` | — |
+| `show_path(section, *, resolve=False)` | Prints and returns where `section` sits, each step's class, and its references (see [`show_path`](#show-path)) | `entries:read` with `resolve=True` |
 | `describe()` | A [`Description`](#description): project, mainfile, type, parser, the definitions used, references | `entries:read` |
 
 ### EntryMetadata { #entry-metadata }
@@ -206,9 +226,11 @@ Read an entry's archive as connected sections; see
 | Member | Description | Scope |
 | --- | --- | --- |
 | `entry.archive` | The [`ArchiveRoot`](#archive-root); top-level sections load on first use | `entries:read` |
-| `entry.run`, `entry.results`, `entry.workflow2`, `entry.data` | Shortcuts for `entry.archive.<name>` | `entries:read` |
-| `entry.data_as_model(ModelClassOrBinding)` | Returns `entry.data` as the explicitly supplied native `MSection` subclass. It performs the same lazy branch read as `entry.data`, then validates Python inheritance. | `entries:read` |
-| `entry.archive_as_model(ArchiveBinding)` | Loads the complete archive, validates the binding's optional `data` model, and returns the native `EntryArchive`. | `entries:read` |
+| `entry.data`, `entry.results`, `entry.workflow2`, `entry.measurement`, `entry.tabular_tree`, `entry.definitions` | The core archive slots, typed with nomad-lab's classes (`data` as `T` for `Entry[T]`) | `entries:read` |
+| `entry.run` | The `run` slot; exists only with Central's `runschema` plugin (`[data]`), otherwise `AttributeError` naming the install | `entries:read` |
+| `entry.<slot>` | Any other slot the installed model defines (a plugin's own, e.g. `entry.WKlogic`); names are read when used; a misspelled name raises with the defined slots and a suggestion; Entry's own members always win (the slot stays at `entry.archive.<name>`) | `entries:read` |
+| `entry.section(name, *, schema=None)`, `entry.sections(name, *, schema=None)` | One slot, or a repeating slot's items, checked against an injected class (`DataModelMismatchError`); typed by `schema` | `entries:read` |
+| `entry.data_as_model(ModelClassOrBinding)` | Advanced, supported: returns `entry.data` of an entry you already hold, checked and typed as the class or binding (a variable typed `Entry[Any]`, or a second class later); the main way is `Entry.get(..., schema=)`, which uses it | `entries:read` |
 | `entry.prefetch(*items)` | Reads complete top-level branches (`"run"`, `"results"`) or `"*"` into the connected native archive. Use `entry.archive.project(A.… )` for a detached narrow projection. Returns the entry | `entries:read` |
 | `project.entries.prefetch(*sections, page_size=20)` | Iterates the project's entries with these sections loaded, one archive query per page | `entries:read` |
 | `entry.referenced_by(*, path=None, owner="visible")` | An [`EntryQuery`](#entry-query) of entries whose archives reference the entry, optionally at one absolute archive path | `entries:read` |
@@ -231,6 +253,55 @@ are attributes (`section.energy`); exact behavior follows the installed Metainfo
 Values are native `MSection`, `MSubSectionList`, Pint `Quantity`, `MProxy`, or plain
 values. An unavailable Oasis plugin section is exposed as an explicit mapping.
 
+For scientist-facing navigation, prefer `client.data.context(section)` and
+`client.data.resolve(reference)` over the native helpers below. See
+[Navigate relationships and references](navigation.md).
+
+### SectionContext { #section-context }
+
+`SectionContext[T]` is an external navigation façade. It does not copy, subclass, or
+modify the native section: both `context.value` and `context.native` are the original
+`T` object.
+
+| Member | Type / return | Network and behavior |
+| --- | --- | --- |
+| `value`, `native` | `T` | Original native section; no request |
+| `path` | `str` | Absolute archive path; no request |
+| `definition` | Native Metainfo `Section` | Canonical `m_def`; no request |
+| `model_name` | `str` | Qualified definition name; no request |
+| `entry` | `Entry` | Owning SDK entry; no request |
+| `project` | `Project` | Owning project object; its metadata properties may read later |
+| `archive` | `ArchiveRoot` | Owning lazy archive; no request |
+| `parent` | `SectionContext[MSection] | None` | Direct containing section; no request |
+| `children` | `tuple[SectionContext[MSection], ...]` | Populated direct subsections only; never follows references |
+| `iter_children()` | Iterator of contexts | Lazy form of `children`; no request |
+| `locator` | `SectionLocator` | Structured, serializable identity; no request |
+| `reference` | `str` | Portable `nomad:` reference; contains no credential or payload |
+| `resolve(reference)` | Native target `T` | Typed shorthand for `client.data.resolve(reference)` |
+| `referenced_by(owner="visible")` | `EntryQuery` | Builds a reverse-reference query; iteration performs the search |
+
+<strong class="api-reference-label">Raises</strong> `TypeError` when the argument is
+not a native section, and `ValueError` when it is detached, belongs to another
+deployment, or has no SDK archive context.
+
+### ReferenceTo and universal resolution { #reference-to }
+
+`ReferenceTo[T]` is a structural typing protocol for native reference values whose
+`m_proxy_resolve()` returns `T`. Generated local `.pyi` files use it for
+section-valued quantities, so an IDE can infer the result of
+`client.data.resolve(model.sample)` without changing runtime objects.
+
+| Input to `Data.resolve(...)` | Return | Notes |
+| --- | --- | --- |
+| `ReferenceTo[T]` / native `MProxy` | `T` | May load another archive; uses the bound native context |
+| `LinkView[T]` | `T` | Same as `link.target`; successful target is cached by the link |
+| `SectionLocator` | Native section/value | Validates deployment before loading |
+| `nomad:` or `/uploads/...` text | `Project`, `Entry`, or archive value | Portable between processes that create their own client |
+| `Reference` | `Project`, `Entry`, or archive value | Structured resource/archive reference |
+
+The resolver never downloads or imports server Python. If an Oasis plugin is absent,
+the target remains the safe mapping representation supplied by archive loading.
+
 ### SectionList { #section-list }
 
 `len()`, iteration, `[i]` (negative counts from the end), and slices (a list of
@@ -250,14 +321,19 @@ stubs](plugins.md#data-as-model).
 | `DataModelBinding(ModelClass)` | Native `type[MSection]` | Yes | Immutable reusable binding | `TypeError` for non-native classes; no network call |
 | `binding.bind(entry)` | `Entry` | Yes | The unchanged native `archive.data` instance | Performs the same lazy data read and mismatch validation as `data_as_model()` |
 | `entry.data_as_model(value)` | Native model class or `DataModelBinding[T]` | Yes | `T` | A class requires native `isinstance` identity; a generated binding requires the same qualified `m_def` and field fingerprint; otherwise raises `DataModelMismatchError` or `SchemaMismatchError` |
-| `ArchiveModelBinding(data_model=...)` | Data binding, native model class, or `None` | No | Immutable reusable archive binding | Construction performs no network call |
-| `entry.archive_as_model(binding)` | `ArchiveModelBinding[T]` | Yes | Native `EntryArchive` typed as `T` | Loads `required="*"`; then validates the optional data model |
-| `archive_binding.bind(entry)` | `Entry` | Yes | Same result as `entry.archive_as_model(binding)` | Convenience syntax for dependency-injected processing |
+| `Entry.get(id, client=client, schema=value)` | Native model class or `DataModelBinding[T]` | — | `Entry[T]` | Same checks as `data_as_model()` |
 
-`archive_as_model()` may transfer substantially more data than accessing one branch.
-It reuses the entry's connected archive cache and client connection pool, but callers
-should prefer branch access or projections in large HPC loops unless complete archive
-typing is genuinely required.
+For the complete archive, use `Entry.get(..., prefetch="*")` and `entry.archive.native`
+(NOMAD's own `EntryArchive`). This transfers more data than one branch; prefer branch
+access or `entry.archive.project(...)` in large HPC loops.
+
+### show_path { #show-path }
+
+`nomad_python_api.data.show_path(section, *, resolve=False) -> str` prints and returns
+where a section sits — the entry, each step's path, name, and qualified class — and its
+reference quantities as stored. With `resolve=True` each reference is followed once and
+its target's class and path are added. It reads only the section's definition, so it
+works for any model. `entry.show_path(section)` is the same.
 
 ### Local stub generation { #stub-generation }
 
@@ -279,11 +355,26 @@ non-Metainfo models, `ValueError` for invalid bounds or an unsafe module path, a
 `FileExistsError` before writing when a target exists and overwrite is disabled.
 The equivalent CLI is `python -m nomad_python_api.stubs MODULE:CLASS --output DIR`.
 
+### Generated modules and their origin { #schema-origins }
+
+| Member | Description |
+| --- | --- |
+| `register_schema_origin(cls, *, name, upload_id, path, schema_entry_id=None, definition_id=None, endpoint=None)` | Records where a generated class came from; called by generated modules only |
+| `origin_of(cls) -> SchemaOrigin | None` | The recorded origin (`name`, `upload_id`, `path`, `schema_entry_id`, `definition_id`, `endpoint`, `qualified_name`) |
+| `schema_tools.schema_cache_dir()` | The per-user folder for `--cache` modules |
+| `schema_tools.enable_schema_cache(*, permanent=False)` | Makes `nomad_schemas.<name>` importable now; `permanent=True` writes `nomad_schemas.pth` into the environment's site-packages (only when missing or pointing elsewhere). `schema_cache_pth()` is that file, `schema_cache_is_permanent()` whether it is in place. The CLI (`schema generate --cache`) shows the file and the line and asks; `--yes` writes without asking, a run that cannot ask does not write |
+
+With an origin, `schema=<Class>` resolves the stored schema (writes reference the schema
+file, also in another project), `Entry.get(..., schema=<Class>)` accepts NOMAD's class built
+from that file when its fields match (else `SchemaMismatchError`: generate again), and
+`of_type(<Class>)` searches `section_defs.definition_id` when pinned, else
+`section_defs.definition_qualified_name`.
+
 ### Local schema bundle generation { #schema-bundle-api }
 
 `nomad_python_api.schema_tools.generate_schema_bundle(output, *, plugins=(),
-plugin_paths=(), schema_files=(), include_registered=False, stubs=False,
-overwrite=False, max_models=4096, root_model=None, binding_name=None)` combines
+plugin_paths=(), schema_files=(), schema_documents=(), origins=None, include_registered=False,
+stubs=False, overwrite=False, max_models=4096, root_model=None, binding_name=None)` combines
 explicit trusted local sources.
 `generate_full_schema_local(...)` selects all models already registered in the
 process plus optional schema files.
@@ -299,7 +390,7 @@ process plus optional schema files.
 | `overwrite` | `bool` | `False` | Replace both generated targets explicitly. |
 | `max_models` | `int` | `4096` | Hard bound on the generated model count. |
 | `root_model` | `str | None` | `None` | Qualified or unique short name of the model used for generated bindings. |
-| `binding_name` | `str | None` | `None` | Valid Python prefix for `<name>_Data` and `<name>_Archive`; requires `root_model`. |
+| `binding_name` | `str | None` | `None` | Valid Python prefix for the `<name>_Data` binding; requires `root_model`. |
 
 <strong class="api-reference-label">Returns</strong> A tuple of written `Path`
 objects. <strong class="api-reference-label">Raises</strong> `ImportError` or
@@ -309,8 +400,8 @@ and `FileExistsError` before writing when overwrite is disabled.
 
 The generated module exports `MODELS: dict[str, type[MSection]]`, keyed by qualified
 `m_def`. Short class names are exported only when unambiguous. With `root_model` and
-`binding_name="UP1"`, it also exports `UP1_Data` and `UP1_Archive`; the companion
-stub makes their precise return types visible to an IDE.
+`binding_name="UP1"`, it also exports the binding `UP1_Data` (inject it with
+`schema=UP1_Data`); the companion stub makes its precise type visible to an IDE.
 
 The installed command is `nomad-api schema generate`; use
 `nomad-api schema generate-full-local` for the registered local environment. Both
@@ -338,6 +429,21 @@ The native NOMAD `MProxy`. `m_proxy_value` is the stored text and
 References to raw files (`../upload/raw/…`) raise `ValueError`; a mainfile path that is
 not a mainfile raises `ValueError`; inaccessible entries raise `EntryNotFoundError`.
 Pickling an `ArchiveReference` gives a plain `str`.
+
+### Workflow views { #workflow-views }
+
+`entry.workflow_view()` gives a `WorkflowView` over the unchanged native workflow.
+`WorkflowView.tasks` returns `TaskView` objects. Each task exposes `inputs` and
+`outputs` as `LinkView[T]` objects.
+
+| Member | Return | Network |
+| --- | --- | --- |
+| `LinkView.name` | Link label or `"link"` | None |
+| `LinkView.native` | Original native workflow link | None |
+| `LinkView.entry`, `.project` | Owning SDK resources | None until resource metadata is read |
+| `LinkView.resolve()` | Native target `T` | First call may read; successful target is cached |
+| `LinkView.target` | Native target `T` | Property form of `resolve()` |
+| `TaskView.predecessors`, `.successors` | Related `TaskView` list | Uses loaded workflow links |
 
 ## Typed models { #models .api-reference-section }
 
@@ -376,7 +482,10 @@ Import `F`, `field`, `Field`, `Condition`, `EntryQuery`, and `Table` from
 `A.results.material`, `A.run[0].calculation[-1].energy`. Names are checked, including
 names of subclasses (`A.workflow2.results.is_converged_geometry`); under `data` any name
 is accepted, for custom schemas. Unknown names raise `AttributeError` with suggestions;
-`[i]` on a section that does not repeat raises `TypeError`.
+`[i]` on a section that does not repeat raises `TypeError`. `A.of(SchemaClass)` starts at
+`data` and checks every name against the injected class: `A.of(XRDMeasurement).peaks.position`;
+a misspelled name raises with suggestions. Top-level names include any slot the installed
+model defines (`A.WKlogic.chains.weight`).
 
 | Member | Description |
 | --- | --- |
@@ -460,33 +569,89 @@ See [Custom schemas and ELN data](custom-schemas.md).
 | Member | Description |
 | --- | --- |
 | `MSection`, `Section`, `Quantity`, `SubSection`, `Reference` | Re-exports of NOMAD's native Metainfo building blocks |
-| `normalize(section, archive=None, logger=None)` | Explicitly invokes the native section normalizer |
+| `normalize(section, archive=None, logger=None)` | Runs the section's normalizer locally. Without `archive`, uses the section's archive, or a temporary one with `metadata` (the section is not moved), as NOMAD's own normalizers expect; messages go to the `nomad_python_api.normalize` logger |
 | `unit(name)` | Parses a unit with NOMAD's Pint registry |
 
 Define local/plugin classes with NOMAD's normal `m_def = Section(...)`, `Quantity(...)`,
 and `SubSection(...)` declarations. The SDK has no separate annotation schema language.
+
+### `schema=` values { #schema-values }
+
+Everything `schema=` accepts, as one public type: `SchemaInput` (`from nomad_python_api.data
+import SchemaInput`). A class or a `DataModelBinding` gives `Entry[YourClass]`; the other forms
+name a schema without a Python class and give `Entry[Any]`; a value that names no schema (a
+number, say) is a type error.
+
+| You have | Pass | Writing | Reading | Editor type |
+| --- | --- | --- | --- | --- |
+| A class from nomad-lab or an installed plugin | `schema=ZeissSample` | ✓ fields compared with the deployment's | ✓ | `Entry[ZeissSample]` |
+| A class you stored with `project.schemas.create` | `schema=HisPy` | ✓ | ✓ | `Entry[HisPy]` |
+| A class from a generated or cached module | `schema=LabZeiss` | ✓ | ✓ same file, same fields | `Entry[LabZeiss]` |
+| A class someone handed you as code | `schema=HisPy` | store it first | ✓ when the fields match | `Entry[HisPy]` |
+| NOMAD's definition ID | `schema="9f1e…"` | ✓ | ✓ | `Entry[Any]` |
+| NOMAD's qualified name | `schema="entry_id:<schema entry>.HisPy"` | ✓ | ✓ | `Entry[Any]` |
+| The schema file's entry, or one that uses it | `schema=entry` | ✓ | ✓ | `Entry[Any]` |
+| A schema package | `schema=package` | ✓ | ✓ | `Entry[Any]` |
+| A schema reference | `schema="../uploads/<id>/raw/<file>#/definitions/section_definitions/0"` | ✓ | ✓ | `Entry[Any]` |
+| A class name | `schema="nomad.datamodel.metainfo.eln.ELNSample"` | ✓ | ✓ base classes too | `Entry[Any]` |
+| A plugin | `schema=plugins.zeiss_lab` | ✓ the data's class must be the plugin's | ✓ "data from this plugin" | `Entry[Any]` |
+| A `DataModelBinding` | `schema=LabZeiss_Data` | ✓ | ✓ | `Entry[LabZeiss]` |
+| A class only for this entry | `schema="embed"` | ✓ the class is written into the entry's file | — | — |
+
+The same values work in `Entry.get`, `Entry.create`, `project.create_entry`,
+`entry.section(name, schema=…)`, `entry.sections(…)`, and `client.data.check_schema`.
+`entries.of_type()` takes classes, definition IDs, and qualified names.
+
+The guide walks through when to use which: [Using schemas](using-schemas.md#advanced).
 
 ### Building and changing data { #data-changes }
 
 | Member | Description |
 | --- | --- |
 | `Cls(**values)` | New data for any section class (generated, custom, or yours); values are checked and converted to the definition's units |
-| `project.create_entry(data, *, file_name, folder="", m_def=None, wait=True, timeout=600)` | Writes `{"data": …}` to an `.archive.json` file and returns the processed `Entry` (`uploads:write`) |
+| `Entry.create(*, project, data, file_name, schema=None, format=None, folder="", m_def=None, strict=True, wait=True, timeout=600)`, `project.create_entry(data, *, file_name, ...)` | Writes `data` as an archive file and returns the processed `Entry` (`uploads:write`). See the parameters below |
 | `section.<name> = value` | Changes a quantity or subsection of `entry.data`; parsed sections raise `AttributeError` |
 | `entry.unsaved_changes` | Pending changes by archive path |
-| `entry.save_changes(*, wait=True, timeout=600)` | Rewrites the `.archive.json` mainfile with the changes (`uploads:write`); other mainfiles raise `ValueError` |
+| `entry.save_changes(*, wait=True, timeout=600)` | Checks the data (unknown attributes raise), rewrites the `.archive.json`/`.archive.yaml` mainfile in its format keeping its `m_def`, and waits for processing (`ProcessingFailedError` on failure); other mainfiles raise `ValueError` (`uploads:write`) |
+
+| `Entry.create` parameter | Description |
+| --- | --- |
+| `data` | A section instance, or a dict of values (needs `schema`) |
+| `schema` | Anything that names a model, typed `SchemaInput` ([every value](#schema-values)): a section class (built-in, plugin, generated, or stored with `project.schemas.create`), a `DataModelBinding`, a `SchemaPackage`, an `Entry`, a definition ID, a schema reference, `entry_id:<schema entry>.<Name>`, a class name, `plugins.<name>`, or `"embed"` (the class and the classes it uses are written into the same file). Your local class is compared field by field with the stored one. Omitted for a class stored with `schemas.create` in this session: that schema |
+| `file_name` | A bare name (`"sample_03"`) or a full `*.archive.json`/`*.archive.yaml` name; no folders (use `folder`) |
+| `format` | `ArchiveFormat.JSON` (default) or `ArchiveFormat.YAML` (or `"json"`/`"yaml"`); must match a full `file_name` |
+| `m_def` | Overrides the written class reference; by default the schema-file reference for classes from a project's schema file, else the class name of a nomad-lab or installed plugin class |
+| `strict` | For dict data: refuse converted types (`"12.5"` for a number, `42` for text) |
+| `replace_existing` | `False` (default): an existing file raises `FileExistsError`; `True` replaces it (the same entry is reprocessed). Also on `schemas.create()` and `schemas.upload()` |
+| `check_deployment` | `True` (default): a plugin class's own fields (names; for quantities type, unit, and shape) are compared with the deployment's (`/schemas/<class>`, once per class and client); differences raise `SchemaMismatchError`, a class the deployment lacks `SchemaNotStoredError`; when `/schemas` cannot be read (permission, server error, connection) the write goes ahead with a warning, once per class |
+
+Before uploading, `Entry.create` raises `SchemaMismatchError` for unknown field names
+(dict keys or attributes), wrong types in dicts (with `strict`), incompatible units, a
+`data` class not derived from `EntryData`, or a local class that differs from the stored
+schema; `SchemaNotStoredError` (a `ValueError`) for a class NOMAD cannot find (script-only, not stored), with the options;
+`DataModelMismatchError` when an instance is not of the injected class. After waiting,
+failed processing raises `ProcessingFailedError`. A reference to another entry's section
+(`sample=sample_entry.data`) is written as `../upload/archive/<entry_id>#<path>`. With
+`/info` already read, a plugin class whose installed version differs from the
+deployment's gives a `DeploymentVersionWarning`.
 
 ### SchemaPackage and Schema { #schema-objects }
 
 | Member | Description | Scope |
 | --- | --- | --- |
-| `SchemaPackage(definition_id, *, client)` | The stored package that contains a section definition; one object per ID and client | — |
+| `client.data.schema_package(source, *, path=None)` | The schema package from any starting point: a definition ID, a reference `../uploads/<id>/raw/<file>#/definitions/…`, a schema `RawFile`, an `Entry` (the schema file's or one whose data uses it), a class from a generated module, a `SchemaPackage`, or a `Project`/project ID with `path=`. Built-in and plugin classes raise `TypeError` | `entries:read` |
+| `SchemaPackage(definition_id, *, client)` | The package containing a section definition: `/metainfo` when it has it, else NOMAD's search index (`section_defs.definition_id`); one object per ID and client | `metainfo:read`, `entries:read` |
+| `package.qualified_name(section)` | How NOMAD's search index names a class of the file: `entry_id:<schema entry>.<section>` | — |
+| `package.to_module(output=None, *, cache=False, name=None, binding_name=None, root_model=None, stubs=False, replace_existing=False)` | Writes an importable module of the schema's classes (definitions only), each recording its origin so `schema=<Class>` needs no IDs; `cache=True` writes `nomad_schemas.<name>` to the per-user cache (default name: `package.module_name()`, the file's name and the start of the schema entry's ID). Returns the written paths | `entries:read` |
+| `package.section_name(definition_id)` | The name of the package's section with that definition ID: matched by each stored section's own ID, else by position in `snapshot_section_ids` (file order) | `metainfo:read` |
 | `package.name`, `project`, `entry`, `path` | The package name, the project and `Schema` entry of its file, the file path | `metainfo:read` (once) |
 | `package.sections`, `package.section(name)` | The package's section classes, as used for its data | `entries:read` |
 | `package.definition_ids`, `package.record` | NOMAD's section definition IDs; the `PackageDefinitionResponse` | `metainfo:read` |
-| `package.describe()` | The sections with bases and sizes | as above |
+| `package.describe()` | The sections with bases and sizes, and when the package was read | as above |
+| `package.status()` | A `ProcessingStatus` (`status`, `errors`, `ok`) for the schema file | `entries:read` |
+| `package.refresh()`, `schema.refresh()` | Forget what was read; the next use reads again | — |
 | `Schema(name or class, *, client)` | An installed section definition (built-in or plugin); one object per name and client. Sections of a project's schema files raise `ValueError` | — |
-| `schema.section` | The typed class: generated, or read from the deployment for plugins; `SchemaNotFoundError` if none | `schemas:read` for plugins |
+| `schema.section` | The class installed locally (nomad-lab or the plugin's distribution); `SchemaNotFoundError` if it is not installed | — |
 | `schema.json_schema(*, unit_value=False, section_subtypes=False, property_subtypes=False)` | NOMAD's JSON Schema, read once per option set | `schemas:read` |
 | `schema.definition_id`, `schema.describe(...)` | The definition's ID (from `$id`); the class's description | `schemas:read` / — |
 
@@ -498,9 +663,10 @@ and `SubSection(...)` declarations. The SDK has no separate annotation schema la
 | --- | --- |
 | iterate, `names()` | The section classes; their names |
 | `packages` | The project's schema files as `SchemaPackage` objects |
-| `schemas[name or cls]` | The class built from the project's definition; `KeyError` if absent |
+| `schemas[name or cls]` | The class built from the project's definition; `KeyError` if absent, `LookupError` naming the files if several define it |
 | `reference(name or cls)` | The `m_def` data in this project uses |
-| `publish(*classes, file_name="schemas.archive.json", package_name=None, folder="", wait=True, timeout=600)` | Writes the classes as NOMAD definitions and returns the built classes |
+| `create(*classes, file_name=None, format=None, package_name=None, folder="", replace_existing=False, wait=True, timeout=600)` | Writes the classes as a schema file (bare `file_name` + `ArchiveFormat`, as for `Entry.create`), waits, and returns its `SchemaPackage`; `ProcessingFailedError` if NOMAD cannot process it. Your classes are remembered for this client, so `schema=HisPy` (or no `schema=`) uses the stored file |
+| `upload(path, *, folder="", wait=True, timeout=600)` | Uploads an existing `*.archive.yaml`/`*.archive.json` schema file; returns its `SchemaPackage` |
 
 `SchemaMismatchError` (in `nomad_python_api.exceptions`) lists incompatible declared
 names, value types, shapes, units, enums, references, and subsection cardinality in
@@ -749,11 +915,34 @@ To add entries to an existing dataset, edit the entries:
 | `apps`, `normalizers` | Catalogs of `App` (`path`, `label`, `category`) and `Normalizer` |
 | `codes` | `{code name: homepage}` |
 | `search_quantities(*, app="entries", dynamic=None, text=None, page_size=100)` | A catalog of `SearchQuantity` (`name`, `description`, `dtype`, `unit`, `dynamic`, `aggregatable`, `schema`) that an app searches; `dynamic=True` keeps those plugins' schemas define (`apps:read`) |
+| `compatibility()` | A [`Compatibility`](#compatibility) of the installed nomad-lab and plugin distributions with this deployment |
+| `sync_plugins(*, only=(), dry_run=False, yes=False, requirements=None, allow_system=False, allow_unconfirmed=False)` | A `PluginSyncReport` (`endpoint`; `items`: `name`, `deployed`, `installed`, `status` `matching`/`planned`/`installed`/`failed`/`skipped`/`refused`, `requirement`, `confirmed`, `source`, `repository`, `message`; `ok`, `requirements`, `installer`). Installs only with `yes=True`, and only confirmed requirements unless `allow_unconfirmed=True`; invalid names, versions, or repository URLs from the deployment are refused; same as `nomad-api plugins sync` |
 | `describe()` | A [`Description`](#description) of the deployment |
 
 A catalog iterates its items; `catalog["name"]` also accepts an item's full name, ID, or
 alias, and raises `KeyError` with suggestions; `get()`, `names`, `find(text)`, `len()`,
 `in`, and `describe()` work as expected.
+
+### Compatibility { #compatibility }
+
+`deployment.compatibility()` compares the deployment's NOMAD version and each plugin
+in `/info` that provides schema packages with the distributions installed locally
+(found by distribution or import package name). Guide:
+[Check compatibility](plugins.md#compatibility).
+
+| Member | Returns |
+| --- | --- |
+| `ok` | `True` when every package is installed in the deployment's major.minor release line |
+| `nomad`, `plugins`, `checks` | The `PackageCheck` for nomad-lab, for each schema plugin, and all of them |
+| `problems` | The checks that are not `ok` |
+| `compatibility["name"]` | One `PackageCheck` by distribution name; `KeyError` otherwise |
+| `describe()` | A table of all packages |
+| `PackageCheck` | `name`, `distribution` (installed distribution name), `deployed`, `installed`, `status` (`ok`, `different_minor`, `different_major`, `missing`, `unknown`), `fix` (a `pip install` command, or `None`) |
+
+While reading data, the SDK issues `UntypedDataWarning` once per class when data
+names a class that is not installed (it is then read as a mapping), and
+`DeploymentVersionWarning` once per client when `/info` was read and reports another
+release line than the installed nomad-lab. Neither sends a request.
 
 ### describe() { #description }
 
@@ -816,6 +1005,26 @@ Import with `from nomad_python_api import units as u`.
 
 See [Units and quantities](units.md).
 
+## Untyped data { #untyped .api-reference-section }
+
+A section whose model is not available here is an `UntypedSection` (a `dict`): keys and
+`entry.at()` paths work; attribute access raises `ModelNotInstalledError` with the fix;
+`section.raw` is a `RawView` with dot access to the stored values (SI, no units);
+`section.model` is the class the data names. See
+[When a model is not installed](typed-data.md#not-installed).
+
+## Command line { #cli .api-reference-section }
+
+Each command wraps the Python function in parentheses. Network commands take `--url`
+(default: Central) and read the token from `NOMAD_PAT` (or `--token-env NAME`).
+
+| Command | Options |
+| --- | --- |
+| `nomad-api plugins sync` (`Deployment.sync_plugins`) | `--only NAME` (repeatable), `--dry-run`, `--yes`, `--requirements FILE`, `--allow-system`, `--allow-unconfirmed`. Works without `NOMAD_PAT` (anonymous, `AnonymousCredential`): the deployment's `/info` is public; a private Oasis needs the token |
+| `nomad-api schema generate` (`SchemaPackage.to_module`) | one of `--definition-id ID`, `--entry ENTRY_ID`, `--project UPLOAD_ID --path FILE`, `--reference REF`; `--output FILE.py` or `--cache` (with `--name NAME`, `--yes`); `--binding-name`, `--stubs`, `--force` |
+| `nomad-api schema generate` (`generate_schema_bundle`, local sources) | `--plugin`, `--plugin-path`, `--schema`, `--output`, `--config`, `--root-model`, `--binding-name`, `--stubs`, `--force` |
+| `nomad-api schema generate-full-local` (`generate_full_schema_local`) | `--schema`, `--output`, `--config`, `--stubs`, `--force` |
+
 ## Exceptions { #data-exceptions .api-reference-section }
 
 Import from `nomad_python_api.exceptions`.
@@ -833,6 +1042,16 @@ Import from `nomad_python_api.exceptions`.
 | `SchemaNotFoundError` | `DefinitionNotFoundError` | The deployment has no installed section definition with that class name |
 | `DataWriteOutcomeUnknownError` | `NomadError` | A write may have taken effect; check state before writing again |
 | `ProcessingTimeoutError` | `NomadError`, `TimeoutError` | Waiting ran out; `upload_id` and `last` describe the last snapshot |
+| `ProcessingFailedError` | `NomadError` | NOMAD could not process a file the SDK wrote; `mainfile`, `entry_id`, and NOMAD's `errors` |
+| `SchemaMismatchError` | `NomadError`, `TypeError` | Data does not match the injected schema; `problems` lists each field |
+| `SchemaBindingConflictError` | `NomadError`, `TypeError` | `schema=` names another class for the stored schema an entry's data is already read as (or the data has unsaved changes); `entry_id`, `bound`, `requested`, `schema`, `unsaved`, `options` |
+| `SchemaNotStoredError` | `NomadError`, `ValueError` | Writing a class NOMAD does not know, or a plugin class the deployment lacks; `name`, `reason`, `options` |
+| `PluginNotInstalledError` | `NomadError`, `AttributeError` | `plugins.<name>` (or a class name) for a plugin that is not installed; `plugin`, `fixes` |
+| `DataModelMismatchError` | `NomadError`, `TypeError` | The entry's data is not the expected class; `expected`, `actual` |
+| `ModelNotInstalledError` | `NomadError`, `AttributeError` | Typed access to data whose model is not available here; `where`, `model`, `attribute`, `fixes` |
+| `MissingOptionalDependencyError` | `NomadError`, `ImportError` | `client.data` without nomad-lab; install `[core]` or `[data]` |
+| `UntypedDataWarning` | `UserWarning` | Data of a class or archive section not installed locally; kept as a mapping |
+| `DeploymentVersionWarning` | `UserWarning` | The deployment runs another release of NOMAD or of a plugin you write with |
 
 The [shared SDK errors](../identity/api.md#exceptions), such as `ScopeNotAllowedError`,
 `AuthorizationError`, and `TransportError`, also apply.

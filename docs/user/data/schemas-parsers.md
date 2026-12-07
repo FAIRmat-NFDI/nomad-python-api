@@ -1,90 +1,80 @@
-# Schemas and parsers
+# Schemas, parsers, and Python imports
 
-A parser turns a raw file into an archive. A schema defines the Python/Metainfo
-shape of that archive. The SDK transports archives; it does not reproduce parser or
-schema implementations.
+A **parser** turns a raw file into an archive; a **schema** defines the shape of that
+archive. Both run on the NOMAD server. The SDK transports archives and, with a schema
+installed locally, gives you its real Python classes. It never reproduces a parser or a
+schema of its own. For the concepts behind this, start with
+[Foundation and your models](typed-data.md).
 
-The packages have separate responsibilities:
+## Terms { #terms }
 
-| Component | Package owner | SDK role |
-| --- | --- | --- |
-| Core archive and Metainfo classes | `nomad.*` from `nomad-lab` | Load them through authenticated REST resources |
-| Central simulation schemas | `runschema.*`, `simulationworkflowschema.*`, `nomad_simulations.*` | Return their native installed classes |
-| Oasis parser and schema classes | The institute's plugin distribution | Return them after that compatible wheel is installed |
-| REST orchestration | `nomad_python_api.*` | Simplify requests, paging, selections, caching, files, and failures |
+| Term | What it is | Where it runs | Do you install it locally? |
+| --- | --- | --- | --- |
+| **Plugin** | A Python distribution installed on a deployment; adds schema packages, parsers, normalizers, apps, or NORTH tools | Server | Only if it provides schema packages you read |
+| **Schema package** | A set of section definitions (classes) | Server, and your machine for typed data | Yes, for typed data |
+| **Project schema file** | A schema package as a `*.archive.yaml`/`*.archive.json` file with `definitions:` in one project | Server (read by the SDK at runtime) | No — the SDK reads it from the project |
+| **Parser** | Turns raw files (e.g. `vasprun.xml`) into archives | Server only | No |
+| **Normalizer** | Computes derived values (e.g. `results`) after parsing | Server; locally only if you call `normalize()` | No |
 
-```mermaid
-flowchart TB
-    raw[Raw scientific file] --> parser[Parser on Central or Oasis]
-    parser --> json[Archive JSON with m_def]
-    json --> loader[SDK authenticated loader]
-    loader --> native{Matching package installed?}
-    native -->|yes| section[Native MSection subclass]
-    native -->|no| mapping[Explicit mapping]
-```
+A project schema file can only define data; Python code (normalizers, methods) reaches
+a deployment only as a plugin installed by its administrator.
 
-The SDK is the middle layer, not a second schema implementation:
+## Choose an install { #install }
 
-```mermaid
-flowchart LR
-    scientist[Scientist's typed Python] --> sdk[nomad_python_api resources and operations]
-    sdk --> rest[NOMAD REST API on Central or an Oasis]
-    rest --> sdk
-    sdk --> core[nomad.* native objects]
-    sdk --> plugins[Installed schema-plugin objects]
-```
+| Install | Archive data | Typed sections | `entry.run` | Use when |
+| --- | --- | --- | --- | --- |
+| `pip install nomad-python-api` | JSON via `client.entries.get_archive(...)` | — | — | Scripts that only need REST |
+| `pip install "nomad-python-api[core]"` | `client.data`, `Entry`, `Project`, … | nomad-lab's concepts + your models | — (explains how to add it) | An Oasis with its own models; custom schemas |
+| `pip install "nomad-python-api[data]"` | as `[core]` | + Central's simulation plugins | ✓ `list[Run]` | Central, simulations |
+| `pip install nomad-python-api <your-plugin>` | as `[core]` (the plugin brings nomad-lab) | + your plugin's models | only if your plugin needs `runschema` | One Oasis plugin, nothing else |
 
-## NOMAD Central
+Without nomad-lab, `client.data` raises `MissingOptionalDependencyError` with the
+install command. nomad-lab is one package, so `[core]` installs its concepts too
+(`ELNSample`, `Workflow`, base sections); "core" means the SDK assumes nothing beyond the
+metamodel and the archive root, and Central's plugins are not installed.
 
-Install the data extra. It pins the NOMAD core and the Central simulation schema
-packages supported by this SDK release.
+## NOMAD Central { #central }
 
-```bash
-pip install "nomad-python-api[data]"
-```
-
-Then import the same classes used by NOMAD:
+`[data]` pins NOMAD's core and the Central simulation schemas this SDK release supports.
+The classes are the ones NOMAD uses:
 
 ```python
-from nomad.datamodel import EntryArchive
-from runschema.calculation import Calculation
-
-entry = client.data.entry("ENTRY_ID").prefetch("run")
-assert isinstance(entry.archive.native, EntryArchive)
-assert isinstance(entry.run[0].calculation[-1], Calculation)
+--8<-- "tests/snippets/data/test_typed_models.py:typed_import"
 ```
 
-## An Oasis with custom plugins
+## An Oasis { #oasis }
 
-Ask the Oasis maintainer for its plugin wheel and compatible version, install it in
-the same environment, and import it normally:
-
-```bash
-pip install "nomad-python-api[data]" your_institute_nomad_plugin
-```
+1. Ask what the Oasis runs: `client.data.deployment.compatibility()` lists every plugin
+   that provides schema packages, with the `pip install` command for each one you lack.
+2. Install those plugins in your environment.
+3. Read and write with the classes injected: `Entry.get(id, client=client, schema=…)`.
 
 ```python
-from your_institute_nomad_plugin.schema import Measurement
-
-value = client.data.entry("ENTRY_ID").data
-assert isinstance(value, Measurement)
+--8<-- "tests/snippets/data/test_plugins.py:check_compatibility"
 ```
 
-The filename and package name are institution-defined; `schema.py` is only a common
-example, not a requirement.
+Output:
 
-If the wheel is unavailable, use the returned mapping or raw REST response. This is
-intentional: fabricating a Python class from JSON Schema would not reproduce plugin
-normalizers, annotations, validation, or behavior.
+```text
+nomad-lab ok
+hu_lab missing -> pip install "hu_lab==0.3.0"
+runschema different_minor -> pip install "nomad-schema-plugin-run==1.1.2"
+```
 
-## Stored custom schemas
+If a plugin is not installed locally, its data is kept as a plain mapping and an
+`UntypedDataWarning` names the plugin to install. Building a Python class from the
+deployment's JSON Schema would not reproduce the plugin's normalizers or behaviour, so
+the SDK does not.
 
-Stored YAML/JSON schema packages are deserialized through NOMAD's native `Package`
-and `Section` definitions. They are not SDK dataclasses. Advanced users can inspect
-`entry.definitions` or `client.metainfo.get_package(definition_id)`.
+## Project schema files { #schema-files }
 
-## Security boundary
+A project's schema files are read at runtime through NOMAD's own `Package` and
+`Section` definitions — not SDK dataclasses. Write them with
+`project.schemas.create(...)`, upload existing ones with `project.schemas.upload(...)`,
+and list them with `project.schemas.packages`; see
+[Custom schemas and ELN data](custom-schemas.md).
 
-The SDK may read archive JSON and schema metadata. It never imports source code from
-an endpoint. Only packages explicitly installed or imported by the user execute in
-the local Python process.
+## Security boundary { #security }
+
+The SDK reads archive JSON and schema metadata. It never imports source code from a
+deployment: only packages you install or import run in your Python process.

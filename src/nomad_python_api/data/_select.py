@@ -70,16 +70,46 @@ def _lookup(candidates: tuple[SectionDefinition, ...], name: str) -> tuple[Any, 
     return None
 
 
+def _lookup_exact(candidates: tuple[SectionDefinition, ...], name: str) -> tuple[Any, bool] | None:
+    """Like ``_lookup``, but only the injected definitions themselves (no subclasses)."""
+    for definition in candidates:
+        if name in definition.all_quantities:
+            return definition.all_quantities[name], False
+        sub = definition.all_sub_sections.get(name)
+        if sub is not None:
+            target = sub_definition(sub)
+            return ((target,) if target is not None else ()), bool(sub.repeats)
+    return None
+
+
 class ArchivePath:
     """A path into an entry's archive, such as ``A.run.calculation.energy.total``."""
 
-    __slots__ = ("_steps", "_node", "_repeats")
+    __slots__ = ("_steps", "_node", "_repeats", "_strict")
 
     def __init__(self, steps: tuple[tuple[str, int | None], ...] = (), node: Any = "root",
-                 repeats: bool = False) -> None:
+                 repeats: bool = False, strict: bool = False) -> None:
         object.__setattr__(self, "_steps", steps)
         object.__setattr__(self, "_node", node)
         object.__setattr__(self, "_repeats", repeats)
+        object.__setattr__(self, "_strict", strict)       # names checked against an injected schema
+
+    def of(self, schema: type) -> ArchivePath:
+        """Paths below ``data``, checked against an injected class: ``A.of(XRDMeasurement).peaks.position``.
+
+        ``A.data.<name>`` accepts any name, because ``data`` can hold any schema; with the
+        schema injected, a misspelled name raises with suggestions.
+        """
+        from nomad.datamodel.data import EntryData
+        from nomad.metainfo import MSection
+
+        if self._steps:
+            raise TypeError("Start from A: A.of(LabSample).sample_id.")
+        if not isinstance(schema, type) or not issubclass(schema, MSection):
+            raise TypeError("A.of() takes a section class, such as A.of(LabSample).")
+        if not issubclass(schema, EntryData):
+            raise TypeError(f"{schema.__name__} is not an EntryData, so it cannot be the entry's data.")
+        return ArchivePath((("data", None),), (schema.m_def,), False, True)
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError("Archive paths are fixed; build a new one, e.g. A.run.calculation.")
@@ -98,10 +128,10 @@ class ArchivePath:
         candidates = self._members()
         if not candidates:                            # unknown definitions: accept any name
             return ArchivePath(self._steps + ((name, None),), None)
-        found = _lookup(candidates, name)
+        found = _lookup(candidates, name) if not self._strict else _lookup_exact(candidates, name)
         if found is not None:
-            return ArchivePath(self._steps + ((name, None),), found[0], found[1])
-        if any(_is_data(d) for d in candidates):      # custom schemas extend EntryData freely
+            return ArchivePath(self._steps + ((name, None),), found[0], found[1], self._strict)
+        if not self._strict and any(_is_data(d) for d in candidates):   # custom schemas extend EntryData freely
             return ArchivePath(self._steps + ((name, None),), None)
         known = sorted({n for d in candidates for n in (*d.all_quantities, *d.all_sub_sections)})
         close = difflib.get_close_matches(name, known, n=3)
@@ -114,7 +144,7 @@ class ArchivePath:
         if not self._steps or not self._repeats or self._steps[-1][1] is not None:
             raise TypeError(f"{self.path or 'The archive'} is not a repeating section.")
         name, _ = self._steps[-1]
-        return ArchivePath(self._steps[:-1] + ((name, index),), self._node, False)
+        return ArchivePath(self._steps[:-1] + ((name, index),), self._node, False, self._strict)
 
     def __dir__(self) -> list[str]:
         names = {n for d in self._members() for n in (*d.all_quantities, *d.all_sub_sections)}

@@ -1,0 +1,36 @@
+.md-typeset .legend-chip {
+    border: 1px solid;
+    border-radius: 0.35rem;
+    display: inline-block;
+    font-size: 0.85em;
+    font-weight: 700;
+    line-height: 1.35;
+    margin-inline: 0.1rem;
+    padding: 0.08rem 0.38rem;
+}
+
+.md-typeset .legend-core {
+    background: #dbeafe;
+    border-color: #1d4ed8;
+    color: #172554;
+}
+
+.md-typeset .legend-plugin {
+    background: #fef3c7;
+    border-color: #b45309;
+    color: #451a03;
+}
+
+.md-typeset .legend-custom {
+    background: #f3e8ff;
+    border-color: #7e22ce;
+    color: #3b0764;
+}
+
+@media (prefers-color-scheme: dark) {
+    .md-typeset .legend-core,
+    .md-typeset .legend-plugin,
+    .md-typeset .legend-custom {
+        filter: brightness(0.9);
+    }
+}

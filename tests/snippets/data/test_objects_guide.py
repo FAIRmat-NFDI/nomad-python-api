@@ -307,3 +307,32 @@ def test_rebind(client, capsys):
         print(same_project.id, same_project is project)
     # --8<-- [end:objects_rebind]
     assert lines(capsys) == ["UP1 False"]
+
+
+def test_long_session_refresh_all(client, capsys):
+    # --8<-- [start:objects_refresh_all]
+    from nomad_python_api.data import Data
+
+    data = Data(client=client)
+    print(data.deployment.version)
+
+    # ... hours later, after the deployment or a schema file may have changed:
+    data.refresh()
+    print(data.deployment.version)   # read again on first use
+    # --8<-- [end:objects_refresh_all]
+
+    assert capsys.readouterr().out.splitlines() == ["2.0.1", "2.0.1"]
+
+
+def test_long_session_refresh_one(client, capsys):
+    # --8<-- [start:objects_refresh_one]
+    from nomad_python_api.data import Deployment, Entry
+
+    deployment = Deployment(client=client).refresh()
+    entry = Entry("E_relax", client=client).refresh()
+    print(dict(deployment.describe().facts)["read"])
+    print(entry.metadata.mainfile)
+    # --8<-- [end:objects_refresh_one]
+
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["just now", "relax/vasprun.xml"]

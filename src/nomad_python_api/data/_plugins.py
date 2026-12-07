@@ -7,12 +7,9 @@ into parallel Python classes and never downloads or executes plugin source.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from ._metainfo import section_class
-
-if TYPE_CHECKING:
-    from ._objects import Data
 
 _SCHEMA_URL = re.compile(r"/schemas/(?P<name>[^/@]+)(?:@(?P<id>[a-f0-9]+))?$")
 
@@ -26,33 +23,18 @@ def split_schema_url(url: str) -> tuple[str, str | None]:
     return name, definition_id or None
 
 
-class PluginSchemas:
-    """Per-client lookup of native classes supplied by installed plugin wheels."""
+def installed_class(name: Any) -> type | None:
+    """The locally installed class for a qualified name or schema URL, or ``None``.
 
-    def __init__(self, data: Data) -> None:
-        self._data = data
-        self._classes: dict[str, type | None] = {}
-
-    def lookup(self, name: str) -> type | None:
-        """Return the exact locally installed class, or ``None`` when unavailable."""
-        if not isinstance(name, str):
-            return None
-        qualified = split_schema_url(name)[0]
-        if qualified not in self._classes:
-            self._classes[qualified] = section_class(qualified)
-        return self._classes[qualified]
-
-    def forget(self) -> None:
-        self._classes.clear()
-
-
-def plugin_class(entry: Any, name: Any) -> type | None:
-    if entry is None or not isinstance(name, str):
+    Deliberately uncached here: ``section_class`` caches per registry state, so a
+    plugin imported later in the session is found on the next lookup.
+    """
+    if not isinstance(name, str) or not name:
         return None
-    return entry._data._plugins.lookup(name)
+    return section_class(split_schema_url(name)[0])
 
 
-def python_source(classes: list[type], *, title: str, resolve: Any = None) -> str:
+def python_source(classes: list[type], *, title: str) -> str:
     """Return explicit imports for native classes already installed locally.
 
     This intentionally does not synthesize classes from deployment JSON Schema.
@@ -64,4 +46,4 @@ def python_source(classes: list[type], *, title: str, resolve: Any = None) -> st
     return "\n".join(lines) + "\n"
 
 
-__all__ = ["PluginSchemas", "plugin_class", "python_source", "split_schema_url"]
+__all__ = ["installed_class", "python_source", "split_schema_url"]

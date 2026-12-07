@@ -1,14 +1,18 @@
 # Simulation data
 
-Simulation archives use the native `runschema`, `simulationworkflowschema`, and
-`nomad_simulations` classes installed by the `data` extra.
+Simulation archives use Central's `runschema`, `simulationworkflowschema`, and
+`nomad_simulations` plugins, installed by `pip install "nomad-python-api[data]"`.
+With `[core]` only, `entry.run` raises `AttributeError` explaining that install, and
+`workflow2` holds NOMAD's base `Workflow`. An Oasis can extend these classes
+(`Run2(Run)`, `Calc2(Calculation)`); see [Extending a Central plugin](typed-data.md#subclasses).
 
 ```python
 --8<-- "tests/snippets/data/test_simulation.py:simulation_read"
 ```
 
-Use native references (`m_proxy_resolve`) to follow the calculation's system and
-explicit Pint conversions for physical quantities.
+Use `client.data.resolve(calculation.system_ref)` to follow the calculation's exact
+system and explicit Pint conversions for physical quantities. This avoids assuming
+that the last system belongs to the last calculation.
 
 ## Structure files { #structure-file }
 
@@ -37,14 +41,16 @@ it does not build a duplicate SDK calculation model.
 
 ```python
 for calculation in project.calculations:
-    print(calculation.m_path(), calculation.m_def.qualified_name())
+    node = client.data.context(calculation)
+    print(node.path, node.model_name)
 ```
 
 Detailed computational methods are available through the matching lazy collection:
 
 ```python
 for method in project.methods:
-    print(method.m_path(), method.m_def.qualified_name())
+    node = client.data.context(method)
+    print(node.path, node.model_name)
 ```
 
 `run.method` is the detailed parser-produced method. It is distinct from the
@@ -55,7 +61,8 @@ For normalized, code-independent summaries, iterate `project.results`:
 
 ```python
 for results in project.results:
-    print(results.m_path(), results.m_def.qualified_name())
+    node = client.data.context(results)
+    print(node.path, node.model_name)
 ```
 
 This collection skips entries without a populated `results` branch and does not load

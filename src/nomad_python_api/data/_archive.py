@@ -15,17 +15,24 @@ from nomad.metainfo import MProxy, MSection, Section as SectionDefinition
 from nomad.metainfo.metainfo import MetainfoError
 from nomad.metainfo.util import MSubSectionList
 
+from ._compat import warn_untyped, warn_version
 from ._metainfo import section_class
 
 if TYPE_CHECKING:
     from .._describe import Description
-    from ._objects import Entry
+    from ._entry import Entry
 
 Section = MSection
 SectionList = MSubSectionList
 ArchiveReference = MProxy
 
-_SECTIONS = ("metadata", "results", "run", "workflow2", "data", "definitions")
+def archive_slots() -> dict[str, Any]:
+    """The archive's top-level slots as the *installed* model defines them, read at call time.
+
+    nomad-lab declares the core slots (``data``, ``results``, ``workflow2``…), adds ``run`` only
+    when ``runschema`` is installed, and a plugin may add its own (``WKlogic``) at import.
+    """
+    return dict(EntryArchive.m_def.all_sub_sections)
 
 
 class SdkContext(Context):
@@ -33,7 +40,30 @@ class SdkContext(Context):
 
     def __init__(self, entry: Entry) -> None:
         self._entry = entry
+        self._local: dict[str, type | None] = {}
+        self._prefer: tuple[type, ...] = ()          # classes passed as schema=, which settle a tie
         super().__init__(installation_url=str(entry._data._client._pipeline.endpoint))
+
+    def prefer(self, cls: type) -> bool:
+        """Read stored data as ``cls`` when it is one of several local classes for that schema (the latest
+        ``schema=`` wins); True if this changed the choice."""
+        if self._prefer[-1:] == (cls,):
+            return False
+        self._prefer = (*(c for c in self._prefer if c is not cls), cls)
+        self._local.clear()
+        return True
+
+    def fetch_section(self, def_ref: str | None, def_id: str) -> Any:
+        """NOMAD's hook for a section's definition: your local class when it stands for the stored schema."""
+        if def_ref:
+            if def_ref not in self._local:
+                from ._namespaces import local_class_for
+
+                self._local[def_ref] = local_class_for(self._entry._data, def_ref, self.upload_id, self._prefer)
+            local = self._local[def_ref]
+            if local is not None:
+                return local.m_def
+        return None if def_id == _LOCAL_MARK else super().fetch_section(def_ref, def_id)
 
     @property
     def upload_id(self) -> str | None:
@@ -48,9 +78,13 @@ class SdkContext(Context):
             )
         target = self._entry._data.entry(entry_id)
         target._upload_id = upload_id or target._upload_id
-        if not target.archive._loaded and not target.archive._complete:
-            target.archive.m_load("*")
-        return target.archive.native
+        return _LazyArchive(target.archive)            # loads only the slot a reference points into
+
+    def cache_archive(self, url: str, archive: Any) -> None:
+        super().cache_archive(url, archive)
+        if isinstance(archive, _LazyArchive):
+            # References are written back by looking up the target's real archive object.
+            self.urls[archive._root.native] = url
 
     def load_raw_file(
         self, path: str, upload_id: str, installation_url: str, url: str | None = None
@@ -64,7 +98,43 @@ class SdkContext(Context):
         if target is None:
             raise LookupError(f"{path!r} is not a processed schema entry in project {upload_id}.")
         target.archive.m_load("*")
-        return target.archive.native
+        native = target.archive.native
+        definitions = getattr(native, "definitions", None)
+        if definitions is not None:
+            from ._metainfo import resolve_definition_proxies
+
+            resolve_definition_proxies(definitions)     # classes of the file refer to each other, not to copies
+        return native
+
+
+_LOCAL_MARK = "nomad-python-api:local-class"
+
+
+def _marked(value: Any) -> Any:
+    """A copy of ``value`` where each section using a stored schema asks the context for its class.
+
+    nomad-lab calls ``Context.fetch_section`` only for sections that carry ``m_def_id``; the
+    marker (an ``m_`` key, which deserialization ignores) lets ``SdkContext.fetch_section`` hand
+    over your local class. Without a matching local class, nomad-lab resolves ``m_def`` as usual.
+    """
+    from ._schemas import is_custom_reference
+
+    if isinstance(value, list):
+        if not value or not isinstance(value[0], (dict, list)):
+            return value                    # values (numbers, strings), not sections: nothing to mark
+        items = [_marked(item) for item in value]
+        return items if any(new is not old for new, old in zip(items, value)) else value
+    if not isinstance(value, dict):
+        return value
+    changed = {name: new for name, item in value.items()
+               if isinstance(item, (dict, list)) and (new := _marked(item)) is not item}
+    mark = "m_def_id" not in value and is_custom_reference(value.get("m_def"))
+    if not changed and not mark:
+        return value                        # shared, not copied: only the path to a marked section is new
+    copy = {**value, **changed}
+    if mark:
+        copy["m_def_id"] = _LOCAL_MARK
+    return copy
 
 
 def _section(entry: Entry, path: tuple, values: dict[str, Any], hint: str | None = None) -> MSection:
@@ -116,7 +186,9 @@ class ArchiveRoot:
         if name in self._absent:
             raise AttributeError(f"Entry {self._entry.id} has no {name!r} section in its archive.")
         if name in self._raw:
-            return self._raw[name]
+            from ._untyped import untyped
+
+            return untyped(self._raw[name], f"/{name}", self._entry._data)
         return getattr(self._native, name)
 
     def __getitem__(self, name: str) -> Any:
@@ -128,11 +200,13 @@ class ArchiveRoot:
     def __contains__(self, name: object) -> bool:
         if not isinstance(name, str):
             return False
+        if name.startswith(("m_", "a_")) and name not in archive_slots():
+            return False                    # NOMAD's bookkeeping and annotations are not archive sections
         self.m_load(name)
         return name not in self._absent
 
     def __dir__(self) -> list[str]:
-        return sorted({*super().__dir__(), *_SECTIONS, "m_load", "m_to_dict", "m_resolve", "native", "project"})
+        return sorted({*super().__dir__(), *archive_slots(), "m_load", "m_to_dict", "m_resolve", "native", "project"})
 
     def m_load(self, *items: Any) -> ArchiveRoot:
         """Load complete top-level branches, or ``'*'`` for the complete archive."""
@@ -155,7 +229,9 @@ class ArchiveRoot:
                 "Use entry.archive.project(...) for a detached narrow projection."
             )
         everything = required == "*"
-        wanted = set(_SECTIONS if everything else full)
+        wanted = set(archive_slots() if everything else full)
+        if "data" in wanted and "definitions" in archive_slots():
+            wanted.add("definitions")      # data may use classes defined in the same file (#/definitions/...)
         wanted.difference_update(self._loaded | self._absent)
         if not everything and not wanted:
             return self
@@ -177,15 +253,34 @@ class ArchiveRoot:
         return EntryArchive.m_from_dict(result.archive, m_context=SdkContext(self._entry))
 
     def _store(self, archive: dict[str, Any], *, wanted: set[str], complete: bool) -> None:
-        for name, value in archive.items():
+        data = self._entry._data
+        warn_version(data)
+        slots = archive_slots()
+        from ._namespaces import has_local_classes
+
+        local = has_local_classes(data)
+        # Definitions first: data in the same file may refer to them (``m_def: "#/definitions/..."``).
+        for name, value in sorted(archive.items(), key=lambda item: item[0] != "definitions"):
+            if name.startswith(("m_", "a_")) and name not in slots:
+                # NOMAD's own bookkeeping (``m_ref_archives``: archives the data refers to) and annotations,
+                # never data; nomad-lab skips them too. Not untyped data, so no warning.
+                continue
+            if name not in slots:
+                # nomad-lab silently drops keys its model lacks; keep them, and say which plugin is missing.
+                self._raw[name] = value
+                warn_untyped(data, name, slot=True)
+                continue
             try:
-                self._native.m_update_from_dict({name: value})
+                self._native.m_update_from_dict({name: _marked(value) if local and name == "data" else value})
             except (LookupError, MetainfoError, NotImplementedError):
                 # A deployment-only plugin without its matching local wheel cannot
                 # be represented as its original Python class. Preserve its wire
                 # mapping explicitly instead of synthesizing a look-alike class.
                 self._raw[name] = value
-        present = set(archive)
+                m_def = value.get("m_def") if isinstance(value, dict) else None
+                if isinstance(m_def, str):
+                    warn_untyped(data, m_def)
+        present = {name for name in archive if name in slots or not name.startswith(("m_", "a_"))}
         self._loaded.update(present)
         for name in present:
             value = getattr(self._native, name, None)
@@ -208,6 +303,7 @@ class ArchiveRoot:
             self._raw.clear()
             self._baseline.clear()
             self._native = EntryArchive(m_context=self._context)
+            self._context._local.clear()        # local classes may have changed (a module cached since)
             self._complete = False
 
     def m_to_dict(self) -> dict[str, Any]:
@@ -221,7 +317,12 @@ class ArchiveRoot:
             return self._native
         self.m_load(parts[0])
         raw = parts[0] in self._raw
-        node: Any = self._raw[parts[0]] if raw else self._native
+        if raw:
+            from ._untyped import untyped
+
+            node: Any = untyped(self._raw[parts[0]], f"/{parts[0]}", self._entry._data)
+        else:
+            node = self._native
         for part in parts[1:] if raw else parts:
             if part.lstrip("-").isdigit():
                 if not isinstance(node, (list, tuple, MSubSectionList)):
@@ -251,6 +352,32 @@ class ArchiveRoot:
     def __repr__(self) -> str:
         loaded = ", ".join(sorted(self._loaded)) or "nothing yet"
         return f"<Archive of entry {self._entry.id}: loaded {loaded}>"
+
+
+class _LazyArchive:
+    """What a reference resolves against: another entry's archive, loading only the slot it points into.
+
+    nomad-lab resolves ``…/archive/<entry>#/run/0/calculation/-1`` by calling ``m_resolve`` on the
+    loaded root; here that loads ``run`` alone instead of the whole archive.
+    """
+
+    __slots__ = ("_root",)
+
+    def __init__(self, root: ArchiveRoot) -> None:
+        self._root = root
+
+    @property
+    def definitions(self) -> Any:
+        # Read by nomad-lab before resolving; only report what is already loaded (never a request).
+        return self._root._native.definitions if "definitions" in self._root._loaded else None
+
+    def m_resolve(self, path: str, *args: Any, **kwargs: Any) -> Any:
+        return self._root.m_resolve(path)
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self._root, name)
 
 
 def describe_data(section: MSection, *, inherited: bool = True, depth: int = 0) -> Description:

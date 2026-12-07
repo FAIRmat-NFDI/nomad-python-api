@@ -8,14 +8,16 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ._objects import _Bound
+from ._data import _Bound
 
 if TYPE_CHECKING:
     from .._describe import Description
     from ..datasets._models import Dataset as DatasetRecord
     from ..identity._user import User
     from .._client import NomadClient
-    from ._objects import Data, Entry, Project
+    from ._data import Data
+    from ._entry import Entry
+    from ._project import Project
     from ._query import EntryQuery
 
 ROLES = ("coauthor", "reviewer")
@@ -104,7 +106,7 @@ class Dataset(_Bound):
 
     def __new__(cls, dataset: object, /, *, client: NomadClient | None = None) -> Dataset:
         """The dataset with this ID: ``Dataset("DS1", client=client)`` is ``client.data.datasets["DS1"]``."""
-        from ._objects import _data_for
+        from ._data import _data_for
 
         return _data_for(client, dataset, "Dataset").datasets[dataset]
 
@@ -221,7 +223,7 @@ class Datasets:
     def __init__(self, _data: Data | None = None, /, *, client: NomadClient | None = None) -> None:
         """``Datasets(client=client)`` is ``client.data.datasets``."""
         if _data is None:
-            from ._objects import _data_for
+            from ._data import _data_for
 
             _data = _data_for(client, None, "Datasets")
         self._data = _data
@@ -254,10 +256,7 @@ class Datasets:
         return self.find(user_id=me)
 
     def _dataset(self, dataset_id: str, record: DatasetRecord | None = None) -> Dataset:
-        dataset = self._data._objects.get(("dataset", dataset_id))
-        if dataset is None:
-            dataset = Dataset._make(self._data, dataset_id)
-            self._data._objects[("dataset", dataset_id)] = dataset
+        dataset = self._data._intern(("dataset", dataset_id), lambda: Dataset._make(self._data, dataset_id))
         if record is not None:
             dataset._record = record
         return dataset  # type: ignore[return-value]

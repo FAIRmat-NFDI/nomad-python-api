@@ -41,6 +41,14 @@
       "mainfile_mime_re": "text/.*",
       "mainfile_alternative": false,
       "supported_compressions": []
+    },
+    {
+      "id": "runschema:run_schema_package_entry_point",
+      "id_url_safe": "runschema-run_schema_package_entry_point",
+      "entry_point_type": "schema_package",
+      "name": "RunSchemaPackage",
+      "description": "Run, system and calculation sections of simulation entries.",
+      "plugin_package": "runschema"
     }
   ],
   "plugin_packages": [
@@ -52,6 +60,15 @@
       "entry_points": [
         "hu_lab.schema_packages:xps",
         "hu_lab.parsers:xy_parser"
+      ]
+    },
+    {
+      "name": "runschema",
+      "description": "Schemas for simulation runs (run, system, calculation).",
+      "version": "1.1.2",
+      "homepage": "https://github.com/nomad-coe/nomad-schema-plugin-run",
+      "entry_points": [
+        "runschema:run_schema_package_entry_point"
       ]
     }
   ],

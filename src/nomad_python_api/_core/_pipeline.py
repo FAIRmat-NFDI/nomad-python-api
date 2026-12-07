@@ -380,7 +380,7 @@ class RequestPipeline:
                 **body,
                 headers={
                     "Host": url.netloc.decode("ascii"),
-                    "Authorization": f"Bearer {token}",
+                    **({"Authorization": f"Bearer {token}"} if token else {}),   # none for AnonymousCredential
                     "Accept": accept,
                     "Accept-Encoding": "identity",
                 },

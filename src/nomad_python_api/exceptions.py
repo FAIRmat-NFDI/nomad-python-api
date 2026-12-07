@@ -13,6 +13,7 @@ __all__ = [
     "DatasetNotFoundError",
     "DatasetRequestError",
     "DefinitionNotFoundError",
+    "DeploymentVersionWarning",
     "SchemaNotFoundError",
     "EntryNotFoundError",
     "EntryRequestError",
@@ -35,7 +36,13 @@ __all__ = [
     "RawFileNotFoundError",
     "RateLimitError",
     "ReauthenticationRequiredError",
+    "ModelNotInstalledError",
+    "PluginNotInstalledError",
+    "SchemaNotStoredError",
+    "SchemaBindingConflictError",
+    "ProcessingFailedError",
     "SchemaMismatchError",
+    "UntypedDataWarning",
     "ScopeNotAllowedError",
     "ScopeNotGrantedError",
     "TransportError",
@@ -55,9 +62,11 @@ class MissingOptionalDependencyError(NomadError, ImportError):
     def __init__(self, feature: str, extra: str) -> None:
         self.feature = feature
         self.extra = extra
+        hint = (" (NOMAD's foundation only), or \"nomad-python-api[data]\" for NOMAD's concepts and "
+                "Central's simulation schemas" if extra == "core" else "")
         super().__init__(
             f"{feature} requires the optional {extra!r} dependencies. "
-            f"Install them with: pip install \"nomad-python-api[{extra}]\""
+            f"Install them with: pip install \"nomad-python-api[{extra}]\"{hint}"
         )
 
 
@@ -301,6 +310,62 @@ class SchemaNotFoundError(DefinitionNotFoundError):
     _guidance = "Check the full class name; the deployment may not have the plugin installed (deployment.plugins)."
 
 
+class ModelNotInstalledError(NomadError, AttributeError):
+    """Typed access to data whose model is not available here (plugin not installed, schema not readable).
+
+    The data stays readable by key (``entry.data["peaks"]``) and path (``entry.at("#/data/peaks")``);
+    ``fixes`` says how to get the model. Subclasses ``AttributeError``, so ``hasattr`` and
+    ``getattr(..., default)`` behave as usual.
+    """
+
+    def __init__(self, where: str, model: str | None, attribute: str | None, fixes: list[str]) -> None:
+        self.where, self.model, self.attribute, self.fixes = where, model, attribute, fixes
+        what = f"{model}, whose model is not available here" if model else "a section whose model is not available here"
+        access = f" (.{attribute})" if attribute else ""
+        lines = [f"{where} is {what}, so typed access{access} is not possible."]
+        lines += [f"  {fix}" for fix in fixes]
+        lines.append(f"  Read it untyped: entry.at(\"#{where}\"), keys like [\"name\"], or .raw for dot access.")
+        super().__init__("\n".join(lines))
+
+
+class PluginNotInstalledError(NomadError, AttributeError):
+    """A plugin named in ``plugins.<name>`` (or by data) is not installed in this Python environment."""
+
+    def __init__(self, plugin: str, fixes: list[str]) -> None:
+        self.plugin, self.fixes = plugin, fixes
+        lines = [f"The plugin {plugin!r} is not installed here."] + [f"  {fix}" for fix in fixes]
+        super().__init__("\n".join(lines))
+
+
+class SchemaNotStoredError(NomadError, ValueError):
+    """The schema for data you are writing is not available on the deployment.
+
+    A class defined in your script or notebook is unknown to NOMAD until it is stored as a
+    schema file, and a plugin class is unknown when the deployment does not run the plugin.
+    ``options`` lists what to do.
+    """
+
+    def __init__(self, name: str, reason: str, options: list[str]) -> None:
+        self.name, self.reason, self.options = name, reason, options
+        lines = [f"{name}: {reason}"] + [f"  - {option}" for option in options]
+        super().__init__("\n".join(lines))
+
+
+class ProcessingFailedError(NomadError):
+    """NOMAD could not process a file the SDK wrote (a schema, an entry, or saved changes).
+
+    ``errors`` are NOMAD's own messages. The file stays in the project so it can be
+    inspected, fixed, or deleted.
+    """
+
+    def __init__(self, mainfile: str, entry_id: str | None, errors: list[str]) -> None:
+        self.mainfile = mainfile
+        self.entry_id = entry_id
+        self.errors = errors
+        detail = "; ".join(errors) if errors else "no details reported"
+        super().__init__(f"NOMAD could not process {mainfile}: {detail}")
+
+
 class SchemaMismatchError(NomadError, TypeError):
     """A class in your ``schemas.py`` does not match the schema NOMAD has for it."""
 
@@ -308,3 +373,36 @@ class SchemaMismatchError(NomadError, TypeError):
         self.name = name
         self.problems = problems
         super().__init__(f"{name} does not match its schema in NOMAD: " + "; ".join(problems))
+
+
+class SchemaBindingConflictError(NomadError, TypeError):
+    """An entry's data is already read as one class, and ``schema=`` names another for the same stored schema.
+
+    Both classes match the stored schema (otherwise it would be ``SchemaMismatchError``), but one
+    entry's data is one object of one class at a time. Switching silently would detach the
+    object you already hold, or lose unsaved changes. ``options`` lists what to do.
+    """
+
+    def __init__(self, entry_id: str, bound: str, requested: str, schema: str | None, unsaved: bool,
+                 options: list[str]) -> None:
+        self.entry_id, self.bound, self.requested = entry_id, bound, requested
+        self.schema, self.unsaved, self.options = schema, unsaved, options
+        why = "it has unsaved changes" if unsaved else "the object you already hold would be detached"
+        lines = [f"Entry {entry_id}: its data is read as {bound}; schema={requested} names the same stored "
+                 f"schema{f' ({schema})' if schema else ''} with another class, and {why}. Choose:"]
+        super().__init__("\n".join(lines + [f"  - {option}" for option in options]))
+
+
+class UntypedDataWarning(UserWarning):
+    """Data names a class that is not installed locally, so it is read without its typed class.
+
+    Issued once per class and client. Install the plugin distribution that provides
+    the class (``deployment.compatibility()`` lists them) and import it.
+    """
+
+
+class DeploymentVersionWarning(UserWarning):
+    """The deployment runs another NOMAD release line (major.minor) than the installed nomad-lab.
+
+    Issued once per client, on the first archive read after ``/info`` was read.
+    """

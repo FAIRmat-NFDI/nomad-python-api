@@ -284,12 +284,6 @@ NOMAD keeps one zip of all files once a project is published.
     --8<-- "tests/snippets/data/test_raw_files.py:files_download_project"
     ```
 
-=== "Operation"
-
-    ```python
-    --8<-- "tests/snippets/data/test_raw_files.py:files_download_project_operation"
-    ```
-
 === "Before publishing"
 
     ```python
@@ -298,6 +292,12 @@ NOMAD keeps one zip of all files once a project is published.
 
     Prints `NOMAD offers the whole project as one zip only after publishing.
     Download its folders one by one instead.`
+
+=== "Operation"
+
+    ```python
+    --8<-- "tests/snippets/data/test_raw_files.py:files_download_project_operation"
+    ```
 
 The first two print `4 files`.
 
