@@ -51,3 +51,13 @@ def schema_input_forms(client: NomadClient, project: Project, package: SchemaPac
     Entry.create(project=project, data={"x": 1}, file_name="x", schema="embed")
     Entry.get("E1", client=client, schema=3)  # type: ignore[call-overload]
     client.data.check_schema(Calculation, 3.5)  # type: ignore[arg-type]
+
+
+def rest_calls_return_nomads_models(client: NomadClient) -> None:
+    """``client.rest`` is typed from the generated stub with NOMAD's own classes."""
+    from nomad.app.v1.routers.datasets import DatasetResponse, DatasetsResponse
+
+    assert_type(client.rest.datasets.get_dataset("DS1"), DatasetResponse)
+    assert_type(client.rest.datasets.get_datasets(page_size=5), DatasetsResponse)
+    assert_type(client.rest.uploads.get_upload_raw_path("UP1", "a.txt", sink=print), int)
+    client.rest.datasets.get_dataset("DS1", colour="red")  # type: ignore[call-arg]

@@ -4957,6 +4957,7 @@ version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
+    { name = "nomad-lab" },
     { name = "pydantic" },
     { name = "tomli", marker = "python_full_version < '3.11'" },
 ]
@@ -4990,6 +4991,7 @@ docs = ">=3.11"
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1,<0.29" },
+    { name = "nomad-lab", specifier = "==2.0.1" },
     { name = "nomad-lab", marker = "extra == 'core'", specifier = "==2.0.1" },
     { name = "nomad-lab", marker = "extra == 'data'", specifier = "==2.0.1" },
     { name = "nomad-schema-plugin-run", marker = "extra == 'data'", specifier = "==1.0.5" },

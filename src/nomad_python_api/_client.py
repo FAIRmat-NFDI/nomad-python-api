@@ -23,6 +23,8 @@ from .uploads import UploadOperations
 
 if TYPE_CHECKING:
     from .data import Data
+    from .rest import RestClient
+    from .rest._generated.api import RestApi
 
 class NomadClient:
     """Use a bearer credential to call a NOMAD deployment.
@@ -73,6 +75,7 @@ class NomadClient:
         self._info = InfoOperations(self._pipeline)
         self._data: Data | None = None
         self._data_lock = Lock()
+        self._rest: RestClient | None = None
 
     @property
     def identity(self) -> IdentityOperations:
@@ -102,6 +105,18 @@ class NomadClient:
             if self._data is None:
                 self._data = Data._make(self)
             return self._data
+
+    @property
+    def rest(self) -> RestApi:
+        """Every NOMAD REST route as a typed call (``client.rest.datasets.get_dataset("…")``),
+        generated from nomad-lab's own routes and returning NOMAD's own models."""
+        if self._rest is None:
+            from .rest import RestClient
+
+            with self._data_lock:
+                if self._rest is None:
+                    self._rest = RestClient(self._pipeline)
+        return self._rest                       # type: ignore[return-value]  # RestApi is its typed view
 
     @property
     def uploads(self) -> UploadOperations:

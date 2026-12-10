@@ -36,6 +36,10 @@ class Scope(str, Enum):
     TOKENS_CREATE = "tokens:create"
     TOKENS_READ = "tokens:read"
     TOKENS_DELETE = "tokens:delete"
+    ACTIONS_READ = "actions:read"
+    ACTIONS_RUN = "actions:run"
+    NORTH_READ = "north:read"
+    NORTH_RUN = "north:run"
 
     @property
     def resource(self) -> str:

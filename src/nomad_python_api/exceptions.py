@@ -77,7 +77,8 @@ class ScopeNotAllowedError(NomadError):
         self.operation = operation
         self.missing_scopes = missing_scopes
         scope_names = ", ".join(sorted(scope.value for scope in missing_scopes))
-        super().__init__(f"{operation} requires scopes outside this client's policy: {scope_names}.")
+        super().__init__(f"{operation} requires scopes outside this client's policy: {scope_names}." if scope_names
+                         else f"{operation} declares no scope, so a client with enforced scopes does not send it.")
 
 
 class ScopeNotGrantedError(NomadError):
