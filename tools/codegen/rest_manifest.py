@@ -279,7 +279,7 @@ def build_stub(manifest: dict[str, object]) -> str:
             "from collections.abc import Callable, Iterable, Mapping, Sequence\n"
             "from datetime import date, datetime\n"
             "from typing import Any, Literal\n\n"
-            "from ..._core._pipeline import UploadFiles\n"
+            "from ..._core.http import UploadFiles\n"
             "from ..client import RestClient, RestGroup\n"
             + imports + "\n\n" + "\n\n".join(body))
 
