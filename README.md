@@ -22,13 +22,14 @@ python -c "import nomad_python_api"
 
 To install a published prerelease, use `python -m pip install --pre nomad-python-api`.
 
-For typed archive data, add an extra:
+The base install includes NOMAD's foundation (nomad-lab), so the SDK's records are NOMAD's own models.
 
 | Install | Gives |
 | --- | --- |
-| `nomad-python-api` | REST operations; archive data as JSON |
-| `"nomad-python-api[core]"` | NOMAD's foundation (metamodel, archive root, NOMAD's concepts); bring your own models |
-| `"nomad-python-api[data]"` | The foundation plus Central's simulation schemas (`entry.run`, typed workflows) |
+| `nomad-python-api` | Every REST route (`client.rest`), the feature groups, and data objects on NOMAD's foundation (metamodel, archive root, NOMAD's concepts); bring your own models |
+| `"nomad-python-api[data]"` | The base install plus Central's simulation schemas (`entry.run`, typed workflows) |
+
+`"nomad-python-api[core]"` is the same as the base install and is kept for existing install commands.
 
 ### Use a Git checkout
 

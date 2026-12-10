@@ -117,7 +117,7 @@ classDiagram
     IdentityOperations ..> Account : returns
 ```
 
-The `me` operation declaration in `identity/_operations.py` supplies both the required scope used by the pipeline and the metadata returned by `get_operation_info("me")`. The client initializes the pipeline with the credential's normalized API URL. Each credential still checks deployment binding before supplying a token. `identity/_account.py` holds the public result model.
+The `me` operation declaration in `identity/directory.py` supplies both the required scope used by the pipeline and the metadata returned by `get_operation_info("me")`. The client initializes the pipeline with the credential's normalized API URL. Each credential still checks deployment binding before supplying a token. `Account`, in the same module, is the public result model.
 
 Scopes appear in three separate roles. `NomadClient(enforced_scopes=...)` is the
 client's local policy. `requested_scopes` on the browser and password credentials
@@ -130,7 +130,7 @@ enforced policy and then any known grants before asking the credential for a
 token, so both refusals happen without network access. NOMAD remains
 authoritative. [Access and scopes](../../user/identity/access.md)
 
-PAT management is registered in `identity/_pats.py`. The pipeline applies
+PAT management is registered in `identity/directory.py`. The pipeline applies
 scope policy before token acquisition and keeps the method, encoded path,
 query, and JSON body separate. Each declaration supplies an accepted
 status. The shared pipeline handles bounded JSON and empty `204` replies.
@@ -323,7 +323,7 @@ sequenceDiagram
     Session-->>Pipeline: Bearer token or typed error
 ```
 
-`identity/_token.py` shares token response validation, bounded HTTP exchanges, and concurrent caching between the two sign-in credentials. Password renewal repeats the exchange against the same NOMAD endpoint. A rejected login clears the cached token and blocks automatic exchanges until explicit authentication. [Password-login REST fields](../../user/identity/rest.md#password-login-rest)
+`identity/credentials.py` shares token response validation, bounded HTTP exchanges, and concurrent caching between the two sign-in credentials. Password renewal repeats the exchange against the same NOMAD endpoint. A rejected login clears the cached token and blocks automatic exchanges until explicit authentication. [Password-login REST fields](../../user/identity/rest.md#password-login-rest)
 
 ## Activity and lifecycle
 

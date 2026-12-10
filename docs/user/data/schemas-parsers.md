@@ -23,15 +23,15 @@ a deployment only as a plugin installed by its administrator.
 
 | Install | Archive data | Typed sections | `entry.run` | Use when |
 | --- | --- | --- | --- | --- |
-| `pip install nomad-python-api` | JSON via `client.entries.get_archive(...)` | — | — | Scripts that only need REST |
-| `pip install "nomad-python-api[core]"` | `client.data`, `Entry`, `Project`, … | nomad-lab's concepts + your models | — (explains how to add it) | An Oasis with its own models; custom schemas |
-| `pip install "nomad-python-api[data]"` | as `[core]` | + Central's simulation plugins | ✓ `list[Run]` | Central, simulations |
-| `pip install nomad-python-api <your-plugin>` | as `[core]` (the plugin brings nomad-lab) | + your plugin's models | only if your plugin needs `runschema` | One Oasis plugin, nothing else |
+| `pip install nomad-python-api` | `client.data`, `Entry`, `Project`, …, and `client.rest` | nomad-lab's concepts + your models | — (explains how to add it) | An Oasis with its own models; custom schemas; REST scripts |
+| `pip install "nomad-python-api[data]"` | as the base install | + Central's simulation plugins | ✓ `list[Run]` | Central, simulations |
+| `pip install nomad-python-api <your-plugin>` | as the base install | + your plugin's models | only if your plugin needs `runschema` | One Oasis plugin, nothing else |
 
-Without nomad-lab, `client.data` raises `MissingOptionalDependencyError` with the
-install command. nomad-lab is one package, so `[core]` installs its concepts too
-(`ELNSample`, `Workflow`, base sections); "core" means the SDK assumes nothing beyond the
-metamodel and the archive root, and Central's plugins are not installed.
+The base install depends on nomad-lab: the SDK's records inherit NOMAD's own models, and
+`client.rest` is generated from NOMAD's routes. nomad-lab is one package, so its concepts
+come too (`ELNSample`, `Workflow`, base sections). The SDK assumes nothing beyond the
+metamodel and the archive root, and Central's plugins are not installed. The `[core]`
+extra is now the same as the base install and is kept so existing install commands work.
 
 ## NOMAD Central { #central }
 

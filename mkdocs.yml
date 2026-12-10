@@ -64,6 +64,7 @@ nav:
               - Quick reference: user/data/quick-reference.md
               - Python API: user/data/api.md
               - REST API: user/data/rest.md
+      - REST client: user/rest/index.md
   - Developer:
       - Develop the SDK: dev/index.md
       - Develop for NOMAD Oasis: dev/oasis/index.md

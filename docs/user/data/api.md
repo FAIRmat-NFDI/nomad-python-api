@@ -1051,7 +1051,7 @@ Import from `nomad_python_api.exceptions`.
 | `PluginNotInstalledError` | `NomadError`, `AttributeError` | `plugins.<name>` (or a class name) for a plugin that is not installed; `plugin`, `fixes` |
 | `DataModelMismatchError` | `NomadError`, `TypeError` | The entry's data is not the expected class; `expected`, `actual` |
 | `ModelNotInstalledError` | `NomadError`, `AttributeError` | Typed access to data whose model is not available here; `where`, `model`, `attribute`, `fixes` |
-| `MissingOptionalDependencyError` | `NomadError`, `ImportError` | `client.data` without nomad-lab; install `[core]` or `[data]` |
+| `MissingOptionalDependencyError` | `NomadError`, `ImportError` | An optional package a feature needs is missing; the message names the install command |
 | `UntypedDataWarning` | `UserWarning` | Data of a class or archive section not installed locally; kept as a mapping |
 | `DeploymentVersionWarning` | `UserWarning` | The deployment runs another release of NOMAD or of a plugin you write with |
 

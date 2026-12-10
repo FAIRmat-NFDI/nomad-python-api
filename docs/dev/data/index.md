@@ -12,9 +12,8 @@ The base distribution depends only on HTTPX and Pydantic. Data support is option
 pip install "nomad-python-api[data]"
 ```
 
-The `data` extra pins `nomad-lab` and the Central schema packages supported by this
-release. `NomadClient.data` imports them lazily and raises
-`MissingOptionalDependencyError` with the install command when absent.
+The base package depends on `nomad-lab`; the `data` extra adds the Central schema
+packages supported by this release. `NomadClient.data` imports NOMAD lazily, on first use.
 
 ```mermaid
 flowchart TB

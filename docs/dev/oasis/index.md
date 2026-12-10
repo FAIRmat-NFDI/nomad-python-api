@@ -84,9 +84,9 @@ Review the fork's workflow and environment settings before enabling deployments.
 
 | Change | Where to work |
 | --- | --- |
-| Change the identity route or how its response maps to the account | `src/nomad_python_api/identity/_operations.py` and, if the returned model changes, `identity/_account.py`. |
-| Change directory lookups or group membership | `identity/_users.py` or `identity/_groups.py`. Keep the SDK field mapping beside the affected operation or model. |
-| Add a typed operation for a different resource | Add a feature package alongside `identity/`. Keep each route, transport inputs, and required scopes together, then attach the operation group through `_client.py`. |
+| Change the identity route or how its response maps to the account | `src/nomad_python_api/identity/directory.py` (`UserOperations`, `Account`). |
+| Change directory lookups or group membership | `identity/directory.py` (`UserOperations`, `GroupOperations`). Records inherit NOMAD's models; narrow a field in the record only when the Oasis returns a different shape. |
+| Add a typed operation for a different resource | Add a module alongside `datasets.py`. Build its operations with `rest.operation(key, name)` so the route and scopes come from the generated manifest, inherit records with `rest.record()`, then attach the group as a lazy property in `client.py`. For a route the Oasis adds, regenerate the manifest against the Oasis's nomad-lab. |
 | Update deployment binding or a shared HTTP rule | Review `src/nomad_python_api/_core/` and its security tests first. Changes here affect every feature using the pipeline. |
 | Change an example or the REST contract page | Update the feature's snippets under `tests/snippets/`, its public guide and REST reference under `docs/user/`, and its architecture notes under `docs/dev/`. |
 

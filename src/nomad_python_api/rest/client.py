@@ -162,7 +162,8 @@ class RestOperation:
                 if sink is None:
                     raise TypeError(f"{self.key} streams binary data: pass sink=<callable taking bytes>.")
                 return self._pipeline.stream(op, sink=sink, path_parameters=path_values, query=query or None,
-                                             json_body=send.get("json_body"), overall_timeout=timeout)
+                                             json_body=send.get("json_body"), overall_timeout=timeout,
+                                             max_bytes=options.get("max_response_bytes"))
             limit = options.get("max_response_bytes") or overrides.response_limit(self.key, op.method, op.path)
             data = self._pipeline.send(op, path_parameters=path_values, query=query or None,
                                        overall_timeout=timeout, max_response_bytes=limit, **send)

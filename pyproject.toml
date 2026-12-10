@@ -16,7 +16,7 @@ dependencies = [
 nomad-api = "nomad_python_api.cli:main"
 
 [project.optional-dependencies]
-# Foundation only: NOMAD's metamodel and archive root; users bring their own models.
+# Kept for existing install commands: nomad-lab is now a base dependency.
 core = [
     "nomad-lab==2.0.1",
 ]
