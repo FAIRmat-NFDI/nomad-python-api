@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ._data import Data
-    from ._origins import SchemaOrigin
+    from ._schema_arg import SchemaOrigin
 
 __all__ = ["CachedSchema", "CustomSchemas", "PluginScope", "Plugins", "custom_schemas", "plugins"]
 
@@ -197,7 +197,7 @@ def _load(path: Path) -> ModuleType | None:
 
 def cached_schemas(endpoint: str | None = None) -> list[CachedSchema]:
     """Every class of the cached schema modules (of one deployment, when ``endpoint`` is given)."""
-    from ._origins import origin_of
+    from ._schema_arg import origin_of
 
     folder = _cache_folder()
     if not folder.is_dir():

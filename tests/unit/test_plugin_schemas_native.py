@@ -1,5 +1,5 @@
 from nomad_python_api import NomadClient
-from nomad_python_api.data._plugins import installed_class, python_source, split_schema_url
+from nomad_python_api.data._metainfo import installed_class, python_source, split_schema_url
 from nomad_python_api.identity import BearerTokenCredential
 from runschema.calculation import Calculation
 

@@ -537,7 +537,7 @@ def test_enum_change_is_not_read_as_the_cached_class(client, cache):
 
 
 def test_cached_class_without_deployment_needs_schema(client, cache):
-    from nomad_python_api.data._origins import origin_of, register_schema_origin
+    from nomad_python_api.data._schema_arg import origin_of, register_schema_origin
 
     project, entry = _stored(client)
     client.data._origins.clear()
@@ -558,7 +558,7 @@ def test_stored_lab_package_class_is_recorded(client, tmp_path, monkeypatch):
     import json
 
     from nomad_python_api.data import _schemas
-    from nomad_python_api.data._origins import origin_for
+    from nomad_python_api.data._schema_arg import origin_for
 
     (tmp_path / "my_lab").mkdir()
     (tmp_path / "my_lab" / "__init__.py").write_text("", encoding="utf-8")

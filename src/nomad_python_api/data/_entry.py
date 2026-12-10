@@ -14,7 +14,7 @@ from nomad.metainfo.util import MSubSectionList
 
 from .._core.values import EntryLike
 from ..uploads import upload_id as _upload_id
-from ._references import Reference
+from .._core.values import Reference
 
 if TYPE_CHECKING:
     from ._workflow import WorkflowView
@@ -28,9 +28,9 @@ if TYPE_CHECKING:
     from nomad.datamodel.results import Results
     from nomad.metainfo import Package
 
-    from ._bindings import DataModelBinding
-    from ._schema_input import SchemaInput
-    from ._context import SectionContext
+    from ._schema_arg import DataModelBinding
+    from ._schema_arg import SchemaInput
+    from ._navigation import SectionContext
     from ._project import Project
     from ._workflow import WorkflowGraph
     from ._archive import ArchiveRoot, Section, SectionList
@@ -352,7 +352,7 @@ class Entry(_Bound, Generic[_DataT]):
         unsaved changes, raises ``SchemaBindingConflictError``: switching would detach the object
         you hold or lose the changes.
         """
-        from ._origins import origin_for
+        from ._schema_arg import origin_for
 
         if not isinstance(model, type) or not issubclass(model, MSection) or origin_for(self._data, model) is None:
             return
@@ -386,7 +386,7 @@ class Entry(_Bound, Generic[_DataT]):
             return self._data_as_model(model)
 
     def _data_as_model(self, model: Any) -> Any:
-        from ._bindings import DataModelBinding
+        from ._schema_arg import DataModelBinding
 
         binding = model if isinstance(model, DataModelBinding) else None
         expected_model = binding.model if binding is not None else model
@@ -574,7 +574,7 @@ def _checked(value: Any, schema: Any, where: str, entry: Entry | None = None) ->
     if schema is None:
         return value
     _refuse_untyped(value, where)
-    from ._bindings import DataModelBinding
+    from ._schema_arg import DataModelBinding
     from ._schema_arg import check_read
 
     if isinstance(schema, DataModelBinding):
@@ -589,7 +589,7 @@ def _matches_origin(value: MSection, model: type, data: Any) -> bool:
     The runtime object is NOMAD's class built from the project's schema file; the generated class
     is its local copy. Same file, different fields → ``SchemaMismatchError`` (regenerate).
     """
-    from ._origins import origin_for
+    from ._schema_arg import origin_for
 
     root = value.m_root()
     context = getattr(root, "m_context", None)
@@ -622,7 +622,7 @@ def _matches_origin(value: MSection, model: type, data: Any) -> bool:
 def _same_schema(data: Any, value: MSection, model: type) -> bool:
     """Is ``model`` (a class with an origin) another class for the stored schema ``value`` was read with?"""
     from ._identity import definition_fingerprint
-    from ._origins import origin_for
+    from ._schema_arg import origin_for
     from ._schemas import CUSTOM_REF
 
     origin = origin_for(data, model)
@@ -637,7 +637,7 @@ def _binding_conflict(entry: Entry, value: MSection, model: type, unsaved: bool)
     from ._schema_arg import stored_qualified
 
     from ._namespaces import cached_schemas
-    from ._origins import origin_for
+    from ._schema_arg import origin_for
 
     def name(cls: type) -> str:
         if origin_for(entry._data, cls) is None:

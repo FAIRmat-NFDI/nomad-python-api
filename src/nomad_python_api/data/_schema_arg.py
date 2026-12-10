@@ -5,8 +5,7 @@ a class from a generated module or written with ``project.schemas.create``, a pl
 class, a ``SchemaPackage``, an ``Entry``, a definition ID, a schema reference, a qualified name
 ``entry_id:<schema entry>.<Name>``, a dotted class name, a plugin scope (``plugins.zeiss_lab``),
 a ``DataModelBinding``, or ``"embed"``. This module turns each into the class to build or check
-with, and holds ``check_schema`` and the field comparison with the deployment's plugin classes.
-"""
+with, and holds ``check_schema`` and the field comparison with the deployment's plugin classes."""
 
 from __future__ import annotations
 
@@ -15,8 +14,15 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-
 from nomad.metainfo import MSection
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, Union
+import json
+from dataclasses import dataclass, field
+from hashlib import sha256
+from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import Any
+from weakref import WeakKeyDictionary
+
 
 if TYPE_CHECKING:
     from ._data import Data
@@ -24,7 +30,6 @@ if TYPE_CHECKING:
     from ._packages import SchemaPackage
     from ._project import Project
 
-__all__ = ["SchemaCheck", "SchemaCheckStatus", "check_schema"]
 
 DEFINITION_ID = re.compile(r"[a-f0-9]{40}")
 QUALIFIED = re.compile(r"^entry_id:(?P<entry>[A-Za-z0-9_-]+)\.(?P<name>[A-Za-z_][\w.]*)$")
@@ -174,9 +179,7 @@ def qualified_for_id(data: Data, definition_id: str) -> str | None:
 # ── writing ────────────────────────────────────────────────────────────────
 def for_create(project: Project, data: Any, schema: Any) -> tuple[type[MSection], Any]:
     """``(class to build/check with, schema package or None)`` for ``Entry.create(..., schema=...)``."""
-    from ._bindings import DataModelBinding
     from ._namespaces import PluginScope
-    from ._origins import origin_for
     from ._packages import SchemaPackage, schema_package
 
     facade = project._data
@@ -457,7 +460,6 @@ def _matches_fields(value: MSection, model: type[MSection], data: Data | None) -
 
     Same fields → accepted. Same name, other fields → ``SchemaMismatchError`` with the differences.
     """
-    from ._origins import origin_for
     from ._schemas import _field_differences
 
     if origin_for(data, model) is not None or value.m_def.name != model.m_def.name:
@@ -482,7 +484,6 @@ def check_schema(data: Data, cls: type[MSection], source: Any = None) -> SchemaC
     qualified name, a class); omitted, it is the class's recorded origin, or, for a plugin
     class, the deployment's definition.
     """
-    from ._origins import origin_for
     from ._schemas import _field_differences
 
     if not is_section_class(cls):
@@ -519,3 +520,147 @@ def check_schema(data: Data, cls: type[MSection], source: Any = None) -> SchemaC
         if definition_fingerprint(cls) != definition_fingerprint(stored):
             problems = structure_differences(cls, stored)
     return SchemaCheck.compared(problems, str(label))
+
+
+if TYPE_CHECKING:
+    from nomad.metainfo import MSection
+
+    from ._entry import Entry
+    from ._namespaces import PluginScope
+    from ._packages import SchemaPackage
+
+
+SchemaInput: TypeAlias = Union[
+    "type[MSection]",           # a class: nomad-lab's, a plugin's, yours, or from a generated/cached module
+    "DataModelBinding[Any]",    # a generated binding
+    "SchemaPackage",            # a stored schema file (client.data.schema_package(...))
+    "Entry[Any]",               # the schema file's entry, or an entry that uses the schema
+    "PluginScope",              # client.data.plugins.<name>: "a class of this plugin"
+    Literal["embed"],           # writing only: put the class into the entry's own file
+    str,                        # a definition ID, "entry_id:<schema entry>.<Name>", a reference, a class name
+]
+
+
+if TYPE_CHECKING:
+    from ._entry import Entry
+
+_DataT = TypeVar("_DataT", bound=MSection, covariant=True)
+
+
+@dataclass(frozen=True, slots=True)
+class DataModelBinding(Generic[_DataT]):
+    """An explicitly injected native model for an entry's ``archive.data``.
+
+    Generated schema modules can create a locally distinct Metainfo class for the
+    same qualified definition as a project schema processed by NOMAD. A binding
+    therefore records the qualified definition as its wire identity; passing a
+    class directly to ``data_as_model`` keeps the stricter ``isinstance`` gate.
+    """
+
+    model: type[_DataT]
+    _fingerprint: str = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.model, type) or not issubclass(self.model, MSection):
+            raise TypeError("model must be a native NOMAD MSection class.")
+        object.__setattr__(self, "_fingerprint", _definition_fingerprint(self.model))
+
+    def bind(self, entry: Entry) -> _DataT:
+        """Validate and return the entry's unchanged native ``data`` section."""
+        return entry.data_as_model(self)
+
+    @property
+    def definition_name(self) -> str:
+        """The qualified Metainfo identity expected from the deployment."""
+        return self.model.m_def.qualified_name()
+
+    def matches_definition(self, model: type[MSection]) -> bool:
+        """Whether another native class has the same stable Metainfo shape."""
+        return (
+            model.m_def.qualified_name() == self.definition_name
+            and _definition_fingerprint(model) == self._fingerprint
+        )
+
+
+def _definition_fingerprint(model: type[MSection]) -> str:
+    definition = model.m_def
+    quantities = {
+        name: {
+            "type": str(quantity.type),
+            "unit": str(quantity.unit) if quantity.unit is not None else None,
+            "shape": list(quantity.shape or []),
+        }
+        for name, quantity in definition.all_quantities.items()
+    }
+    subsections = {
+        name: {
+            "target": subsection.sub_section.qualified_name(),
+            "repeats": subsection.repeats,
+        }
+        for name, subsection in definition.all_sub_sections.items()
+    }
+    bases = [base.qualified_name() for base in definition.base_sections]
+    payload = json.dumps(
+        {"bases": bases, "quantities": quantities, "subsections": subsections},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+
+
+
+
+@dataclass(frozen=True)
+class SchemaOrigin:
+    """The schema file a generated class was made from, on one deployment."""
+
+    name: str                           # the section's name in the file
+    upload_id: str                      # the project holding the schema file
+    path: str                           # the schema file in that project
+    schema_entry_id: str | None = None  # NOMAD indexes the class as "entry_id:<this>.<name>"
+    definition_id: str | None = None    # NOMAD's ID of the definition, when known (pins the version)
+    endpoint: str | None = None         # the deployment's API URL
+
+    @property
+    def qualified_name(self) -> str | None:
+        """The name NOMAD's search index uses for this class (``section_defs.definition_qualified_name``)."""
+        return f"entry_id:{self.schema_entry_id}.{self.name}" if self.schema_entry_id else None
+
+
+_ORIGINS: WeakKeyDictionary[type, SchemaOrigin] = WeakKeyDictionary()
+
+
+def register_schema_origin(cls: type, **origin: Any) -> None:
+    """Record where a generated class came from (called by generated modules)."""
+    _ORIGINS[cls] = SchemaOrigin(**origin)
+
+
+def origin_for(data: Any, cls: Any) -> SchemaOrigin | None:
+    """The origin that applies on ``data``'s deployment.
+
+    Classes stored with ``project.schemas.create`` are recorded per client; a generated
+    module's origin applies only on the deployment it was generated from.
+    """
+    if data is not None:
+        try:
+            found = data._origins.get(cls)
+        except (AttributeError, TypeError):
+            found = None
+        if found is not None:
+            return found
+    origin = origin_of(cls)
+    if origin is None or data is None or not origin.endpoint:
+        return origin
+    return origin if origin.endpoint.rstrip("/") == data.endpoint.rstrip("/") else None
+
+
+def origin_of(cls: Any) -> SchemaOrigin | None:
+    """The recorded origin of a generated class, or None."""
+    try:
+        return _ORIGINS.get(cls)
+    except TypeError:
+        return None
+
+__all__ = ["DataModelBinding", "SchemaCheck", "SchemaCheckStatus", "SchemaInput", "SchemaOrigin", "check_schema", "origin_for", "origin_of", "register_schema_origin"]

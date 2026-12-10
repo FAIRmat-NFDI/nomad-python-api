@@ -2,8 +2,7 @@
 
 The SDK never imports a module named by server data.  Known Central schema
 packages are initialized explicitly and Oasis classes become available after
-their installed plugin package has registered them with NOMAD Metainfo.
-"""
+their installed plugin package has registered them with NOMAD Metainfo."""
 
 from __future__ import annotations
 
@@ -11,15 +10,15 @@ import sys
 from datetime import datetime
 from functools import lru_cache
 from typing import Any
-
 import numpy as np
 from nomad.metainfo import MEnum, MSection, Package
 from nomad.metainfo import Quantity as QuantityDefinition
 from nomad.metainfo import Section as SectionDefinition
 from nomad.metainfo import SubSection as SubSectionDefinition
-
 from .._describe import Description, Row
 from ..units import registry
+import re
+
 
 _SHORT_NAME_ROOTS = ("runschema", "simulationworkflowschema", "nomad_simulations")
 _SUPPORTED_MODULE_ROOTS = ("nomad.datamodel", *_SHORT_NAME_ROOTS)
@@ -258,21 +257,6 @@ def describe_section(
     )
 
 
-__all__ = [
-    "QuantityDefinition",
-    "SectionDefinition",
-    "SubSectionDefinition",
-    "base_names",
-    "convert_value",
-    "definition_of",
-    "describe_quantity",
-    "describe_section",
-    "quantity_kind",
-    "quantity_values",
-    "section_class",
-    "sub_definition",
-    "sub_kind",
-]
 
 
 def resolve_definition_proxies(package: Any) -> Any:
@@ -302,3 +286,40 @@ def resolve_definition_proxies(package: Any) -> Any:
             if sub.sub_section is not None:
                 sub.sub_section = resolved(sub.sub_section)
     return package
+
+
+_SCHEMA_URL = re.compile(r"/schemas/(?P<name>[^/@]+)(?:@(?P<id>[a-f0-9]+))?$")
+
+
+def split_schema_url(url: str) -> tuple[str, str | None]:
+    """Return the qualified name and optional definition ID from a schema URL."""
+    match = _SCHEMA_URL.search(url or "")
+    if match:
+        return match["name"], match["id"]
+    name, _, definition_id = (url or "").partition("@")
+    return name, definition_id or None
+
+
+def installed_class(name: Any) -> type | None:
+    """The locally installed class for a qualified name or schema URL, or ``None``.
+
+    Deliberately uncached here: ``section_class`` caches per registry state, so a
+    plugin imported later in the session is found on the next lookup.
+    """
+    if not isinstance(name, str) or not name:
+        return None
+    return section_class(split_schema_url(name)[0])
+
+
+def python_source(classes: list[type], *, title: str) -> str:
+    """Return explicit imports for native classes already installed locally.
+
+    This intentionally does not synthesize classes from deployment JSON Schema.
+    Oasis users install the matching plugin distribution and import its classes.
+    """
+    lines = [f'"""{title}"""', ""]
+    for cls in sorted(set(classes), key=lambda item: (item.__module__, item.__name__)):
+        lines.append(f"from {cls.__module__} import {cls.__name__}")
+    return "\n".join(lines) + "\n"
+
+__all__ = ["QuantityDefinition", "SectionDefinition", "SubSectionDefinition", "base_names", "convert_value", "definition_of", "describe_quantity", "describe_section", "installed_class", "python_source", "quantity_kind", "quantity_values", "section_class", "split_schema_url", "sub_definition", "sub_kind"]

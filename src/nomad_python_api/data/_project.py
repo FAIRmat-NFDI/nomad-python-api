@@ -10,7 +10,7 @@ from nomad.metainfo import MSection
 
 from .._core.values import UploadLike
 from ..uploads import Upload
-from ._references import Reference
+from .._core.values import Reference
 
 if TYPE_CHECKING:
     from ._workflow import WorkflowOverview
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from ..ownership import BoundOwnershipTransferOperations
     from ._admin import Dataset, Members
     from ._schemas import ProjectSchemas
-    from ._schema_input import SchemaInput
+    from ._schema_arg import SchemaInput
     from ._archive import Section
     from ._query import EntryQuery
     from ._files import RawDir, RawFile

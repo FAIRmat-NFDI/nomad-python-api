@@ -166,7 +166,7 @@ class SchemaRegistry:
         loaded = _loaded_reference(cls, relative_to)
         if loaded is not None:
             return loaded
-        from ._origins import origin_for
+        from ._schema_arg import origin_for
 
         origin = origin_for(self._data, cls)        # your class, read as the stored schema it stands for
         package = self.package(origin.upload_id, origin.path) if origin is not None else None
@@ -315,7 +315,7 @@ def _record_origins(project: Project, classes: Sequence[type[MSection]], path: s
     here but not on the deployment): data written with it then refers to the stored file. Classes of
     nomad-lab and of NOMAD plugins are not: the deployment finds them by name, and they keep doing so.
     """
-    from ._origins import SchemaOrigin
+    from ._schema_arg import SchemaOrigin
 
     for cls in classes:
         if _upstream(cls):
@@ -672,7 +672,7 @@ def _as_stored(local: MSection, stored_cls: type[MSection], data: Any = None) ->
 
 def _references_known(local: MSection, data: Any) -> bool:
     """Every nested section has the class its subsection declares, or one whose stored file is known."""
-    from ._origins import origin_for
+    from ._schema_arg import origin_for
 
     for current in local.m_all_contents():
         declared = current.m_parent_sub_section.sub_section.m_resolved() if current.m_parent_sub_section else None

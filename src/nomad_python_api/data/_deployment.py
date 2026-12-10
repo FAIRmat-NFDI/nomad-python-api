@@ -185,14 +185,14 @@ class SchemaPlugin(EntryPoint):
         One search aggregation (``entries:read``). Only classes installed locally are
         returned; install the plugin's distribution to get the others.
         """
-        from ._plugins import installed_class
+        from ._metainfo import installed_class
 
         found = [installed_class(name) for name in self._counts(size)]
         return [cls for cls in found if cls is not None]
 
     def section(self, name: str) -> type:
         """One class of this package, by its name (``XPSMeasurement``) or full name."""
-        from ._plugins import installed_class
+        from ._metainfo import installed_class
 
         if "." in name:
             cls = installed_class(name)
@@ -232,7 +232,7 @@ class SchemaPlugin(EntryPoint):
         the plugin distribution installed locally; it never generates class bodies
         from the deployment's JSON Schema.
         """
-        from ._plugins import python_source
+        from ._metainfo import python_source
 
         title = (f"schemas.py for the {self.name} schema package ({self.module}).\n\n"
                  f"Read from {self._deployment.endpoint} by the NOMAD Python SDK; edit as you need.")

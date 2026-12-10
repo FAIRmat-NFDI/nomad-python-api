@@ -4,7 +4,7 @@ from nomad.metainfo import MSection
 from runschema.calculation import Calculation
 
 from nomad_python_api.data import Schema
-from nomad_python_api.data._plugins import python_source
+from nomad_python_api.data._metainfo import python_source
 
 
 def test_installed_plugin_class(client, capsys):

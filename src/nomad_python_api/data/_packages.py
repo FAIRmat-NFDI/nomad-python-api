@@ -173,7 +173,7 @@ class SchemaPackage(_Bound):
         are downloaded, never code. Returns the written paths.
         """
         from ..schema_tools import generate_schema_bundle, schema_cache_dir
-        from ._origins import SchemaOrigin
+        from ._schema_arg import SchemaOrigin
 
         package = self._package()
         names = package.names()
@@ -287,7 +287,7 @@ def schema_package(data: Data, source: Any, *, path: str | None = None) -> Schem
     """The schema package behind any starting point: an ID, a project file, an entry, or a reference."""
     from ._entry import Entry
     from ._files import RawFile
-    from ._origins import origin_for
+    from ._schema_arg import origin_for
     from ._project import Project
     from ._schemas import CUSTOM_REF
     from ._untyped import UntypedSection
@@ -385,7 +385,7 @@ class Schema(_Bound):
     @property
     def definition_id(self) -> str | None:
         """NOMAD's ID of the definition, from the JSON Schema's ``$id``."""
-        from ._plugins import split_schema_url
+        from ._metainfo import split_schema_url
 
         return split_schema_url(str(self.json_schema().get("$id") or ""))[1]
 

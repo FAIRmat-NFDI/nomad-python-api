@@ -320,7 +320,7 @@ def _indexed_condition(data: Data, definition: Any) -> dict[str, Any] | None:
     NOMAD names such classes ``entry_id:<schema entry>.<Section>`` in ``section_defs``; a class
     from a generated module with a pinned ``definition_id`` is searched by that ID.
     """
-    from ._origins import origin_for
+    from ._schema_arg import origin_for
     from ._schemas import CUSTOM_REF
 
     cls = definition.section_cls if isinstance(definition, SectionDefinition) else definition

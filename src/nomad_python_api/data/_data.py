@@ -14,10 +14,10 @@ from .._core.values import EntryLike, UploadLike
 from ..entries import entry_id as _entry_id
 from ..uploads import Upload
 from ..uploads import upload_id as _upload_id
-from ._references import Reference
+from .._core.values import Reference
 
 if TYPE_CHECKING:
-    from ._context import SectionLocator
+    from ._navigation import SectionLocator
     from os import PathLike as _PathLike
 
     from pathlib import Path
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from ._admin import Datasets
     from ._deployment import Deployment
     from ._schema_arg import SchemaCheck
-    from ._schema_input import SchemaInput
+    from ._schema_arg import SchemaInput
     from ._archive import Section, SectionList
     from ._query import EntryQuery
     from ._navigation import ReferenceTo, SectionContext
@@ -230,7 +230,7 @@ class Data:
         ``nomad:/uploads/UP1`` gives a project, ``…/archive/E1`` an entry, and
         ``…/archive/E1#/run/0/system/1`` that section of the entry's archive.
         """
-        from ._context import SectionLocator
+        from ._navigation import SectionLocator
         from ._workflow import LinkView
 
         if isinstance(reference, MProxy):
@@ -261,7 +261,7 @@ class Data:
 
     def locator(self, value: object) -> SectionLocator:
         """Return a safe, serializable locator for a native archive section."""
-        from ._context import locator_for
+        from ._navigation import locator_for
 
         locator = locator_for(value)
         if locator.identity.deployment.rstrip("/") != self.endpoint.rstrip("/"):
@@ -270,7 +270,7 @@ class Data:
 
     def entries_referencing(self, value: object, *, owner: str = "visible") -> EntryQuery:
         """Find entries whose archives reference a native section or locator."""
-        from ._context import locator_for
+        from ._navigation import locator_for
         from ._query import Entries, F
 
         locator = locator_for(value)
