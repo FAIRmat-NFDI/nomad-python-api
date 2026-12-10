@@ -13,7 +13,7 @@ import pytest
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient, Scope
-from nomad_python_api._core._operation import Operation
+from nomad_python_api._core.http import Operation
 from nomad_python_api.exceptions import (
     DataWriteOutcomeUnknownError, InvalidResponseError, ScopeNotAllowedError, TransportError,
 )

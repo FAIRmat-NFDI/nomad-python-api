@@ -1,19 +1,27 @@
+"""HTTP plumbing shared by every operation: endpoint and network settings, the transport, operations, and the request pipeline that applies credential, scope, retry, and size rules."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, fields
+from sys import float_info
+from threading import TIMEOUT_MAX
+from urllib.parse import urlsplit
+import httpx
+import ssl
+from os import PathLike
+from types import TracebackType
+from dataclasses import dataclass
+from .._scopes import Scope
 import json
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from os import PathLike
 from random import uniform
 from time import monotonic, sleep
 from typing import IO, Protocol
 from urllib.parse import quote
-
-import httpx
 from httpx import Client as _HTTPClient
-
-from .._network import ConnectionLimits, NetworkTimeouts, RetryPolicy
-from .._scopes import Scope
 from ..exceptions import (
     AuthorizationError,
     ClientAuthenticationError,
@@ -25,9 +33,202 @@ from ..exceptions import (
     ScopeNotGrantedError,
     TransportError,
 )
-from ._endpoint import normalize_endpoint
-from ._operation import Operation
-from ._transport import NomadTransport, _BorrowedTransport, _httpx_limits, _tls
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConnectionLimits:
+    """Bound the client's connection pool and idle connection reuse."""
+
+    max_connections: int = 10
+    max_keepalive_connections: int = 5
+    keepalive_expiry: float = 5.0
+
+    def __post_init__(self) -> None:
+        if type(self.max_connections) is not int or self.max_connections < 1:
+            raise ValueError("max_connections must be a positive integer.")
+        if type(self.max_keepalive_connections) is not int or self.max_keepalive_connections < 0:
+            raise ValueError("max_keepalive_connections must be a nonnegative integer.")
+        _validate_seconds("keepalive_expiry", self.keepalive_expiry, allow_zero=True)
+
+
+@dataclass(frozen=True, kw_only=True)
+class NetworkTimeouts:
+    """Set timeouts in seconds for the individual API network phases."""
+
+    connect: float = 5.0
+    pool: float = 10.0
+    read: float = 10.0
+    write: float = 10.0
+
+    def __post_init__(self) -> None:
+        for setting in fields(self):
+            value = getattr(self, setting.name)
+            _validate_seconds(setting.name, value)
+            if value > TIMEOUT_MAX:
+                raise ValueError(f"{setting.name} must not exceed the runtime timeout limit ({TIMEOUT_MAX:g} s).")
+
+
+@dataclass(frozen=True, kw_only=True)
+class RetryPolicy:
+    """Bound retries for operations explicitly declared safe to replay.
+
+    ``max_attempts`` includes the first request. Mutating operations are never
+    retried, regardless of this policy.
+    """
+
+    max_attempts: int = 2
+    backoff_factor: float = 0.25
+    max_backoff: float = 2.0
+    jitter: float = 0.1
+    retry_after_limit: float = 10.0
+    status_codes: frozenset[int] = frozenset({408, 429, 500, 502, 503, 504})
+
+    def __post_init__(self) -> None:
+        if type(self.max_attempts) is not int or self.max_attempts < 1:
+            raise ValueError("max_attempts must be a positive integer.")
+        for name in ("backoff_factor", "max_backoff", "jitter", "retry_after_limit"):
+            _validate_seconds(name, getattr(self, name), allow_zero=True)
+        if self.backoff_factor > self.max_backoff:
+            raise ValueError("backoff_factor must not exceed max_backoff.")
+        if any(type(code) is not int or not 400 <= code <= 599 for code in self.status_codes):
+            raise ValueError("status_codes must contain HTTP error status integers from 400 to 599.")
+
+
+def _validate_seconds(name: str, value: float, *, allow_zero: bool = False) -> None:
+    if (
+        type(value) not in (int, float)
+        or not (0 <= value <= float_info.max)
+        or (value == 0 and not allow_zero)
+    ):
+        bound = "nonnegative" if allow_zero else "positive"
+        raise ValueError(f"{name} must be a finite {bound} number of seconds.")
+
+
+_PRODUCTION = "https://nomad-lab.eu/prod/v1/api/v1"
+
+
+def normalize_endpoint(endpoint: str) -> str:
+    """Normalize a deployment's complete HTTPS API base URL."""
+    if endpoint == "prod":
+        return _PRODUCTION
+    message = "Use 'prod' or a complete HTTPS NOMAD API base URL."
+    if any(
+        character in "?#\\" or character.isspace() or not character.isprintable()
+        for character in endpoint
+    ):
+        raise ValueError(message)
+    try:
+        parsed = urlsplit(endpoint)
+        port = parsed.port
+        url = httpx.URL(endpoint)
+    except (ValueError, httpx.InvalidURL):
+        raise ValueError(message) from None
+    path = parsed.path.rstrip("/")
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or "@" in parsed.netloc
+        or port == 0
+        or not path.endswith("/api/v1")
+        or {".", ".."}.intersection(path.split("/"))
+        or "%" in path
+    ):
+        raise ValueError(message)
+    return str(url).rstrip("/")
+
+
+class NomadTransport:
+    """Own a connection pool that several NOMAD clients can borrow."""
+
+    def __init__(
+        self,
+        *,
+        pool_limits: ConnectionLimits | None = None,
+        ca_bundle: str | PathLike[str] | None = None,
+    ) -> None:
+        self._http = httpx.HTTPTransport(
+            limits=_httpx_limits(pool_limits), verify=_tls(ca_bundle), trust_env=False,
+        )
+        self._closed = False
+
+    @property
+    def is_closed(self) -> bool:
+        """Whether this pool has been closed."""
+        return self._closed
+
+    def close(self) -> None:
+        """Close the pool after the clients using it have finished."""
+        if not self._closed:
+            self._closed = True
+            self._http.close()
+
+    def __enter__(self) -> NomadTransport:
+        if self.is_closed:
+            raise RuntimeError("The NOMAD transport is closed.")
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+class _BorrowedTransport(httpx.BaseTransport):
+    def __init__(self, transport: NomadTransport) -> None:
+        self._transport = transport
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if self._transport.is_closed:
+            raise RuntimeError("The NOMAD transport is closed.")
+        return self._transport._http.handle_request(request)
+
+
+def _httpx_limits(limits: ConnectionLimits | None) -> httpx.Limits:
+    if limits is None:
+        limits = ConnectionLimits()
+    if not isinstance(limits, ConnectionLimits):
+        raise TypeError("pool_limits must be a ConnectionLimits instance.")
+    return httpx.Limits(
+        max_connections=limits.max_connections,
+        max_keepalive_connections=min(limits.max_keepalive_connections, limits.max_connections),
+        keepalive_expiry=limits.keepalive_expiry,
+    )
+
+
+def _tls(ca_bundle: str | PathLike[str] | None) -> bool | ssl.SSLContext:
+    return True if ca_bundle is None else ssl.create_default_context(cafile=str(ca_bundle))
+
+
+@dataclass(frozen=True)
+class OperationInfo:
+    """Description and required scopes of an SDK operation."""
+
+    name: str
+    description: str
+    required_scopes: frozenset[Scope]
+
+
+@dataclass(frozen=True)
+class Operation:
+    """The private REST contract behind an SDK operation."""
+
+    info: OperationInfo
+    method: str
+    path: str
+    success_status: int = 200
+    # ``None`` means GET is replay-safe and every other method is not. Safe
+    # read-only POST operations opt in explicitly.
+    retryable: bool | None = None
+    # Path parameters that carry a validated file path; "/" stays literal between encoded segments.
+    file_path_parameters: frozenset[str] = frozenset()
+
+    @property
+    def can_retry(self) -> bool:
+        return self.method == "GET" if self.retryable is None else self.retryable
+
 
 _MAX_RESPONSE_BYTES = 256 * 1024
 _CHUNK = 64 * 1024

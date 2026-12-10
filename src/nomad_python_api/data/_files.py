@@ -7,7 +7,7 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._core._paths import upload_path
+from .._core.values import upload_path
 from ..raw._models import RawDirElement, RawFileInfo
 from ._data import _Bound
 

@@ -9,6 +9,7 @@ import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client
 from nomad_python_api import NomadClient
 from nomad_python_api.data import Deployment, Entry, Project, Schema
 from nomad_python_api.identity import BearerTokenCredential
+from fake_nomad import nomad_info
 
 N_ENTRIES = 45
 ARCHIVE = {"run": [{"program": {"name": "VASP"}, "calculation": [{"n_scf_iterations": 7}]}]}
@@ -37,7 +38,7 @@ def server(nomad_http):
             return httpx.Response(200, json={"entry_id": entry_id, "data": {
                 "entry_id": entry_id, "upload_id": "UP1", "archive": ARCHIVE}})
         if path == "/info":
-            return httpx.Response(200, json={"version": "2.0.1", "deployment": "lab"})
+            return httpx.Response(200, json=nomad_info(deployment="lab"))
         if path == f"/schemas/{CALC}":
             return httpx.Response(200, json={"$id": f"https://x/schemas/{CALC}@{'a' * 40}"})
         return httpx.Response(404, json={"detail": "not found"})

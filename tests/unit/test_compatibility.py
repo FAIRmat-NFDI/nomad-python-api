@@ -11,8 +11,9 @@ from nomad_python_api.data import Compatibility, Entry
 from nomad_python_api.data import _compat
 from nomad_python_api.exceptions import DeploymentVersionWarning, UntypedDataWarning
 from nomad_python_api.identity import BearerTokenCredential
+from fake_nomad import nomad_info
 
-INFO = {
+INFO = nomad_info(**{
     "version": "2.0.1", "deployment": "lab-oasis", "oasis": True,
     "plugin_entry_points": [{"id": "hu_lab.schema_packages:xps", "entry_point_type": "schema_package",
                              "name": "SurfaceLabXPS", "plugin_package": "hu_lab"},
@@ -23,7 +24,7 @@ INFO = {
     "plugin_packages": [{"name": "hu_lab", "version": "0.3.0", "entry_points": ["hu_lab.schema_packages:xps"]},
                         {"name": "runschema", "version": "1.1.2", "entry_points": ["runschema:run_schema"]},
                         {"name": "electronicparsers", "version": "1.0.0", "entry_points": ["electronicparsers:vasp"]}],
-}
+})
 XPS = {"data": {"m_def": "hu_lab.schema_packages.xps.XPSMeasurement", "lab_id": "XPS-03"}}
 
 

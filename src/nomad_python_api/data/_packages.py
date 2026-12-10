@@ -18,7 +18,7 @@ from .._describe import Description, Row, read_ago
 from ._data import _Bound, _data_for
 
 if TYPE_CHECKING:
-    from .._client import NomadClient
+    from ..client import NomadClient
     from ..metainfo import PackageDefinitionResponse
     from ._data import Data
     from ._entry import Entry

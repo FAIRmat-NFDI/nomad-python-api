@@ -72,7 +72,7 @@ def _add_connection_options(parser: Any) -> None:
 def _client(options: argparse.Namespace, *, anonymous: bool = False) -> Any:
     """A client with the token from the environment; without one, anonymous when ``anonymous`` allows it."""
     from . import NomadClient
-    from ._core._endpoint import _PRODUCTION
+    from ._core.http import _PRODUCTION
     from .identity import AnonymousCredential, BearerTokenCredential
 
     token = os.environ.get(options.token_env, "").strip()

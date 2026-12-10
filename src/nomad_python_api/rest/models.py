@@ -63,3 +63,24 @@ def _adapter(tree_json: str) -> TypeAdapter[Any]:
 def parse(tree: object, data: object) -> Any:
     """Validate ``data`` against the manifest type ``tree`` (raises ``pydantic.ValidationError``)."""
     return _adapter(json.dumps(tree, sort_keys=True)).validate_python(data)
+
+
+_RECORD = ConfigDict(extra="ignore", hide_input_in_errors=True, frozen=True)
+
+
+def record(ref: str, *, hidden: frozenset[str] | set[str] = frozenset()) -> Any:
+    """Base class for an SDK record type: NOMAD's model at ``ref``, inherited, read tolerantly and frozen.
+
+    Subclasses add behaviour (methods, properties, client links). They may narrow a field's type
+    where NOMAD's declaration is too loose; that is the only kind of field they declare. ``hidden``
+    fields (user IDs, emails) stay out of ``repr``.
+    """
+    base = nomad_model(ref)
+    secret = frozenset(hidden)
+
+    def __repr_args__(self: BaseModel) -> Any:
+        return [(k, v) for k, v in super(cls, self).__repr_args__() if k not in secret]
+
+    cls = type(base.__name__, (base,), {"model_config": _RECORD, "__module__": __name__,
+                                        "__qualname__": base.__qualname__, "__repr_args__": __repr_args__})
+    return cls

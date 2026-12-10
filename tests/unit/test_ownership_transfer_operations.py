@@ -68,7 +68,7 @@ def test_create_accept_and_cancel_with_object_and_rest_inputs(client, nomad_http
     }
 
     accepted = transfer.accept()
-    assert accepted.resource.owner_id == "target-user"
+    assert accepted.resource.owner == "target-user"
     assert accepted.resource.ownership_transfers.get(state="pending") == []
 
     cancelled = client.ownership_transfers.cancel({
@@ -190,7 +190,7 @@ def test_detached_models_cannot_chain():
     from nomad_python_api.identity import Group
 
     transfer = OwnershipTransfer.model_validate(_TRANSFER)
-    group = Group(group_id="group-1", owner_id="source-user")
+    group = Group(group_id="group-1", owner="source-user")
     with pytest.raises(RuntimeError, match="not bound"):
         transfer.accept()
     with pytest.raises(RuntimeError, match="not bound"):

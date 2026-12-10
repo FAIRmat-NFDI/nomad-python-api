@@ -6,7 +6,7 @@ import pytest
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient, units
-from nomad_python_api._core._typed import archive_required, metadata_required, order_value, query_value
+from nomad_python_api._core.values import archive_required, metadata_required, order_value, query_value
 from nomad_python_api.data import A, Entries, Entry, F, Selection
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.metainfo import PackageDefinitionResponse

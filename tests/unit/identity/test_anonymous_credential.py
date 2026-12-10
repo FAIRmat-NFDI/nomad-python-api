@@ -7,6 +7,7 @@ import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client
 from nomad_python_api import NomadClient
 from nomad_python_api.exceptions import ClientAuthenticationError, CredentialEndpointMismatchError
 from nomad_python_api.identity import AnonymousCredential
+from fake_nomad import nomad_info
 
 
 def test_anonymous_requests_carry_no_authorization(nomad_http):
@@ -15,7 +16,7 @@ def test_anonymous_requests_carry_no_authorization(nomad_http):
     def respond(request):
         seen.append(request.headers.get("Authorization"))
         if request.url.path.endswith("/info"):
-            return httpx.Response(200, json={"version": "2.0.1"})
+            return httpx.Response(200, json=nomad_info())
         return httpx.Response(401, json={"detail": "login required"})
 
     nomad_http.respond = respond

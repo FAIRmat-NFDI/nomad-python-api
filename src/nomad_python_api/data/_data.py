@@ -10,7 +10,7 @@ from weakref import WeakKeyDictionary, WeakValueDictionary
 
 from nomad.metainfo import MProxy, MSection
 
-from .._core._ids import EntryLike, UploadLike
+from .._core.values import EntryLike, UploadLike
 from ..entries._operations import entry_id as _entry_id
 from ..uploads._models import Upload
 from ..uploads._operations import upload_id as _upload_id
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     from pathlib import Path
 
-    from .._client import NomadClient
+    from ..client import NomadClient
     from ._admin import Datasets
     from ._deployment import Deployment
     from ._schema_arg import SchemaCheck

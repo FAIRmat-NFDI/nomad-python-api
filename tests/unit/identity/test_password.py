@@ -13,7 +13,8 @@ from nomad_python_api.exceptions import (
     PasswordAuthenticationError,
     ScopeNotAllowedError,
 )
-from nomad_python_api.identity import PasswordCredential, _token
+from nomad_python_api.identity import PasswordCredential
+from nomad_python_api.identity import credentials as _token
 
 CENTRAL = "https://nomad-lab.eu/prod/v1/api/v1"
 OASIS = "https://oasis.example.edu/nomad-oasis/api/v1"

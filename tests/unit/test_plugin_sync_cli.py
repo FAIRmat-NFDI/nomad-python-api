@@ -13,8 +13,9 @@ from nomad_python_api.data import _compat
 from nomad_python_api.data._untyped import untyped
 from nomad_python_api.exceptions import ModelNotInstalledError
 from nomad_python_api.identity import BearerTokenCredential
+from fake_nomad import nomad_info
 
-INFO = {
+INFO = nomad_info(**{
     "version": "2.0.1", "deployment": "lab-oasis", "oasis": True,
     "plugin_entry_points": [
         {"id": "hu_lab.schema_packages:xps", "entry_point_type": "schema_package", "plugin_package": "hu_lab"},
@@ -30,7 +31,7 @@ INFO = {
         {"name": "runschema", "version": "1.1.2", "entry_points": ["runschema:run_schema"]},
         {"name": "nomad_simulations", "version": "0.10.0", "entry_points": ["nomad_simulations.schema_packages:simulations"]},
     ],
-}
+})
 
 
 @pytest.fixture

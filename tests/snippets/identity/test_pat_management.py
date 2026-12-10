@@ -226,14 +226,14 @@ def test_filtering_and_resume(deployment):
         # Start from the first page with a fixed filter.
         listing = client.identity.pats.list(state="active", page_size=20)
         first_page = next(listing.by_page())
-        for pat in first_page.items:
+        for pat in first_page.data:
             print(pat.name)
 
         # Save this cursor only after processing the whole page.
         checkpoint = first_page.next_cursor
         if checkpoint is not None:
             for page in listing.by_page(continuation_token=checkpoint):
-                for pat in page.items:
+                for pat in page.data:
                     print(pat.name)
     # --8<-- [end:pat_pages]
     assert deployment[-1].url.params["page_after_value"] == "opaque-cursor"

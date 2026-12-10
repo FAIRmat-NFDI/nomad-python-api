@@ -726,20 +726,23 @@ nonnegative integer, `order_by` is a sort field, and `order` accepts
 | `GroupList.filter(**filters)` | `group_id`, `user_id`, or `search_terms`. | New lazy `GroupList`. | `ValueError` for invalid or conflicting filters. |
 | `GroupList.by_page(continuation_token=None)` | Optional opaque cursor string. | Iterator of `GroupPage`. | `ValueError` for incompatible resume options or if `limit` is set. Request and response errors occur during iteration. |
 
-`GroupPage.items` is a tuple of groups. `pagination` is
+`GroupPage.data` is a tuple of groups. `GroupPage` inherits NOMAD's `UserGroupResponse`. `pagination` is
 `GroupPagination | None` and uses the same fields as [PAT pagination](#pat-pagination).
 `next_cursor` is the optional continuation string from that metadata.
 Offset-based resume uses the server's current sorted results.
 
 #### Group and GroupMember models
 
+`Group` inherits NOMAD's `UserGroup` model and `GroupMember` inherits NOMAD's `UserGroupMember`,
+so the field names are NOMAD's own.
+
 | Model | Field | Type and availability |
 | --- | --- | --- |
-| `Group` | `group_id`, `owner_id` | Required strings. |
-| `Group` | `name` | String. Defaults to `"Default Group Name"` when omitted. |
+| `Group` | `group_id`, `owner` | Required strings. `owner` is the owner's user ID. |
+| `Group` | `group_name` | String. Defaults to `"Default Group Name"` when omitted. |
 | `Group` | `description` | Optional string. |
-| `Group` | `member_ids` | Optional tuple of user ID strings. |
-| `Group` | `members` | Optional tuple of `GroupMember`. `None` indicates absent details. An empty tuple represents an empty list. |
+| `Group` | `members` | Tuple of member user ID strings. Empty when NOMAD sends none. |
+| `Group` | `members_info` | Tuple of role-bearing `GroupMember` records. Empty when NOMAD sends none. |
 | `GroupMember` | `user_id`, `role` | Required ID string. Role is `GroupRole` and defaults to `MEMBER`. |
 
 `GroupRole` has the values `OWNER`, `MAINTAINER`, and `MEMBER`.
@@ -1046,7 +1049,7 @@ Use [`BearerTokenCredential.from_issued()`](#bearer-from-issued) to use it in a 
 
 | Returned member | Type | Description |
 | --- | --- | --- |
-| `items` | `tuple[PatMetadata, ...]` | The page's records, mapped from REST `data`. |
+| `data` | `tuple[PatMetadata, ...]` | The page's records. `PatPage` inherits NOMAD's `PATQueryResponse`. |
 | `query` | `PatFilters` | The filters echoed by NOMAD. |
 | `pagination` | `PatPagination` | Page metadata, including the total match count. |
 | `next_cursor` | `str \| None` | Read-only continuation token. `None` indicates the server supplied no next cursor. |

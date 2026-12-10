@@ -6,7 +6,7 @@ import pytest
 from nomad_python_api import NomadClient, Scope
 from nomad_python_api.exceptions import ScopeNotAllowedError, ScopeNotGrantedError
 from nomad_python_api.identity import BearerTokenCredential, BrowserCredential, PasswordCredential
-from nomad_python_api.identity._pat_models import PatIssuedResult
+from nomad_python_api.identity.directory import PatIssuedResult
 
 ISSUER = "https://identity.example/realms/materials"
 TOKEN = ISSUER + "/protocol/openid-connect/token"

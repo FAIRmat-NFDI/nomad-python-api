@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 
 from nomad_python_api.exceptions import BrowserAuthenticationError
-from nomad_python_api.identity import _loopback
+from nomad_python_api.identity import browser as _loopback
 
 ISSUER = "https://identity.example/realms/materials"
 STATE = "example-state"

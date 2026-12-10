@@ -148,12 +148,12 @@ def test_group_lifecycle_maps_ids_roles_metadata_and_status(client, nomad_http):
         members=[User(user_id="ana-id"), GroupMember(user_id="sam-id", role=GroupRole.MAINTAINER)],
         extra_json={"beamline": "P01"},
     )
-    assert isinstance(group, Group) and group.owner_id == "owner-id"
-    assert group.name == "Diffraction team" and group.members[1].role is GroupRole.MEMBER
+    assert isinstance(group, Group) and group.owner == "owner-id"
+    assert group.group_name == "Diffraction team" and group.members_info[1].role is GroupRole.MEMBER
     assert Group.model_validate(group.model_dump()).members == group.members
     assert groups.get(group).group_id == group.group_id
     groups.update(group, description="New description")
-    groups.replace_members(group, members=group.members)
+    groups.replace_members(group, members=group.members_info)
     groups.update(group, legacy_member_ids=["ana-id"])
     assert groups.delete(group) is None
     me, create, read, edit, replace, legacy, revoke = nomad_http.requests
@@ -229,7 +229,7 @@ def test_group_list_is_lazy_and_uses_only_the_cursor(client, nomad_http):
         group_id=["diffraction-team", "g2"], page=1, page_size=1, extra_query={"facility": "lab"},
     ).filter(search_terms="diffraction")
     assert not nomad_http.requests
-    assert [page.items[0].group_id for page in listing.by_page()] == ["diffraction-team", "g2"]
+    assert [page.data[0].group_id for page in listing.by_page()] == ["diffraction-team", "g2"]
     first, second = nomad_http.requests
     assert first.url.params.get_list("group_id") == ["diffraction-team", "g2"]
     assert first.url.params["page"] == "1" and first.url.params["facility"] == "lab"
@@ -244,8 +244,8 @@ def test_group_missing_roles_and_not_found(client, nomad_http):
     nomad_http.respond = lambda request: httpx.Response(200, json={"data": [legacy]})
     page = next(client.identity.groups.list().by_page())
     assert page.pagination is None
-    assert page.items[0].members is None
-    assert page.items[0].member_ids == ("owner-id",)
+    assert page.data[0].members_info == ()
+    assert page.data[0].members == ("owner-id",)
     nomad_http.respond = lambda request: httpx.Response(404)
     with pytest.raises(GroupNotFoundError):
         client.identity.groups.get("group-id")

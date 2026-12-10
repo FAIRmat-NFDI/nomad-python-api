@@ -16,14 +16,14 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from .._core._operation import Operation, OperationInfo
-from .._core._pipeline import RequestPipeline, UploadFiles
+from .._core.http import Operation, OperationInfo
+from .._core.http import RequestPipeline, UploadFiles
 from .._scopes import Scope
 from ..exceptions import (
-    DataWriteOutcomeUnknownError, InvalidResponseError, PoolTimeoutError, ScopeNotAllowedError,
-    TransportError,
+    DataWriteOutcomeUnknownError, HttpResponseError, InvalidResponseError, PoolTimeoutError,
+    ScopeNotAllowedError, TransportError,
 )
 from . import overrides
 from .models import parse, python_type
@@ -46,12 +46,18 @@ def routes() -> dict[str, dict[str, Any]]:
 
 
 @cache
-def operation(key: str) -> Operation:
-    """The pipeline ``Operation`` for a route: method, path, status and scopes from NOMAD."""
+def operation(key: str, name: str | None = None, description: str | None = None,
+              extra_scopes: frozenset[Scope] = frozenset()) -> Operation:
+    """The pipeline ``Operation`` for a route: method, path, status and scopes from NOMAD.
+
+    ``name`` and ``description`` label it for the SDK feature that uses it (``"datasets.get"``);
+    ``extra_scopes`` are scopes the SDK asks for beyond NOMAD's declaration.
+    """
     route = routes()[key]
-    scopes = frozenset(Scope(s) for s in route["scopes"] or ())
+    scopes = frozenset(Scope(s) for s in route["scopes"] or ()) | extra_scopes
     files = frozenset(route.get("file_path_params", ())) | overrides.FILE_PATH_PARAMS.get(key, frozenset())
-    return Operation(OperationInfo(key, route["summary"], scopes), route["method"], route["path"],
+    info = OperationInfo(name or key, description or route["summary"], scopes)
+    return Operation(info, route["method"], route["path"],
                      success_status=route["status"], retryable=True if key in overrides.RETRY_SAFE else None,
                      file_path_parameters=files)
 
@@ -236,4 +242,48 @@ class RestClient:
         return python_type(response["type"]) if response["kind"] == "model" else None
 
 
-__all__ = ["RestClient", "RestGroup", "RestOperation", "UploadFiles", "manifest", "operation", "routes"]
+
+
+def call(pipeline: RequestPipeline, operation: Operation, *, path: Mapping[str, str] | None = None,
+         query: httpx.QueryParams | None = None, json_body: dict[str, Any] | None = None,
+         errors: Mapping[int, Callable[[str, int], Exception]] | None = None,
+         unknown: Callable[..., Exception] = DataWriteOutcomeUnknownError, **send: Any) -> Any:
+    """Send ``operation`` and return its JSON, translating failures the way every feature does.
+
+    ``errors`` maps HTTP statuses to typed exceptions (built as ``cls(operation_name, status)``).
+    For writes, a lost connection, an unreadable reply, a 5xx, or an unexpected 2xx raise
+    ``unknown`` (``DataWriteOutcomeUnknownError``): the change may or may not have happened.
+    """
+    write = operation.method != "GET" and not operation.can_retry
+    name = operation.info.name
+    try:
+        return pipeline.send(operation, path_parameters=path, query=query, json_body=json_body, **send)
+    except PoolTimeoutError:
+        raise
+    except (TransportError, InvalidResponseError):
+        if write:
+            raise unknown(name) from None
+        raise
+    except HttpResponseError as error:
+        status = error.status_code
+        typed = (errors or {}).get(status)
+        if typed is not None:
+            raise typed(error.operation, status) from None
+        if write and (status >= 500 or 200 <= status < 300):
+            raise unknown(name, status) from None
+        raise
+
+
+def parsed(model: Any, data: object, operation: Operation,
+           unknown: Callable[..., Exception] = DataWriteOutcomeUnknownError) -> Any:
+    """``model.model_validate(data)``; a mismatch is an invalid reply, or an unknown outcome for writes."""
+    try:
+        return model.model_validate(data) if hasattr(model, "model_validate") else TypeAdapter(model).validate_python(data)
+    except ValidationError:
+        pass                    # raised below, outside the handler: no chained error carries the reply
+    if operation.method != "GET" and not operation.can_retry:
+        raise unknown(operation.info.name, operation.success_status)
+    raise InvalidResponseError(f"{operation.info.name} returned an invalid response.")
+
+
+__all__ = ["RestClient", "RestGroup", "RestOperation", "UploadFiles", "call", "manifest", "operation", "parsed", "routes"]

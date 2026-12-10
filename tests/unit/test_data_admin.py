@@ -7,7 +7,7 @@ import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client
 from nomad_python_api import NomadClient
 from nomad_python_api.data._admin import member_ref
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.identity._user import User
+from nomad_python_api.identity.directory import User
 
 WORKFLOWS = {
     "W0": {"workflow2": {"m_def": "nomad.datamodel.metainfo.workflow.Workflow", "name": "root", "tasks": [

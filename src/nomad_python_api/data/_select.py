@@ -12,7 +12,7 @@ import difflib
 from functools import lru_cache
 from typing import Any
 
-from .._core._typed import merge_required
+from .._core.values import merge_required
 from ._metainfo import (QuantityDefinition, SectionDefinition, section_class,
                         sub_definition)
 

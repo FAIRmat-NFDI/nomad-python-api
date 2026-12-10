@@ -7,8 +7,8 @@ import pytest
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient, Scope
-from nomad_python_api._core import _pipeline
-from nomad_python_api._core._operation import Operation, OperationInfo
+from nomad_python_api._core import http as _pipeline
+from nomad_python_api._core.http import Operation, OperationInfo
 from nomad_python_api.exceptions import (
     AuthorizationError,
     HttpResponseError,

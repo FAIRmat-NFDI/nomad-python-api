@@ -15,7 +15,8 @@ from nomad_python_api.exceptions import (
     ReauthenticationRequiredError,
     ScopeNotAllowedError,
 )
-from nomad_python_api.identity import BearerTokenCredential, BrowserCredential, _token
+from nomad_python_api.identity import BearerTokenCredential, BrowserCredential
+from nomad_python_api.identity import credentials as _token
 
 ISSUER = "https://identity.example/realms/materials"
 AUTHORIZE = ISSUER + "/protocol/openid-connect/auth"

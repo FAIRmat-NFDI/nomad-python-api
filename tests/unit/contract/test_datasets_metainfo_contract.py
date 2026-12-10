@@ -6,9 +6,10 @@ import httpx
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient
-from nomad_python_api.datasets import _operations as dataset_ops
+from nomad_python_api import datasets as dataset_ops
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.uploads import _operations as upload_ops
+from fake_nomad import nomad_info
 
 DS = {"dataset_id": "DS1"}
 UPLOAD = {"upload_id": "UP1", "process_status": "SUCCESS", "process_running": False}
@@ -27,7 +28,7 @@ def test_dataset_metainfo_and_bundle_operations_match_the_contract(nomad_http, c
         if "/schemas/" in path:
             return httpx.Response(200, json={"$id": "x/schemas/a.B@" + "0" * 40, "properties": {}})
         if path.endswith("/info"):
-            return httpx.Response(200, json={"version": "2.0.1"})
+            return httpx.Response(200, json=nomad_info())
         if request.method == "GET" and path.endswith("/datasets"):
             return httpx.Response(200, json={"pagination": {"total": 1}, "data": [DS]})
         return httpx.Response(200, json={"dataset_id": "DS1", "data": DS})

@@ -23,7 +23,7 @@ from ._metainfo import (QuantityDefinition, SectionDefinition, convert_value,
                         quantity_values, section_class, sub_definition)
 
 if TYPE_CHECKING:
-    from .._client import NomadClient
+    from ..client import NomadClient
     from .._describe import Description
     from ._data import Data
     from ._entry import Entry
@@ -621,7 +621,7 @@ class Table:
 
     def to_csv(self, destination: str | PathLike[str], *, replace_existing: bool = False) -> Path:
         """Write UTF-8 CSV atomically; refuse an existing file unless replacement is explicit."""
-        from .._core._files import write_file
+        from .._core.values import write_file
 
         def export(write):
             class TextSink:

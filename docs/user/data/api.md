@@ -59,7 +59,7 @@ in `client.data`:
 | `dataset=` | `"DS1"` | `Dataset` | — | `{"dataset_id": "DS1"}` |
 
 In type hints these are `UploadLike`, `EntryLike`, and `DatasetLike` (from
-`nomad_python_api._core._ids`): an ID string, a mapping, or any object with the ID
+`nomad_python_api._core.values`): an ID string, a mapping, or any object with the ID
 attribute. IDs must consist of letters, digits, `_`, and `-`. A reference of the wrong kind (an
 entry reference for `upload=`, or one pointing inside an archive with `#/…`) raises
 `ValueError` before any request. Only the ID is used: an object from a client for

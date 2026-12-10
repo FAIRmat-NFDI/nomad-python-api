@@ -12,9 +12,9 @@ from ._data import _Bound
 
 if TYPE_CHECKING:
     from .._describe import Description
-    from ..datasets._models import Dataset as DatasetRecord
-    from ..identity._user import User
-    from .._client import NomadClient
+    from ..datasets import Dataset as DatasetRecord
+    from ..identity.directory import User
+    from ..client import NomadClient
     from ._data import Data
     from ._entry import Entry
     from ._project import Project
@@ -61,9 +61,9 @@ def members_of(project: Project) -> Members:
 
 def member_ref(member: object) -> tuple[str, str]:
     """``("user", id)`` or ``("group", id)`` for a User, Account, Group, ID, or mapping."""
-    from ..identity._account import Account
-    from ..identity._group_models import Group
-    from ..identity._user import User
+    from ..identity.directory import Account
+    from ..identity.directory import Group
+    from ..identity.directory import User
 
     if isinstance(member, Group):
         return "group", member.group_id
@@ -241,7 +241,7 @@ class Datasets:
         return self._dataset(record.dataset_id, record)
 
     def __getitem__(self, dataset: object) -> Dataset:
-        from ..datasets._operations import dataset_id
+        from ..datasets import dataset_id
 
         return self._dataset(dataset_id(getattr(dataset, "id", dataset) if isinstance(dataset, Dataset) else dataset))
 

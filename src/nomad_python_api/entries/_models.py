@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from ..identity._paging import Pagination
+from ..identity.directory import Pagination
 
 
 class _Model(BaseModel):

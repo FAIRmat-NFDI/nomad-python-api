@@ -8,7 +8,7 @@ import pytest
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient
-from nomad_python_api._core._paths import check_archive, upload_path
+from nomad_python_api._core.values import check_archive, upload_path
 from nomad_python_api.exceptions import (
     DataWriteOutcomeUnknownError, InvalidResponseError, RawFileNotFoundError, TransportError,
 )

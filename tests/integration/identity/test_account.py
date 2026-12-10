@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from nomad_python_api import NomadClient, Scope
-from nomad_python_api._core._endpoint import normalize_endpoint
+from nomad_python_api._core.http import normalize_endpoint
 from nomad_python_api.identity import BearerTokenCredential
 
 pytestmark = pytest.mark.integration

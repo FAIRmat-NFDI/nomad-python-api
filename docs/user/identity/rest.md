@@ -109,10 +109,9 @@ custom query parameters. See [listing options](api.md#group-list).
 
 ### Response and errors
 
-The SDK maps `group_id`, `group_name`, `description`, `owner`, `members`,
-and `members_info` to `group_id`, `name`, `description`, `owner_id`,
-`member_ids`, and `members`. An omitted role-bearing list leaves the
-SDK's `members` as `None`. The API returns HTTP `404` for an unavailable
+`Group` inherits NOMAD's `UserGroup` model, so its fields keep NOMAD's names:
+`group_id`, `group_name`, `description`, `owner`, `members`, and `members_info`.
+An omitted list is an empty tuple. The API returns HTTP `404` for an unavailable
 group. The SDK retains authentication, authorization, validation, and
 uncertain write errors. [NOMAD group contract](https://docs.nomad-lab.eu/reference/api.html#user-groups)
 

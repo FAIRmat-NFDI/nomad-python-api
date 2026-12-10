@@ -1,18 +1,34 @@
-"""Credential, account, and directory types for NOMAD identity operations."""
+"""Credentials, the signed-in account, and the deployment's directory (users, groups, PATs).
 
-from .._core._operation import OperationInfo
-from ._account import Account
-from ._browser import BrowserCredential
-from ._credential import AnonymousCredential, BearerTokenCredential
-from ._group_models import Group, GroupMember, GroupPage, GroupPagination, GroupRole
-from ._group_paging import GroupList
-from ._groups import GroupOperations
-from ._password import PasswordCredential
-from ._pat_models import PatCreateOptions, PatIssuedResult, PatMetadata
-from ._pat_paging import PatFilters, PatList, PatPage, PatPagination
-from ._pats import PatOperations
-from ._user import User, UserInviteOptions
-from ._users import UserOperations
+Credentials load eagerly; directory records inherit NOMAD's models and load on first use.
+"""
+
+from typing import TYPE_CHECKING, Any
+
+from .._core.http import OperationInfo
+from .browser import BrowserCredential
+from .credentials import AnonymousCredential, BearerTokenCredential, PasswordCredential
+
+if TYPE_CHECKING:
+    from .directory import (
+        Account, Group, GroupList, GroupMember, GroupOperations, GroupPage, GroupPagination, GroupRole,
+        PatCreateOptions, PatFilters, PatIssuedResult, PatList, PatMetadata, PatOperations, PatPage,
+        PatPagination, User, UserInviteOptions, UserOperations,
+    )
+
+_DIRECTORY = {
+    "Account", "Group", "GroupList", "GroupMember", "GroupOperations", "GroupPage", "GroupPagination", "GroupRole",
+    "PatCreateOptions", "PatFilters", "PatIssuedResult", "PatList", "PatMetadata", "PatOperations", "PatPage",
+    "PatPagination", "User", "UserInviteOptions", "UserOperations",
+}
+
+
+def __getattr__(name: str) -> Any:                  # PEP 562: NOMAD's models load on first use
+    if name in _DIRECTORY:
+        from . import directory
+        return getattr(directory, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "Account", "AnonymousCredential", "BearerTokenCredential", "BrowserCredential", "Group", "GroupList", "GroupMember",

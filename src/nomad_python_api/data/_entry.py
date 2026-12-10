@@ -12,7 +12,7 @@ from nomad.datamodel import EntryArchive
 from nomad.metainfo import MSection
 from nomad.metainfo.util import MSubSectionList
 
-from .._core._ids import EntryLike
+from .._core.values import EntryLike
 from ..uploads._operations import upload_id as _upload_id
 from ._references import Reference
 
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from ._workflow import WorkflowView
     from .._describe import Description
 
-    from .._client import NomadClient
+    from ..client import NomadClient
     from ._admin import Dataset
     from nomad.datamodel.metainfo.measurements import Measurement
     from nomad.datamodel.metainfo.tabulartree import TabularTree

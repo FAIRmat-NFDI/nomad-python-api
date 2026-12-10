@@ -19,7 +19,7 @@ from .._describe import Description, Row, first_sentence, read_ago
 
 if TYPE_CHECKING:
     from ._compat import Compatibility
-    from .._client import NomadClient
+    from ..client import NomadClient
     from ..info import DeploymentInfo, PluginPackageInfo
     from ._data import Data
 
@@ -238,7 +238,7 @@ class SchemaPlugin(EntryPoint):
                  f"Read from {self._deployment.endpoint} by the NOMAD Python SDK; edit as you need.")
         text = python_source(sections if sections is not None else self.sections(), title=title)
         if path is not None:
-            from .._core._files import write_file
+            from .._core.values import write_file
 
             write_file(path, lambda write: write(text.encode("utf-8")), replace_existing=replace_existing)
         return text

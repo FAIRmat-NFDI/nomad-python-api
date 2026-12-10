@@ -12,18 +12,18 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from .._core._files import write_file
-from .._core._ids import EntryLike, UploadLike, resource_id
-from .._core._lists import PagedList
-from .._core._operation import Operation, OperationInfo
-from .._core._paths import check_archive
-from .._core._pipeline import RequestPipeline
+from .._core.values import write_file
+from .._core.values import EntryLike, UploadLike, resource_id
+from .._core.values import PagedList
+from .._core.http import Operation, OperationInfo
+from .._core.values import check_archive
+from .._core.http import RequestPipeline
 from .._scopes import Scope
 from ..exceptions import (
     DataWriteOutcomeUnknownError, HttpResponseError, InvalidResponseError, PoolTimeoutError,
     ProcessingTimeoutError, TransportError, UploadNotFoundError, UploadRequestError,
 )
-from ..identity._directory_support import json_extension, query_extension
+from .._core.values import json_extension, query_extension
 from ._models import Upload, UploadEntry, UploadEntryPage, UploadPage
 
 _BASE, _ONE = "/uploads", "/uploads/{upload_id}"

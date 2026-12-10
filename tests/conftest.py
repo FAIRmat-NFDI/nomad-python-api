@@ -35,7 +35,7 @@ def nomad_http(monkeypatch: pytest.MonkeyPatch) -> MockNomad:
 
 @pytest.fixture
 def browser_sign_in(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    from nomad_python_api.identity import _loopback
+    from nomad_python_api.identity import browser as _loopback
 
     urls: list[str] = []
 

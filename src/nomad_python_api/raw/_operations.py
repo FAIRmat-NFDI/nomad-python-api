@@ -10,15 +10,15 @@ from pathlib import Path
 import httpx
 from pydantic import ValidationError
 
-from .._core._files import write_file
-from .._core._ids import UploadLike
-from .._core._lists import PagedList
-from .._core._operation import Operation, OperationInfo
-from .._core._paths import upload_path
-from .._core._pipeline import RequestPipeline
+from .._core.values import write_file
+from .._core.values import UploadLike
+from .._core.values import PagedList
+from .._core.http import Operation, OperationInfo
+from .._core.values import upload_path
+from .._core.http import RequestPipeline
 from .._scopes import Scope
 from ..exceptions import HttpResponseError, InvalidResponseError, RawFileNotFoundError
-from ..identity._directory_support import query_extension
+from .._core.values import query_extension
 from ..uploads._models import Upload
 from ..uploads._operations import multipart_files, send_upload_write, upload_id
 from ._models import RawDirElement, RawDirResponse

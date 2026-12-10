@@ -1,30 +1,37 @@
+"""``NomadClient``: one credential, one deployment, every feature of the SDK.
+
+Features are created on first use, so importing the SDK and constructing a client stay fast;
+NOMAD's own model classes load only when a feature that returns them is first used.
+"""
+
 from __future__ import annotations
 
-from collections.abc import Iterable
-from threading import Lock
+from collections.abc import Callable, Iterable
 from os import PathLike
+from threading import RLock
 from types import TracebackType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, TypeVar
+
 from httpx import Client as HttpClient
 
-from ._core._pipeline import RequestPipeline
-from ._core._transport import NomadTransport
-from ._network import ConnectionLimits, NetworkTimeouts, RetryPolicy
+from ._core.http import ConnectionLimits, NetworkTimeouts, NomadTransport, RequestPipeline, RetryPolicy
 from ._scopes import Scope
-from .identity import AnonymousCredential, BearerTokenCredential, BrowserCredential, PasswordCredential
-from .identity._operations import IdentityOperations
-from .ownership import OwnershipTransferOperations
-from .datasets import DatasetOperations
-from .entries import EntryOperations
-from .info import InfoOperations
-from .metainfo import MetainfoOperations
-from .raw import RawOperations
-from .uploads import UploadOperations
 
 if TYPE_CHECKING:
     from .data import Data
-    from .rest import RestClient
+    from .datasets import DatasetOperations
+    from .entries import EntryOperations
+    from .identity import AnonymousCredential, BearerTokenCredential, BrowserCredential, PasswordCredential
+    from .identity.directory import IdentityOperations
+    from .info import InfoOperations
+    from .metainfo import MetainfoOperations
+    from .ownership import OwnershipTransferOperations
+    from .raw import RawOperations
     from .rest._generated.api import RestApi
+    from .uploads import UploadOperations
+
+T = TypeVar("T")
+
 
 class NomadClient:
     """Use a bearer credential to call a NOMAD deployment.
@@ -55,98 +62,82 @@ class NomadClient:
         http_client: HttpClient | None = None,
     ) -> None:
         self._pipeline = RequestPipeline(
-            endpoint=credential._endpoint,
-            credential=credential,
-            enforced_scopes=enforced_scopes,
-            ca_bundle=ca_bundle,
-            pool_limits=pool_limits,
-            timeouts=timeouts,
-            retry_policy=retry_policy,
-            transport=transport,
-            http_client=http_client,
+            endpoint=credential._endpoint, credential=credential, enforced_scopes=enforced_scopes,
+            ca_bundle=ca_bundle, pool_limits=pool_limits, timeouts=timeouts, retry_policy=retry_policy,
+            transport=transport, http_client=http_client,
         )
-        self._ownership_transfers = OwnershipTransferOperations(self._pipeline)
-        self._identity = IdentityOperations(self._pipeline, self._ownership_transfers)
-        self._uploads = UploadOperations(self._pipeline)
-        self._raw = RawOperations(self._pipeline)
-        self._entries = EntryOperations(self._pipeline)
-        self._datasets = DatasetOperations(self._pipeline)
-        self._metainfo = MetainfoOperations(self._pipeline)
-        self._info = InfoOperations(self._pipeline)
-        self._data: Data | None = None
-        self._data_lock = Lock()
-        self._rest: RestClient | None = None
+        self._features: dict[str, Any] = {}
+        self._lock = RLock()                    # one instance per feature, also across threads
+
+    def _feature(self, name: str, make: Callable[[], T]) -> T:
+        feature = self._features.get(name)
+        if feature is None:
+            with self._lock:
+                feature = self._features.get(name)
+                if feature is None:
+                    feature = self._features[name] = make()
+        return feature                          # type: ignore[no-any-return]
 
     @property
     def identity(self) -> IdentityOperations:
         """Operations on the identity associated with this credential."""
-        return self._identity
+        from .identity.directory import IdentityOperations
+        return self._feature("identity", lambda: IdentityOperations(self._pipeline, self.ownership_transfers))
 
     @property
     def ownership_transfers(self) -> OwnershipTransferOperations:
         """Create, discover, and respond to ownership transfers."""
-        return self._ownership_transfers
+        from .ownership import OwnershipTransferOperations
+        return self._feature("ownership", lambda: OwnershipTransferOperations(self._pipeline))
 
     @property
     def data(self) -> Data:
-        """Connected typed data objects (requires ``nomad-python-api[core]`` or ``[data]``)."""
-        data = self._data
-        if data is not None:
-            return data
-        try:
-            from nomad import metainfo as _nomad_metainfo  # noqa: F401
-        except ImportError as exc:
-            from .exceptions import MissingOptionalDependencyError
-
-            raise MissingOptionalDependencyError("client.data", "core") from exc
+        """Connected typed data objects: projects, entries, archives, schemas, queries."""
         from .data import Data
-
-        with self._data_lock:                   # one Data (and one identity map) per client, also across threads
-            if self._data is None:
-                self._data = Data._make(self)
-            return self._data
+        return self._feature("data", lambda: Data._make(self))   # one identity map per client
 
     @property
     def rest(self) -> RestApi:
         """Every NOMAD REST route as a typed call (``client.rest.datasets.get_dataset("…")``),
         generated from nomad-lab's own routes and returning NOMAD's own models."""
-        if self._rest is None:
-            from .rest import RestClient
-
-            with self._data_lock:
-                if self._rest is None:
-                    self._rest = RestClient(self._pipeline)
-        return self._rest                       # type: ignore[return-value]  # RestApi is its typed view
+        from .rest import RestClient
+        return self._feature("rest", lambda: RestClient(self._pipeline))  # type: ignore[return-value]
 
     @property
     def uploads(self) -> UploadOperations:
         """REST-aligned upload (project) operations: ``/uploads``."""
-        return self._uploads
+        from .uploads import UploadOperations
+        return self._feature("uploads", lambda: UploadOperations(self._pipeline))
 
     @property
     def raw(self) -> RawOperations:
         """REST-aligned raw-file operations: ``/uploads/{upload_id}/raw…``."""
-        return self._raw
+        from .raw import RawOperations
+        return self._feature("raw", lambda: RawOperations(self._pipeline))
 
     @property
     def entries(self) -> EntryOperations:
         """REST-aligned entry, metadata, and archive operations: ``/entries``."""
-        return self._entries
+        from .entries import EntryOperations
+        return self._feature("entries", lambda: EntryOperations(self._pipeline))
 
     @property
     def datasets(self) -> DatasetOperations:
         """REST-aligned dataset operations: ``/datasets``."""
-        return self._datasets
+        from .datasets import DatasetOperations
+        return self._feature("datasets", lambda: DatasetOperations(self._pipeline))
 
     @property
     def metainfo(self) -> MetainfoOperations:
         """REST-aligned schema-definition lookups: ``/metainfo``."""
-        return self._metainfo
+        from .metainfo import MetainfoOperations
+        return self._feature("metainfo", lambda: MetainfoOperations(self._pipeline))
 
     @property
     def info(self) -> InfoOperations:
         """REST-aligned deployment information: ``/info``."""
-        return self._info
+        from .info import InfoOperations
+        return self._feature("info", lambda: InfoOperations(self._pipeline))
 
     @property
     def enforced_scopes(self) -> frozenset[Scope] | None:
@@ -160,12 +151,8 @@ class NomadClient:
     def __enter__(self) -> NomadClient:
         return self
 
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
+    def __exit__(self, exc_type: type[BaseException] | None, exc_value: BaseException | None,
+                 traceback: TracebackType | None) -> None:
         self.close()
 
     def __reduce_ex__(self, protocol: int) -> object:

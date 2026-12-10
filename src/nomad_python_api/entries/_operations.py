@@ -13,19 +13,19 @@ from enum import Enum
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .._core._files import write_file
-from .._core._ids import EntryLike, resource_id
-from .._core._typed import archive_required, metadata_required, order_value, query_value
-from .._core._lists import BodyPagedList
-from .._core._operation import Operation, OperationInfo
-from .._core._paths import upload_path
-from .._core._pipeline import RequestPipeline
+from .._core.values import write_file
+from .._core.values import EntryLike, resource_id
+from .._core.values import archive_required, metadata_required, order_value, query_value
+from .._core.values import BodyPagedList
+from .._core.http import Operation, OperationInfo
+from .._core.values import upload_path
+from .._core.http import RequestPipeline
 from .._scopes import Scope
 from ..exceptions import (
     DataWriteOutcomeUnknownError, EntryNotFoundError, EntryRequestError, HttpResponseError,
     InvalidResponseError, PoolTimeoutError, TransportError,
 )
-from ..identity._directory_support import json_extension
+from .._core.values import json_extension
 from ..raw._operations import _query, _range_query
 from ._models import (
     EntryArchive, EntryArchivePage, EntryEditResult, EntryMetadataResult, EntryQueryPage, EntryRawFiles,

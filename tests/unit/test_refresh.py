@@ -9,6 +9,7 @@ import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client
 from nomad_python_api import NomadClient
 from nomad_python_api.data import Schema, SchemaPackage
 from nomad_python_api.identity import BearerTokenCredential
+from fake_nomad import nomad_info
 
 ID = "9f1e2d3c4b5a69788776655443322110ffeeddcc"
 CALC = "runschema.calculation.Calculation"
@@ -22,7 +23,7 @@ def server(nomad_http):
         path = request.url.path.split("/api/v1", 1)[1]
         state["calls"].append(path)
         if path == "/info":
-            return httpx.Response(200, json={"version": state["version"], "deployment": "lab"})
+            return httpx.Response(200, json=nomad_info(version=state["version"], deployment="lab"))
         if path == f"/metainfo/{ID}":
             return httpx.Response(200, json={"entry_id": "E_schema", "upload_id": "UPL", "snapshot_section_ids": [ID],
                                              "data": {"name": state["package"], "section_definitions": []}})

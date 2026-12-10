@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any, Literal
 
-from ..._core._pipeline import UploadFiles
+from ..._core.http import UploadFiles
 from ..client import RestClient, RestGroup
 from nomad.app.v1.routers.actions import ActionAssetCloneRequest as ActionAssetCloneRequest
 from nomad.actions.assets.models import ActionAssetUploadResult as ActionAssetUploadResult

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from nomad.metainfo import MSection
 
-from .._core._ids import UploadLike
+from .._core.values import UploadLike
 from ..uploads._models import Upload
 from ._references import Reference
 
@@ -19,9 +19,9 @@ if TYPE_CHECKING:
     from .._describe import Description
     from pathlib import Path
 
-    from .._client import NomadClient
-    from ..ownership._models import OwnershipTransfer
-    from ..ownership._operations import BoundOwnershipTransferOperations
+    from ..client import NomadClient
+    from ..ownership import OwnershipTransfer
+    from ..ownership import BoundOwnershipTransferOperations
     from ._admin import Dataset, Members
     from ._schemas import ProjectSchemas
     from ._schema_input import SchemaInput

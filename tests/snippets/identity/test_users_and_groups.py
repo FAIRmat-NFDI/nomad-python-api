@@ -112,9 +112,9 @@ def test_create_group(nomad_http):
             members=[collaborator, GroupMember(user_id=maintainer.user_id, role=GroupRole.MAINTAINER)],
         )
     # Save the group ID for later scripts.
-    print(group.name, group.group_id)
+    print(group.group_name, group.group_id)
     # --8<-- [end:directory_create_group]
-    assert [member.role for member in group.members] == [GroupRole.OWNER, GroupRole.MEMBER, GroupRole.MAINTAINER]
+    assert [member.role for member in group.members_info] == [GroupRole.OWNER, GroupRole.MEMBER, GroupRole.MAINTAINER]
     assert nomad_http.requests[-1].method == "POST"
 
 
@@ -133,16 +133,16 @@ def test_group_roles(nomad_http):
         groups = client.identity.groups
         group = groups.get(group_id)
         maintainer = client.identity.users.get_by_username(username)
-        if group.members is None or maintainer.user_id == group.owner_id:
+        if not group.members_info or maintainer.user_id == group.owner:
             raise ValueError("Choose a non-owner and a group with membership details.")
         groups.update(group, description="Collaborators for the next beamtime")
         # Preserve everyone else and add or promote the chosen maintainer.
-        members = [member for member in group.members if member.user_id != maintainer.user_id]
+        members = [member for member in group.members_info if member.user_id != maintainer.user_id]
         members.append(GroupMember(user_id=maintainer.user_id, role=GroupRole.MAINTAINER))
         group = groups.replace_members(group, members=members)
         print(group.group_id, len(members))
     # --8<-- [end:directory_group_roles]
-    assert group.members[-1].role is GroupRole.MAINTAINER
+    assert group.members_info[-1].role is GroupRole.MAINTAINER
     assert len(nomad_http.requests) == 4
 
 
@@ -158,7 +158,7 @@ def test_group_list(nomad_http):
         # Fetch results as needed and stop after five matches.
         matches = client.identity.groups.list(limit=5).filter(search_terms="Diffraction")
         for group in matches:
-            print(group.name, group.group_id)
+            print(group.group_name, group.group_id)
     # --8<-- [end:directory_list_groups]
     assert len(nomad_http.requests) == 1
 

@@ -112,7 +112,7 @@ def test_creation_distinguishes_null_optional_fields_and_rejects_collisions(make
     assert requests[0]["expires_in_days"] is None
     assert requests[0]["metadata"]["description"] is None
     for extension in ({"expires_in_days": 5}, {"Metadata": {}}, {"raw_token": "private"}):
-        with pytest.raises(ValueError, match="custom JSON fields"):
+        with pytest.raises(ValueError, match="custom fields"):
             pats.create(_OPTIONS, extra_json=extension)
     for scopes in ([], ["*:read"], [Scope.TOKENS_CREATE], ["bad scope"], [42]):
         with pytest.raises(ValueError, match="Invalid PAT creation"):
@@ -171,7 +171,7 @@ def test_account_profile_is_local_and_pat_listing_is_lazy(make_client):
     count = len(requests)
     assert list(client.identity.pats.list(limit=0)) == []
     assert len(requests) == count
-    assert [page.items[0].id for page in client.identity.pats.list().by_page("next&opaque")] == [_REPLACEMENT_ID]
+    assert [page.data[0].id for page in client.identity.pats.list().by_page("next&opaque")] == [_REPLACEMENT_ID]
     client.close()
     with pytest.raises(RuntimeError, match="closed"):
         account.get_all_pats()
@@ -337,7 +337,7 @@ def test_invalid_targets_and_listing_options_fail_before_http(make_client):
         BearerTokenCredential("fixture", pat_id=jwt)
     with pytest.raises(CredentialEndpointMismatchError):
         pats.revoke(BearerTokenCredential("fixture", pat_id=_PAT_ID, endpoint="https://oasis.example/api/v1"))
-    with pytest.raises(ValueError, match="custom query fields"):
+    with pytest.raises(ValueError, match="custom fields"):
         pats.list(extra_query={"state": "active"})
     with pytest.raises(ValueError, match="different value"):
         pats.list(state="active").filter(state="inactive")

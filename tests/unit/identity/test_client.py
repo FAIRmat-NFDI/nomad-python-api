@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from nomad_python_api import ConnectionLimits, NetworkTimeouts, NomadClient, NomadTransport, RetryPolicy, Scope
-from nomad_python_api._core import _pipeline
+from nomad_python_api._core import http as _pipeline
 from nomad_python_api.exceptions import (
     AuthorizationError,
     ClientAuthenticationError,
@@ -294,7 +294,7 @@ def test_safe_read_retries_borrowed_client_transport_failure(monkeypatch):
             raise httpx.ReadTimeout("temporary", request=request)
         return httpx.Response(200, json={"user_id": "example"})
 
-    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", lambda seconds: None)
+    monkeypatch.setattr("nomad_python_api._core.http.sleep", lambda seconds: None)
     with httpx.Client(transport=httpx.MockTransport(respond)) as external:
         with NomadClient(
             credential=BearerTokenCredential(_TOKEN),
@@ -314,7 +314,7 @@ def test_safe_read_retries_confirmed_status_from_borrowed_response_hook(monkeypa
         attempts += 1
         return httpx.Response(503 if attempts == 1 else 200, json={"user_id": "example"})
 
-    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", lambda seconds: None)
+    monkeypatch.setattr("nomad_python_api._core.http.sleep", lambda seconds: None)
     with httpx.Client(
         transport=httpx.MockTransport(respond),
         event_hooks={"response": [httpx.Response.raise_for_status]},
@@ -478,7 +478,7 @@ def test_safe_read_retries_transport_failure(nomad_http, monkeypatch):
             raise httpx.ReadTimeout("temporary", request=request)
         return httpx.Response(200, json={"user_id": "example"})
 
-    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", lambda seconds: None)
+    monkeypatch.setattr("nomad_python_api._core.http.sleep", lambda seconds: None)
     nomad_http.respond = respond
     with NomadClient(
         credential=BearerTokenCredential(_TOKEN, endpoint="prod"),
@@ -494,7 +494,7 @@ def test_safe_read_honors_bounded_retry_after(nomad_http, monkeypatch):
         httpx.Response(200, json={"user_id": "example"}),
     ])
     waits = []
-    monkeypatch.setattr("nomad_python_api._core._pipeline.sleep", waits.append)
+    monkeypatch.setattr("nomad_python_api._core.http.sleep", waits.append)
     nomad_http.respond = lambda request: next(responses)
     with NomadClient(
         credential=BearerTokenCredential(_TOKEN, endpoint="prod"),

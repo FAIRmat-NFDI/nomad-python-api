@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..identity._paging import Pagination
+from ..identity.directory import Pagination
 
 # NOMAD's ProcessStatus groups (nomad/models/common.py).
 PROCESSING_STATUSES = frozenset({"PENDING", "RUNNING", "WAITING_FOR_RESULT"})

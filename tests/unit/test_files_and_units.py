@@ -3,7 +3,7 @@ import pint
 import pytest
 
 from nomad_python_api import Scope, units as u
-from nomad_python_api._core._files import write_file
+from nomad_python_api._core.values import write_file
 
 # Scope names declared on NOMAD 2.0.1 routes (nomad/auth/scopes.py).
 NOMAD_2_0_1_SCOPES = {

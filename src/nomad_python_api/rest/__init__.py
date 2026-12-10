@@ -4,7 +4,8 @@
 ``rest/overrides.py`` for the hand-written route policy.
 """
 
-from .client import RestClient, RestGroup, RestOperation
-from .models import nomad_model, tolerant
+from .client import RestClient, RestGroup, RestOperation, call, operation, parsed
+from .models import nomad_model, record, tolerant
 
-__all__ = ["RestClient", "RestGroup", "RestOperation", "nomad_model", "tolerant"]
+__all__ = ["RestClient", "RestGroup", "RestOperation", "call", "nomad_model", "operation", "parsed", "record",
+           "tolerant"]
