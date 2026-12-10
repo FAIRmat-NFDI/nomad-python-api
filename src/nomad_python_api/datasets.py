@@ -28,7 +28,7 @@ _OPS = {name: operation(key, f"datasets.{name}", text) for name, key, text in (
 class Dataset(record(f"{_NOMAD}:Dataset", hidden={"user_id"})):   # type: ignore[misc]
     """A named, citable collection of entries: NOMAD's ``Dataset`` model."""
 
-    entries: tuple[str, ...] | None = None    # NOMAD declares ``str``; the service returns entry IDs
+    entries: tuple[str, ...] | None = None    # NOMAD declares ``str``; Central omits it on reads
 
 
 class DatasetPage(record(f"{_NOMAD}:DatasetsResponse")):          # type: ignore[misc]
