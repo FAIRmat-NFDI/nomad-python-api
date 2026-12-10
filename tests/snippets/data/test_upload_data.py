@@ -10,7 +10,7 @@ import pytest
 
 from nomad_python_api.data import Project
 
-from nomad_python_api.uploads import _operations as upload_ops
+from nomad_python_api import uploads as upload_ops
 
 pytestmark = pytest.mark.snippet
 

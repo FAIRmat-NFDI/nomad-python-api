@@ -11,9 +11,9 @@ from weakref import WeakKeyDictionary, WeakValueDictionary
 from nomad.metainfo import MProxy, MSection
 
 from .._core.values import EntryLike, UploadLike
-from ..entries._operations import entry_id as _entry_id
-from ..uploads._models import Upload
-from ..uploads._operations import upload_id as _upload_id
+from ..entries import entry_id as _entry_id
+from ..uploads import Upload
+from ..uploads import upload_id as _upload_id
 from ._references import Reference
 
 if TYPE_CHECKING:

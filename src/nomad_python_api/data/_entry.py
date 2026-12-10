@@ -13,7 +13,7 @@ from nomad.metainfo import MSection
 from nomad.metainfo.util import MSubSectionList
 
 from .._core.values import EntryLike
-from ..uploads._operations import upload_id as _upload_id
+from ..uploads import upload_id as _upload_id
 from ._references import Reference
 
 if TYPE_CHECKING:

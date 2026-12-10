@@ -38,7 +38,7 @@ from ..exceptions import (
     PatWriteOutcomeUnknownError,
     UserNotFoundError,
 )
-from ..rest import call, nomad_model, operation, parsed, record
+from ..rest import Pagination, call, nomad_model, operation, parsed, record
 from .credentials import BearerTokenCredential, _is_pat_id, _is_token, _require_endpoint, _validate_pat_id
 
 if TYPE_CHECKING:
@@ -51,13 +51,6 @@ _PERSONAL = {"user_id", "username", "name", "first_name", "last_name", "email",
 
 
 # ═══ records ══════════════════════════════════════════════════════════════════
-class Pagination(record("nomad.app.v1.models.pagination:PaginationResponse",       # type: ignore[misc]
-                        hidden={"page_url", "next_page_url", "prev_page_url", "first_page_url"})):
-    """Pagination metadata of a NOMAD listing (NOMAD's ``PaginationResponse``)."""
-
-    total: int = Field(ge=0, strict=True)
-
-
 class User(record("nomad.app.v1.routers.users:User", hidden=_PERSONAL)):     # type: ignore[misc]
     """A NOMAD profile. Availability of optional fields depends on the operation."""
 

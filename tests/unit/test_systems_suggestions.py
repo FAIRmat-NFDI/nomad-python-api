@@ -6,7 +6,7 @@ import pytest
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient, Scope
 from nomad_python_api.data import A, Entry, F, StructureFormat, WrapMode
-from nomad_python_api.entries._operations import system_path
+from nomad_python_api.entries import system_path
 from nomad_python_api.identity import BearerTokenCredential
 from nomad.datamodel.metainfo import eln
 

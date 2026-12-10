@@ -1,4 +1,8 @@
-"""REST-aligned operations for an upload's raw files (``/uploads/{upload_id}/raw…``)."""
+"""``client.raw``: an upload's raw files (``/uploads/{upload_id}/raw…`` and ``/rawdir``).
+
+Records are NOMAD's own raw-directory models, inherited; operations come from the generated
+route manifest. The SDK adds path checks, byte ranges, size caps, and atomic downloads.
+"""
 
 from __future__ import annotations
 
@@ -6,46 +10,76 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from os import PathLike
 from pathlib import Path
+from typing import Any
 
 import httpx
-from pydantic import ValidationError
 
-from .._core.values import write_file
-from .._core.values import UploadLike
-from .._core.values import PagedList
-from .._core.http import Operation, OperationInfo
-from .._core.values import upload_path
-from .._core.http import RequestPipeline
-from .._scopes import Scope
-from ..exceptions import HttpResponseError, InvalidResponseError, RawFileNotFoundError
-from .._core.values import query_extension
-from ..uploads._models import Upload
-from ..uploads._operations import multipart_files, send_upload_write, upload_id
-from ._models import RawDirElement, RawDirResponse
+from ._core.http import OperationInfo, RequestPipeline
+from ._core.values import PagedList, UploadLike, query_extension, upload_path, write_file
+from .exceptions import RawFileNotFoundError
+from .rest import Pagination, call, empty_if_none, operation, parsed, record
+from .uploads import Upload, multipart_files, send_upload_write, upload_id
 
-_R, _W = frozenset({Scope.UPLOADS_READ}), frozenset({Scope.UPLOADS_WRITE})
-_FILE = frozenset({"path"})
-_ONE = "/uploads/{upload_id}"
+_NOMAD = "nomad.app.v1.routers.uploads.models"
+_OPS = {name: operation(f"uploads.{key}", f"raw.{name}", text) for name, key, text in (
+    ("get_rawdir", "get_upload_rawdir_path", "Describe a raw file or list a folder."),
+    ("download", "get_upload_raw_path", "Download a raw file, or a folder as zip."),
+    ("download_upload", "get_upload_raw", "Download a published upload's raw files as zip."),
+    ("upload_files", "put_upload_raw_path", "Upload files into a folder of the upload."),
+    ("delete", "delete_upload_raw_path", "Delete a raw file or folder."),
+    ("create_dir", "post_upload_raw_create_dir_path", "Create an empty folder."),
+)}
 _READ_LIMIT = 16 * 1024 * 1024
 
 
-def _op(name: str, text: str, scopes: frozenset[Scope], method: str, path: str) -> Operation:
-    return Operation(OperationInfo(f"raw.{name}", text, scopes), method, path,
-                     file_path_parameters=_FILE if "{path}" in path else frozenset())
+# ═══ records ══════════════════════════════════════════════════════════════════
+class RawFileInfo(record(f"{_NOMAD}:RawDirFileMetadata")):                      # type: ignore[misc]
+    """Metadata of one raw file (NOMAD's ``RawDirFileMetadata``)."""
 
 
-_OPS = {op.info.name.split(".", 1)[1]: op for op in (
-    _op("get_rawdir", "Describe a raw file or list a folder.", _R, "GET", _ONE + "/rawdir/{path}"),
-    _op("download", "Download a raw file, or a folder as zip.", _R, "GET", _ONE + "/raw/{path}"),
-    _op("download_upload", "Download a published upload's raw files as zip.", _R, "GET", _ONE + "/raw"),
-    _op("upload_files", "Upload files into a folder of the upload.", _W, "PUT", _ONE + "/raw/{path}"),
-    _op("delete", "Delete a raw file or folder.", _W, "DELETE", _ONE + "/raw/{path}"),
-    _op("create_dir", "Create an empty folder.", _W, "POST", _ONE + "/raw-create-dir/{path}"),
-)}
+class RawDirElement(record(f"{_NOMAD}:RawDirElementMetadata")):                 # type: ignore[misc]
+    """One child of a folder listing (NOMAD's ``RawDirElementMetadata``)."""
 
 
+class RawDirListing(record(f"{_NOMAD}:RawDirDirectoryMetadata")):               # type: ignore[misc]
+    """A folder's metadata and one page of its children (NOMAD's ``RawDirDirectoryMetadata``)."""
+
+    content: tuple[RawDirElement, ...] = ()
+    _lists = empty_if_none("content")
+
+
+class RawDirResponse(record(f"{_NOMAD}:RawDirResponse")):                       # type: ignore[misc]
+    """``GET /uploads/{upload_id}/rawdir/{path}``: a file or a folder page (NOMAD's ``RawDirResponse``)."""
+
+    file_metadata: RawFileInfo | None = None
+    directory_metadata: RawDirListing | None = None
+    pagination: Pagination | None = None
+
+    @property
+    def is_file(self) -> bool:
+        return self.file_metadata is not None
+
+    @property
+    def data(self) -> tuple[RawDirElement, ...]:
+        """The folder's children on this page (empty for a file)."""
+        return self.directory_metadata.content if self.directory_metadata else ()
+
+    @property
+    def next_cursor(self) -> str | None:
+        return self.pagination.next_page_after_value if self.pagination else None
+
+
+# ═══ operations ═══════════════════════════════════════════════════════════════
 def _query(**values: object) -> httpx.QueryParams:
     return httpx.QueryParams({key: value for key, value in values.items() if value is not None})
+
+
+def _range_query(offset: int | None, length: int | None, decompress: bool | None) -> httpx.QueryParams:
+    if offset is not None and (type(offset) is not int or offset < 0):
+        raise ValueError("offset must be a nonnegative integer.")
+    if length is not None and (type(length) is not int or length < 1):
+        raise ValueError("length must be a positive integer.")
+    return _query(offset=offset, length=length, decompress=decompress)
 
 
 class RawOperations:
@@ -71,9 +105,8 @@ class RawOperations:
         """Lazily iterate a folder's children across all pages."""
         params = self._path(upload, path, allow_root=True)
         options = {"page_size": page_size} if page_size is not None else {}
-        extra = _query(include_entry_info=include_entry_info or None)
         return PagedList(lambda q: self._rawdir(params, q), options, operation="raw.get_rawdir",
-                         limit=limit, extra_query=extra)
+                         limit=limit, extra_query=_query(include_entry_info=include_entry_info or None))
 
     def read_bytes(self, upload: UploadLike, path: str | Sequence[str], *, offset: int | None = None,
                    length: int | None = None, decompress: bool | None = None,
@@ -84,13 +117,11 @@ class RawOperations:
                      chunks.append, max_bytes, overall_timeout)
         return b"".join(chunks)
 
-    def download(
-        self, upload: UploadLike, path: str | Sequence[str], *, destination: str | PathLike[str],
-        replace_existing: bool = False, offset: int | None = None, length: int | None = None,
-        decompress: bool | None = None, compress: bool | None = None, glob_pattern: str | None = None,
-        re_pattern: str | None = None, include_files: Sequence[str] | None = None,
-        max_bytes: int | None = None, overall_timeout: float | None = None,
-    ) -> Path:
+    def download(self, upload: UploadLike, path: str | Sequence[str], *, destination: str | PathLike[str],
+                 replace_existing: bool = False, offset: int | None = None, length: int | None = None,
+                 decompress: bool | None = None, compress: bool | None = None, glob_pattern: str | None = None,
+                 re_pattern: str | None = None, include_files: Sequence[str] | None = None,
+                 max_bytes: int | None = None, overall_timeout: float | None = None) -> Path:
         """``GET /uploads/{upload_id}/raw/{path}`` streamed to ``destination``.
 
         A folder needs ``compress=True`` (NOMAD returns a zip). ``offset`` and
@@ -101,9 +132,8 @@ class RawOperations:
         query = _range_query(offset, length, decompress).merge(_query(
             compress=compress, glob_pattern=glob_pattern, re_pattern=re_pattern,
             include_files=list(include_files) if include_files is not None else None))
-        params = self._path(upload, path)
-        return self._to_file("download", params, query, destination, replace_existing, max_bytes,
-                             overall_timeout)
+        return self._to_file("download", self._path(upload, path), query, destination, replace_existing,
+                             max_bytes, overall_timeout)
 
     def download_upload(self, upload: UploadLike, *, destination: str | PathLike[str],
                         replace_existing: bool = False, max_bytes: int | None = None,
@@ -112,12 +142,10 @@ class RawOperations:
         return self._to_file("download_upload", {"upload_id": upload_id(upload)}, None, destination,
                              replace_existing, max_bytes, overall_timeout)
 
-    def upload_files(
-        self, upload: UploadLike, *, files: Sequence[str | PathLike[str]],
-        path: str | Sequence[str] = "", overwrite_if_exists: bool = True, auto_decompress: bool = True,
-        trigger_processing: bool = True, overall_timeout: float | None = None,
-        extra_query: Mapping[str, object] | None = None,
-    ) -> Upload:
+    def upload_files(self, upload: UploadLike, *, files: Sequence[str | PathLike[str]],
+                     path: str | Sequence[str] = "", overwrite_if_exists: bool = True, auto_decompress: bool = True,
+                     trigger_processing: bool = True, overall_timeout: float | None = None,
+                     extra_query: Mapping[str, object] | None = None) -> Upload:
         """``PUT /uploads/{upload_id}/raw/{path}``: stream files into the folder ``path``.
 
         Zip and tar files are extracted and merged by NOMAD when ``auto_decompress``
@@ -131,9 +159,9 @@ class RawOperations:
                           "local_path", "wait_for_processing", "include_archive"}))
         with ExitStack() as stack:
             parts = multipart_files(stack, files, extracted=auto_decompress)
-            return send_upload_write(self._pipeline, _OPS["upload_files"],
-                                     self._path(upload, path, allow_root=True), query=query, files=parts,
-                                     overall_timeout=overall_timeout, not_found=RawFileNotFoundError)
+            return send_upload_write(self._pipeline, _OPS["upload_files"], self._path(upload, path, allow_root=True),
+                                     query=query, files=parts, overall_timeout=overall_timeout,
+                                     not_found=RawFileNotFoundError)
 
     def delete(self, upload: UploadLike, path: str | Sequence[str], *, trigger_processing: bool = True,
                delete_everything: bool = False) -> Upload:
@@ -144,9 +172,8 @@ class RawOperations:
         params = self._path(upload, path, allow_root=True)
         if not params["path"] and not delete_everything:
             raise ValueError("Pass delete_everything=True to delete every file in the upload.")
-        return send_upload_write(self._pipeline, _OPS["delete"], params,
-                                 query=_query(trigger_processing=trigger_processing),
-                                 not_found=RawFileNotFoundError)
+        return send_upload_write(self._pipeline, _OPS["delete"], params, not_found=RawFileNotFoundError,
+                                 query=_query(trigger_processing=trigger_processing))
 
     def create_dir(self, upload: UploadLike, path: str | Sequence[str]) -> Upload:
         """``POST /uploads/{upload_id}/raw-create-dir/{path}``."""
@@ -158,29 +185,14 @@ class RawOperations:
         return {"upload_id": upload_id(upload), "path": upload_path(path, allow_root=allow_root)}
 
     def _rawdir(self, params: Mapping[str, str], query: httpx.QueryParams) -> RawDirResponse:
-        try:
-            data = self._pipeline.send(_OPS["get_rawdir"], path_parameters=params, query=query)
-        except HttpResponseError as error:
-            if error.status_code != 404:
-                raise
-            failure: Exception = RawFileNotFoundError(error.operation, 404)
-        else:
-            try:
-                return RawDirResponse.model_validate(data)
-            except ValidationError:
-                failure = InvalidResponseError("raw.get_rawdir returned an invalid response.")
-        raise failure
+        op = _OPS["get_rawdir"]
+        data = call(self._pipeline, op, path=params, query=query, errors={404: RawFileNotFoundError})
+        return parsed(RawDirResponse, data, op)  # type: ignore[no-any-return]
 
     def _stream(self, name: str, params: Mapping[str, str], query: httpx.QueryParams | None,
-                sink: Callable[[bytes], object], max_bytes: int | None, overall_timeout: float | None) -> int:
-        try:
-            return self._pipeline.stream(_OPS[name], sink=sink, path_parameters=params, query=query,
-                                         max_bytes=max_bytes, overall_timeout=overall_timeout)
-        except HttpResponseError as error:
-            if error.status_code != 404:
-                raise
-            failure = RawFileNotFoundError(error.operation, 404)
-        raise failure
+                sink: Callable[[bytes], Any], max_bytes: int | None, overall_timeout: float | None) -> int:
+        return call(self._pipeline, _OPS[name], path=params, query=query, sink=sink,  # type: ignore[no-any-return]
+                    errors={404: RawFileNotFoundError}, max_bytes=max_bytes, overall_timeout=overall_timeout)
 
     def _to_file(self, name: str, params: Mapping[str, str], query: httpx.QueryParams | None,
                  destination: str | PathLike[str], replace_existing: bool, max_bytes: int | None,
@@ -190,9 +202,4 @@ class RawOperations:
         return path
 
 
-def _range_query(offset: int | None, length: int | None, decompress: bool | None) -> httpx.QueryParams:
-    if offset is not None and (type(offset) is not int or offset < 0):
-        raise ValueError("offset must be a nonnegative integer.")
-    if length is not None and (type(length) is not int or length < 1):
-        raise ValueError("length must be a positive integer.")
-    return _query(offset=offset, length=length, decompress=decompress)
+__all__ = ["RawDirElement", "RawDirListing", "RawDirResponse", "RawFileInfo", "RawOperations"]

@@ -4,7 +4,7 @@ import httpx
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient
-from nomad_python_api.entries import _operations as entry_ops
+from nomad_python_api import entries as entry_ops
 from nomad_python_api.identity import BearerTokenCredential
 
 META = {"entry_id": "E1"}

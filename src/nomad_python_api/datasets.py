@@ -73,7 +73,7 @@ class DatasetOperations:
     def create(self, *, dataset_name: str, dataset_type: str = "owned", entries: Sequence[EntryLike] | None = None,
                query: Any = None) -> Dataset:
         """``POST /datasets``: a new dataset, optionally with entries (by ID or by query)."""
-        from .entries._operations import entry_id
+        from .entries import entry_id
         if not isinstance(dataset_name, str) or not dataset_name.strip():
             raise ValueError("dataset_name must be a nonempty string.")
         if dataset_type not in ("owned", "foreign"):

@@ -11,7 +11,7 @@ from nomad_python_api import NomadClient
 from nomad_python_api.data import RawDir, RawFile
 from nomad_python_api.exceptions import RawFileNotFoundError
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.uploads import _operations as upload_ops
+from nomad_python_api import uploads as upload_ops
 
 TREE = {"relax": {"INCAR": b"ENCUT = 520\n", "vasprun.xml": b"<modeling/>"}, "notes.md": b"# notes\n"}
 

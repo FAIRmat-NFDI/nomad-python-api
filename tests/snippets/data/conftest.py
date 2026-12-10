@@ -25,7 +25,7 @@ import httpx
 import pytest
 
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
-from nomad_python_api.uploads import _operations as upload_ops
+from nomad_python_api import uploads as upload_ops
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SI = FIXTURES / "si_vasp"

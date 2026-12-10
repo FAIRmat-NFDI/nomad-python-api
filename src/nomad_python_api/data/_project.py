@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from nomad.metainfo import MSection
 
 from .._core.values import UploadLike
-from ..uploads._models import Upload
+from ..uploads import Upload
 from ._references import Reference
 
 if TYPE_CHECKING:

@@ -1,7 +1,7 @@
 """Connected data objects (``client.data``): projects, files, entries, metadata, and archive data."""
 
 from .._describe import Description
-from ..entries._operations import StructureFormat, WrapMode
+from ..entries import StructureFormat, WrapMode
 from ._admin import Dataset, Datasets, Members
 from ._archive import ArchiveReference, ArchiveRoot, Section, SectionList
 from ._bindings import DataModelBinding

@@ -14,7 +14,7 @@ from nomad_python_api.exceptions import (
 )
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.uploads import Upload
-from nomad_python_api.uploads import _operations as upload_ops
+from nomad_python_api import uploads as upload_ops
 
 API = "https://nomad-lab.eu/prod/v1/api/v1"
 

@@ -11,7 +11,7 @@ from nomad_python_api import NomadClient, units
 from nomad_python_api.data import ArchiveReference, Section, SectionList, SectionLocator
 from nomad_python_api.exceptions import EntryNotFoundError
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.uploads import _operations as upload_ops
+from nomad_python_api import uploads as upload_ops
 
 ARCHIVES = {
     "E1": {"run": [{"system": [{"atoms": {"positions": [[0.0, 1e-10]]}}, {"atoms": {"positions": [[0.0, 2e-10]]}}],

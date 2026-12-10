@@ -5,7 +5,7 @@ import httpx
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.uploads import _operations as upload_ops
+from nomad_python_api import uploads as upload_ops
 
 UPLOAD = {"upload_id": "UP1", "process_status": "SUCCESS", "process_running": False}
 ENTRY = {"entry_id": "E1", "upload_id": "UP1", "mainfile": "a.xml"}

@@ -9,7 +9,7 @@ from nomad_python_api import NomadClient
 from nomad_python_api.data import Data, Dataset, Datasets, Entries, Entry, EntryQuery, NomadData, Project
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.uploads import Upload
-from nomad_python_api.uploads import _operations as upload_ops
+from nomad_python_api import uploads as upload_ops
 
 OASIS = "https://oasis.example.org/nomad-oasis/api/v1"
 

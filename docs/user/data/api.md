@@ -32,7 +32,7 @@ errors they raise. The [Data guide](index.md#examples) has runnable examples. Th
     | [`Section`](#section), [`SectionList`](#section-list), [`ArchiveRoot`](#archive-root), [`ArchiveReference`](#archive-reference) | Data objects | An entry's archive data |
     | [`F`, `Field`, `Condition`](#fields), [`EntryQuery`](#entry-query), [`Table`](#table) | Queries | Typed search over entries |
     | [`UploadOperations`](#upload-operations) | Operation group | `client.uploads`: the `/uploads` REST operations |
-    | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | Pydantic models | Upload and entry processing records |
+    | [`Upload`](#upload-model), [`UploadEntry`](#upload-entry-model), [`ProcessingState`](#processing-state) | NOMAD's models, inherited | Upload and entry processing records |
     | [`UploadPoller`](#upload-poller) | Class | Waits for processing with a bounded timeout |
     | [`RawOperations`](#raw-operations) | Operation group | `client.raw`: the raw-file REST operations |
     | [`RawDirResponse`](#raw-models), `RawFileInfo`, `RawDirElement` | Pydantic models | File and folder metadata |
@@ -745,8 +745,9 @@ Returned by `begin_process()`, `begin_publish()`, and `wait()`.
 
 #### Upload model { #upload-model }
 
-`Upload` follows NOMAD's `UploadProcData`. Unknown server fields are ignored, and
-server file-system paths are not exposed.
+`Upload` inherits NOMAD's `UploadProcData` model, so its fields are NOMAD's own. Unknown
+server fields are ignored, lists are tuples (empty when NOMAD sends none), and the server
+file-system path is excluded from `repr` and `model_dump()`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -763,7 +764,8 @@ server file-system paths are not exposed.
 
 #### ProcessingState { #processing-state }
 
-Shared by `Upload` and `UploadEntry`.
+NOMAD's processing fields (`ProcData`), shared by `Upload` and `UploadEntry`. The
+`ProcessingState` mixin adds the three status properties.
 
 | Field or property | Type | Description |
 | --- | --- | --- |
@@ -777,7 +779,7 @@ Shared by `Upload` and `UploadEntry`.
 
 #### UploadEntry model { #upload-entry-model }
 
-An entry as seen from its upload (`EntryProcData`): `entry_id`, `upload_id`,
+An entry as seen from its upload (inherits NOMAD's `EntryProcData`): `entry_id`, `upload_id`,
 `mainfile`, `mainfile_key`, `parser_name`, `entry_create_time`, `entry_metadata`, and
 the processing fields.
 

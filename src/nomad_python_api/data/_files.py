@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._core.values import upload_path
-from ..raw._models import RawDirElement, RawFileInfo
+from ..raw import RawDirElement, RawFileInfo
 from ._data import _Bound
 
 if TYPE_CHECKING:

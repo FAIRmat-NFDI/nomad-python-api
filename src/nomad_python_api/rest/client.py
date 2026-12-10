@@ -251,27 +251,31 @@ def call(pipeline: RequestPipeline, operation: Operation, *, path: Mapping[str, 
     """Send ``operation`` and return its JSON, translating failures the way every feature does.
 
     ``errors`` maps HTTP statuses to typed exceptions (built as ``cls(operation_name, status)``).
+    With ``sink=``, the reply is streamed to it and the byte count is returned.
     For writes, a lost connection, an unreadable reply, a 5xx, or an unexpected 2xx raise
     ``unknown`` (``DataWriteOutcomeUnknownError``): the change may or may not have happened.
     """
     write = operation.method != "GET" and not operation.can_retry
-    name = operation.info.name
+    failure: Exception
     try:
+        if "sink" in send:                  # binary reply streamed to the caller's sink
+            return pipeline.stream(operation, path_parameters=path, query=query, json_body=json_body, **send)
         return pipeline.send(operation, path_parameters=path, query=query, json_body=json_body, **send)
     except PoolTimeoutError:
         raise
     except (TransportError, InvalidResponseError):
-        if write:
-            raise unknown(name) from None
-        raise
+        if not write:
+            raise
+        failure = unknown(operation.info.name)
     except HttpResponseError as error:
-        status = error.status_code
-        typed = (errors or {}).get(status)
+        status, typed = error.status_code, (errors or {}).get(error.status_code)
         if typed is not None:
-            raise typed(error.operation, status) from None
-        if write and (status >= 500 or 200 <= status < 300):
-            raise unknown(name, status) from None
-        raise
+            failure = typed(error.operation, status)
+        elif write and (status >= 500 or 200 <= status < 300):
+            failure = unknown(operation.info.name, status)
+        else:
+            raise
+    raise failure                           # outside the handler: the typed error chains nothing
 
 
 def parsed(model: Any, data: object, operation: Operation,

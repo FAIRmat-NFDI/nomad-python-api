@@ -5,7 +5,7 @@ import httpx
 import nomad_python_api  # noqa: F401  Import before fixtures patch httpx.Client.
 from nomad_python_api import NomadClient
 from nomad_python_api.identity import BearerTokenCredential
-from nomad_python_api.raw import _operations as raw_ops
+from nomad_python_api import raw as raw_ops
 
 UPLOAD = {"upload_id": "UP1", "process_status": "SUCCESS", "process_running": False}
 

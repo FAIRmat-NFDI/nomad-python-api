@@ -3,10 +3,10 @@ import pytest
 from nomad_python_api import NomadClient
 from nomad_python_api._core.values import resource_id
 from nomad_python_api.datasets import Dataset
-from nomad_python_api.entries._operations import entry_id
+from nomad_python_api.entries import entry_id
 from nomad_python_api.identity import BearerTokenCredential
 from nomad_python_api.uploads import Upload
-from nomad_python_api.uploads._operations import upload_id
+from nomad_python_api.uploads import upload_id
 
 
 @pytest.fixture

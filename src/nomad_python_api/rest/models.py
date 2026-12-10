@@ -13,7 +13,7 @@ import json
 from functools import cache
 from typing import Any, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 _TOLERANT = ConfigDict(extra="ignore", hide_input_in_errors=True)
 _NAMES: dict[str, Any] = {
@@ -84,3 +84,18 @@ def record(ref: str, *, hidden: frozenset[str] | set[str] = frozenset()) -> Any:
     cls = type(base.__name__, (base,), {"model_config": _RECORD, "__module__": __name__,
                                         "__qualname__": base.__qualname__, "__repr_args__": __repr_args__})
     return cls
+
+
+def empty_if_none(*fields: str) -> Any:
+    """A validator for narrowed tuple fields: NOMAD's ``null`` list reads as ``()``.
+
+    Use in a record's class body: ``_lists = empty_if_none("coauthors", "viewers")``.
+    """
+    return field_validator(*fields, mode="before")(lambda cls, value: () if value is None else value)
+
+
+class Pagination(record("nomad.app.v1.models.pagination:PaginationResponse",       # type: ignore[misc]
+                        hidden={"page_url", "next_page_url", "prev_page_url", "first_page_url"})):
+    """Pagination metadata of a NOMAD listing (NOMAD's ``PaginationResponse``)."""
+
+    total: int = Field(ge=0, strict=True)
