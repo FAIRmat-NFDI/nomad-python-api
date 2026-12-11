@@ -1,0 +1,67 @@
+# Checks every push and pull request to develop and main: the same checks CONTRIBUTING.md asks for
+# before a pull request. Live tests against NOMAD are skipped here (no NOMAD_TEST_PAT).
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.9"
+
+jobs:
+  checks:
+    name: Checks (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]   # the oldest supported Python, and the one used for development
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2   # setup-uv publishes exact tags only, no v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install the locked dependencies
+        run: uv sync --locked --group typing
+      - name: Lockfile is current
+        run: uv lock --check
+      - name: Tests
+        run: uv run --no-sync pytest -q
+      - name: Lint
+        run: uv run --no-sync ruff check .
+      - name: Format
+        run: uv run --no-sync ruff format --check .
+      - name: Types (mypy --strict)
+        run: uv run --no-sync mypy
+      - name: Generated operations are current
+        run: uv run --no-sync python tools/rest_wrap.py sync --check
+      - name: Package builds
+        run: uv build
+
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2   # setup-uv publishes exact tags only, no v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Build the site (strict)
+        run: uv run --locked --python 3.12 --only-group docs mkdocs build --strict
