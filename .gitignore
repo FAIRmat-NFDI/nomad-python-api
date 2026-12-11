@@ -1,0 +1,32 @@
+# Secrets and local notes
+.env
+.env.*
+LIVE_*.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.uv-tools/
+build/
+dist/
+
+# Tool caches and test output
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.pytest-*/
+.typing-stubs*/
+.wheel-smoke-*/
+.coverage
+htmlcov/
+
+# Documentation build
+site/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
