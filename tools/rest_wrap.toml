@@ -1,0 +1,64 @@
+# rest-wrap's settings for this SDK: which FastAPI app to read, and what its declarations leave out.
+# Read by tools/rest_wrap.py; see tools/README.md.
+#
+# Override keys are "METHOD /path", as in openapi.json and the API docs; list them all with
+#     uv run python tools/rest_wrap.py routes
+# In a path, * stands for one segment and ** for any number ("POST /**/query"); * as the method
+# stands for any method. An exact key wins over a pattern. The tool stops on an unknown table, key,
+# or value, and on a key that matches no route.
+
+[source]
+app = "nomad.app.v1.main:app"       # "module:attribute" of the FastAPI app, from the installed package
+distribution = "nomad-lab"          # the installed package whose version the output records
+group_by = "module"                 # "module": the router module below `routers`; "tag": the first tag
+routers = "nomad.app.v1.routers"
+models_package = "nomad"            # models/ re-exports this package's classes; others are typed Any
+security = ["fastapi", "nomad"]     # FastAPI's Security(scopes=[...]), and NOMAD's get_current_user([...])
+
+[overrides]
+# POSTs that only read, so the client may replay them after a transport failure. Listed one by one
+# rather than "POST /**/query", so that a new write route NOMAD might add is never replayed.
+retry_safe = [
+    "POST /apps/search-quantities",
+    "POST /entries/query",
+    "POST /entries/archive/query",
+    "POST /entries/archive/download/query",
+    "POST /entries/raw/query",
+    "POST /entries/rawdir/query",
+    "POST /entries/{entry_id}/archive/query",
+    "POST /graph/query",
+    "POST /suggestions",
+]
+# Replies that are streams (server-sent events, logs), although no binary reply is declared:
+# the operation takes sink= and returns the number of bytes.
+streamed = [
+    "GET /actions/{action_instance_id}/events",
+    "GET /actions/{action_instance_id}/logs",
+]
+
+# Path parameters holding an upload-relative file path that the route does not declare as {name:path}.
+[overrides.file_path_params]
+"GET /entries/{entry_id}/raw/{path}" = ["path"]
+
+# Largest JSON reply accepted, in MiB. Without an entry: 16 MiB for /query routes and replies with a
+# list or mapping at the top, else the client's 256 KiB.
+[overrides.response_limits]
+"GET /entries/{entry_id}/rawdir" = 16                               # nested listings
+"GET /uploads/{upload_id}/rawdir/{path}" = 16
+"GET /entries/archive" = 32                                         # archives and schemas
+"GET /entries/{entry_id}/archive" = 32
+"GET /entries/{entry_id}/archive/download" = 32
+"POST /entries/archive/query" = 32
+"POST /entries/{entry_id}/archive/query" = 32
+"GET /metainfo/{definition_id}" = 32
+"GET /schemas/{schema_id}" = 32
+"GET /uploads/{upload_id}/archive/{entry_id}" = 32
+"GET /uploads/{upload_id}/archive/mainfile/{mainfile}" = 32
+"POST /apps/search-quantities" = 64                                 # large catalogs
+"POST /graph/query" = 64
+"GET /info" = 64
+
+# The reply's class, "module:Class", for routes that declare none (their operations return Any).
+# An exact entry for a route that declares a reply model stops the tool: remove it then.
+# A pattern skips such routes.
+[overrides.response_types]
