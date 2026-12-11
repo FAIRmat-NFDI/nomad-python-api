@@ -1,25 +1,27 @@
 # Generated: do not edit
 
-Every file in this folder is written by `tools/codegen/rest_manifest.py` from the routes of the
-pinned nomad-lab (2.0.1). Edits here are lost on the next regeneration, and the drift test
-(`tests/unit/test_rest_layer.py`) fails while the files differ from what the generator writes.
+Every file in this folder is written by `tools/codegen/rest_generate.py` from the pinned
+nomad-lab (2.0.1) with openapi-python-client (0.28.4). Edits here are lost on the next
+regeneration, and the drift test (`tests/unit/test_rest_layer.py`) fails while the files differ
+from what the generator writes.
 
-| File | What it is |
+| Path | What it is |
 | --- | --- |
-| `manifest.json` | One record per NOMAD route: group, name, method, path, parameters, body, response, scopes |
-| `api.pyi` | Static types for `client.rest` (NOMAD's own model classes) |
-| `api.py` | Runtime alias of the dynamic client that `api.pyi` describes |
+| `openapi.json` | NOMAD's OpenAPI spec, with operations named after NOMAD's route functions and tagged by router group |
+| `routes.json` | Per route: group, name, method, path, status, the scopes NOMAD declares, login, binary reply |
+| `nomad_client/` | The client openapi-python-client generates from `openapi.json` |
 
 Customize somewhere else:
 
-- route policy the routes do not declare (retry-safe POSTs, size caps, typed errors):
-  `nomad_python_api/rest/overrides.py`;
+- route policy the routes do not declare (retry-safe POSTs, size caps): `nomad_python_api/rest/overrides.py`;
+- how calls are sent (credential, scopes, retries, limits): `nomad_python_api/rest/transport.py`;
 - behaviour (paging, waiting, objects): the feature modules (`uploads.py`, `datasets.py`, ...)
   and `nomad_python_api/data/`.
 
-Regenerate after changing the nomad-lab pin:
+Regenerate after changing the nomad-lab or openapi-python-client pin:
 
 ```
-python tools/codegen/rest_manifest.py          # write
-python tools/codegen/rest_manifest.py --check  # verify
+uv sync --group codegen
+python tools/codegen/rest_generate.py          # write
+python tools/codegen/rest_generate.py --check  # verify
 ```

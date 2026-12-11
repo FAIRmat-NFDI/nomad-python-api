@@ -1,0 +1,11 @@
+# openapi-python-client settings for tools/codegen/rest_generate.py.
+# Literal strings instead of one Enum class per NOMAD enum: fewer files, plain values.
+literal_enums: true
+# Field docs from NOMAD's descriptions on the attributes.
+docstrings_on_attributes: true
+post_hooks:
+  - "ruff check . --fix-only --quiet --no-cache --select I,F401,UP"
+  - "ruff format . --quiet --no-cache"
+# NOMAD's zip downloads declare no schema; read them as binary.
+content_type_overrides:
+  application/zip: application/octet-stream

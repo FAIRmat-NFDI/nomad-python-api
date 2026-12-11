@@ -1,0 +1,182 @@
+from http import HTTPStatus
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from ... import errors
+from ...client import AuthenticatedClient, Client
+from ...models.http_validation_error import HTTPValidationError
+from ...models.ownership_transfer_resource import OwnershipTransferResource
+from ...types import UNSET, Response, Unset
+
+
+def _get_kwargs(
+    transfer_id: str,
+    *,
+    resource_type: str | Unset = "upload",
+) -> dict[str, Any]:
+
+    params: dict[str, Any] = {}
+
+    params["resource_type"] = resource_type
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
+
+    _kwargs: dict[str, Any] = {
+        "method": "get",
+        "url": "/ownership-transfers/{transfer_id}".format(
+            transfer_id=quote(str(transfer_id), safe=""),
+        ),
+        "params": params,
+    }
+
+    return _kwargs
+
+
+def _parse_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> HTTPValidationError | OwnershipTransferResource | None:
+    if response.status_code == 200:
+        response_200 = OwnershipTransferResource.from_dict(response.json())
+
+        return response_200
+
+    if response.status_code == 422:
+        response_422 = HTTPValidationError.from_dict(response.json())
+
+        return response_422
+
+    if client.raise_on_unexpected_status:
+        raise errors.UnexpectedStatus(response.status_code, response.content)
+    else:
+        return None
+
+
+def _build_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> Response[HTTPValidationError | OwnershipTransferResource]:
+    return Response(
+        status_code=HTTPStatus(response.status_code),
+        content=response.content,
+        headers=response.headers,
+        parsed=_parse_response(client=client, response=response),
+    )
+
+
+def sync_detailed(
+    transfer_id: str,
+    *,
+    client: AuthenticatedClient,
+    resource_type: str | Unset = "upload",
+) -> Response[HTTPValidationError | OwnershipTransferResource]:
+    """Get one transfer resource by id.
+
+    Args:
+        transfer_id (str): Transfer id.
+        resource_type (str | Unset): Transfer resource type. Default: 'upload'.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        Response[HTTPValidationError | OwnershipTransferResource]
+    """
+
+    kwargs = _get_kwargs(
+        transfer_id=transfer_id,
+        resource_type=resource_type,
+    )
+
+    response = client.get_httpx_client().request(
+        **kwargs,
+    )
+
+    return _build_response(client=client, response=response)
+
+
+def sync(
+    transfer_id: str,
+    *,
+    client: AuthenticatedClient,
+    resource_type: str | Unset = "upload",
+) -> HTTPValidationError | OwnershipTransferResource | None:
+    """Get one transfer resource by id.
+
+    Args:
+        transfer_id (str): Transfer id.
+        resource_type (str | Unset): Transfer resource type. Default: 'upload'.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        HTTPValidationError | OwnershipTransferResource
+    """
+
+    return sync_detailed(
+        transfer_id=transfer_id,
+        client=client,
+        resource_type=resource_type,
+    ).parsed
+
+
+async def asyncio_detailed(
+    transfer_id: str,
+    *,
+    client: AuthenticatedClient,
+    resource_type: str | Unset = "upload",
+) -> Response[HTTPValidationError | OwnershipTransferResource]:
+    """Get one transfer resource by id.
+
+    Args:
+        transfer_id (str): Transfer id.
+        resource_type (str | Unset): Transfer resource type. Default: 'upload'.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        Response[HTTPValidationError | OwnershipTransferResource]
+    """
+
+    kwargs = _get_kwargs(
+        transfer_id=transfer_id,
+        resource_type=resource_type,
+    )
+
+    response = await client.get_async_httpx_client().request(**kwargs)
+
+    return _build_response(client=client, response=response)
+
+
+async def asyncio(
+    transfer_id: str,
+    *,
+    client: AuthenticatedClient,
+    resource_type: str | Unset = "upload",
+) -> HTTPValidationError | OwnershipTransferResource | None:
+    """Get one transfer resource by id.
+
+    Args:
+        transfer_id (str): Transfer id.
+        resource_type (str | Unset): Transfer resource type. Default: 'upload'.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        HTTPValidationError | OwnershipTransferResource
+    """
+
+    return (
+        await asyncio_detailed(
+            transfer_id=transfer_id,
+            client=client,
+            resource_type=resource_type,
+        )
+    ).parsed

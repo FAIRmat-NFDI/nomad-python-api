@@ -10,6 +10,9 @@ dependencies = [
     "tomli>=2.2,<3; python_version < '3.11'",
     # NOMAD's own REST and metainfo models: the SDK's REST layer inherits them.
     "nomad-lab==2.0.1",
+    # Imported by the generated client in rest/_generated/nomad_client.
+    "attrs>=22.2,<27",
+    "python-dateutil>=2.8,<3",
 ]
 
 [project.scripts]
@@ -42,6 +45,8 @@ include = ["/README.md", "/pyproject.toml", "/src", "/tests"]
 dev = ["pytest>=9.2,<10"]
 docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10"]
 typing = ["mypy>=1.18,<2"]
+# Generates rest/_generated/nomad_client; 0.29+ emits Python 3.11-only code on httpx2.
+codegen = ["openapi-python-client==0.28.4"]
 
 [tool.uv.dependency-groups]
 docs = { requires-python = ">=3.11" }

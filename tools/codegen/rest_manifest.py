@@ -315,7 +315,6 @@ python tools/codegen/rest_manifest.py --check  # verify
 def render_all() -> dict[str, str]:
     manifest = build_manifest()
     return {
-        "README.md": README.format(version=manifest["nomad"]),
         "manifest.json": json.dumps(manifest, indent=1, sort_keys=True) + "\n",
         "api.pyi": build_stub(manifest),
         "api.py": (f"# GENERATED from nomad-lab {manifest['nomad']} by tools/codegen/rest_manifest.py. DO NOT EDIT.\n"

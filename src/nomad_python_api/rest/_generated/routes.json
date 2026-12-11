@@ -1,0 +1,1481 @@
+{
+ "nomad": "2.0.1",
+ "routes": [
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "GET",
+   "name": "action",
+   "operation_id": "action",
+   "path": "/actions/{action_instance_id}",
+   "scopes": [
+    "actions:read"
+   ],
+   "status": 200,
+   "summary": "Get a specific action of the authenticated user."
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "POST",
+   "name": "action_asset_clone",
+   "operation_id": "action_asset_clone",
+   "path": "/actions/assets/{filename}/clone",
+   "scopes": [
+    "actions:run"
+   ],
+   "status": 200,
+   "summary": "Clone an action asset into a new staged asset"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "POST",
+   "name": "action_asset_upload",
+   "operation_id": "action_asset_upload",
+   "path": "/actions/assets/upload",
+   "scopes": [
+    "actions:run"
+   ],
+   "status": 200,
+   "summary": "Upload an action asset"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "GET",
+   "name": "action_events",
+   "operation_id": "action_events",
+   "path": "/actions/{action_instance_id}/events",
+   "scopes": [
+    "actions:read"
+   ],
+   "status": 200,
+   "summary": "Stream workflow events"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "GET",
+   "name": "action_input_schemas",
+   "operation_id": "action_input_schemas",
+   "path": "/actions/schemas",
+   "scopes": [
+    "actions:read"
+   ],
+   "status": 200,
+   "summary": "Get action schemas"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "GET",
+   "name": "action_logs",
+   "operation_id": "action_logs",
+   "path": "/actions/{action_instance_id}/logs",
+   "scopes": [
+    "actions:read"
+   ],
+   "status": 200,
+   "summary": "Get action logs"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "GET",
+   "name": "action_result",
+   "operation_id": "action_result",
+   "path": "/actions/{action_instance_id}/result",
+   "scopes": [
+    "actions:read"
+   ],
+   "status": 200,
+   "summary": "Get action result"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "POST",
+   "name": "action_signal_input",
+   "operation_id": "action_signal_input",
+   "path": "/actions/{action_instance_id}/signal-input",
+   "scopes": [
+    "actions:run"
+   ],
+   "status": 200,
+   "summary": "Submit signal input"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "POST",
+   "name": "action_start",
+   "operation_id": "action_start",
+   "path": "/actions/{action_id}/start",
+   "scopes": [
+    "actions:run"
+   ],
+   "status": 200,
+   "summary": "Start an action"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "GET",
+   "name": "action_status",
+   "operation_id": "action_status",
+   "path": "/actions/{action_instance_id}/status",
+   "scopes": [
+    "actions:read"
+   ],
+   "status": 200,
+   "summary": "Get action status"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "POST",
+   "name": "action_stop",
+   "operation_id": "action_stop",
+   "path": "/actions/{action_instance_id}/stop",
+   "scopes": [
+    "actions:run"
+   ],
+   "status": 200,
+   "summary": "Stop an action"
+  },
+  {
+   "binary": false,
+   "group": "actions",
+   "login": true,
+   "method": "GET",
+   "name": "actions",
+   "operation_id": "actions",
+   "path": "/actions",
+   "scopes": [
+    "actions:read"
+   ],
+   "status": 200,
+   "summary": "List actions of the authenticated user (paginated)"
+  },
+  {
+   "binary": false,
+   "group": "apps",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_point",
+   "operation_id": "get_entry_point",
+   "path": "/apps/entry-points/{app_path}",
+   "scopes": [
+    "apps:read"
+   ],
+   "status": 200,
+   "summary": "Get a specific app"
+  },
+  {
+   "binary": false,
+   "group": "apps",
+   "login": false,
+   "method": "POST",
+   "name": "get_entry_point_search_quantities",
+   "operation_id": "get_entry_point_search_quantities",
+   "path": "/apps/search-quantities",
+   "scopes": [
+    "apps:read"
+   ],
+   "status": 200,
+   "summary": "Search and filter search quantities"
+  },
+  {
+   "binary": false,
+   "group": "apps",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_points",
+   "operation_id": "get_entry_points",
+   "path": "/apps/entry-points",
+   "scopes": [
+    "apps:read"
+   ],
+   "status": 200,
+   "summary": "Get all apps"
+  },
+  {
+   "binary": false,
+   "group": "apps",
+   "login": false,
+   "method": "POST",
+   "name": "validate",
+   "operation_id": "validate",
+   "path": "/apps/validate",
+   "scopes": [
+    "apps:read"
+   ],
+   "status": 200,
+   "summary": "Validate an app setup"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": true,
+   "method": "POST",
+   "name": "create_pat_endpoint",
+   "operation_id": "create_pat_endpoint",
+   "path": "/auth/pats",
+   "scopes": [
+    "tokens:create"
+   ],
+   "status": 201,
+   "summary": "Create a personal access token"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": true,
+   "method": "GET",
+   "name": "get_app_token",
+   "operation_id": "get_app_token",
+   "path": "/auth/app_token",
+   "scopes": [
+    "tokens:create"
+   ],
+   "status": 200,
+   "summary": "Get an app token"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": true,
+   "method": "GET",
+   "name": "get_pat_endpoint",
+   "operation_id": "get_pat_endpoint",
+   "path": "/auth/pats/{pat_id}",
+   "scopes": [
+    "tokens:read"
+   ],
+   "status": 200,
+   "summary": "Retrieve metadata for a personal access token"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": true,
+   "method": "GET",
+   "name": "get_signature_token",
+   "operation_id": "get_signature_token",
+   "path": "/auth/signature_token",
+   "scopes": [
+    "tokens:create"
+   ],
+   "status": 200,
+   "summary": "Get a signature token"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": false,
+   "method": "POST",
+   "name": "get_token",
+   "operation_id": "get_token",
+   "path": "/auth/token",
+   "scopes": null,
+   "status": 200,
+   "summary": "Get an OIDC token response"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": true,
+   "method": "GET",
+   "name": "list_pat_endpoint",
+   "operation_id": "list_pat_endpoint",
+   "path": "/auth/pats",
+   "scopes": [
+    "tokens:read"
+   ],
+   "status": 200,
+   "summary": "List personal access tokens"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": true,
+   "method": "DELETE",
+   "name": "revoke_pat_endpoint",
+   "operation_id": "revoke_pat_endpoint",
+   "path": "/auth/pats/{pat_id}",
+   "scopes": [
+    "tokens:delete"
+   ],
+   "status": 204,
+   "summary": "Revoke a personal access token"
+  },
+  {
+   "binary": false,
+   "group": "auth",
+   "login": true,
+   "method": "POST",
+   "name": "rotate_pat_endpoint",
+   "operation_id": "rotate_pat_endpoint",
+   "path": "/auth/pats/{pat_id}/rotate",
+   "scopes": [
+    "tokens:create",
+    "tokens:delete"
+   ],
+   "status": 200,
+   "summary": "Rotate a personal access token"
+  },
+  {
+   "binary": false,
+   "group": "datasets",
+   "login": true,
+   "method": "POST",
+   "name": "assign_doi",
+   "operation_id": "datasets_assign_doi",
+   "path": "/datasets/{dataset_id}/action/doi",
+   "scopes": [
+    "datasets:assign_doi"
+   ],
+   "status": 200,
+   "summary": "Assign a DOI to a dataset"
+  },
+  {
+   "binary": false,
+   "group": "datasets",
+   "login": true,
+   "method": "DELETE",
+   "name": "delete_dataset",
+   "operation_id": "delete_dataset",
+   "path": "/datasets/{dataset_id}",
+   "scopes": [
+    "datasets:delete"
+   ],
+   "status": 200,
+   "summary": "Delete a dataset"
+  },
+  {
+   "binary": false,
+   "group": "datasets",
+   "login": false,
+   "method": "GET",
+   "name": "get_dataset",
+   "operation_id": "get_dataset",
+   "path": "/datasets/{dataset_id}",
+   "scopes": [
+    "datasets:read"
+   ],
+   "status": 200,
+   "summary": "Get a list of datasets"
+  },
+  {
+   "binary": false,
+   "group": "datasets",
+   "login": false,
+   "method": "GET",
+   "name": "get_datasets",
+   "operation_id": "get_datasets",
+   "path": "/datasets",
+   "scopes": [
+    "datasets:read"
+   ],
+   "status": 200,
+   "summary": "Get a list of datasets"
+  },
+  {
+   "binary": false,
+   "group": "datasets",
+   "login": true,
+   "method": "POST",
+   "name": "post_datasets",
+   "operation_id": "post_datasets",
+   "path": "/datasets",
+   "scopes": [
+    "datasets:write"
+   ],
+   "status": 200,
+   "summary": "Create a new dataset"
+  },
+  {
+   "binary": true,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "export_entries_metadata",
+   "operation_id": "export_entries_metadata",
+   "path": "/entries/export",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and download their metadata in selected format"
+  },
+  {
+   "binary": true,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entries_archive_download",
+   "operation_id": "get_entries_archive_download",
+   "path": "/entries/archive/download",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and download their archives"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entries_archive_query",
+   "operation_id": "get_entries_archive_query",
+   "path": "/entries/archive",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and access their archives"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entries_metadata",
+   "operation_id": "get_entries_metadata",
+   "path": "/entries",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and retrieve their metadata"
+  },
+  {
+   "binary": true,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entries_raw",
+   "operation_id": "get_entries_raw",
+   "path": "/entries/raw",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and download their raw files"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entries_rawdir",
+   "operation_id": "get_entries_rawdir",
+   "path": "/entries/rawdir",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and get their raw files metadata"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_archive",
+   "operation_id": "get_entry_archive",
+   "path": "/entries/{entry_id}/archive",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Get the archive for an entry by its id"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_archive_download",
+   "operation_id": "get_entry_archive_download",
+   "path": "/entries/{entry_id}/archive/download",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Get the archive for an entry by its id as plain archive json"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_metadata",
+   "operation_id": "get_entry_metadata",
+   "path": "/entries/{entry_id}",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Get the metadata of an entry by its id"
+  },
+  {
+   "binary": true,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_raw",
+   "operation_id": "get_entry_raw",
+   "path": "/entries/{entry_id}/raw",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Get the raw data of an entry by its id"
+  },
+  {
+   "binary": true,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_raw_file",
+   "operation_id": "entries_get_entry_raw_file",
+   "path": "/entries/{entry_id}/raw/{path}",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Get the raw data of an entry by its id"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_rawdir",
+   "operation_id": "get_entry_rawdir",
+   "path": "/entries/{entry_id}/rawdir",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Get the raw files metadata for an entry by its id"
+  },
+  {
+   "binary": true,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entries_archive_download_query",
+   "operation_id": "post_entries_archive_download_query",
+   "path": "/entries/archive/download/query",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and download their archives"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entries_archive_query",
+   "operation_id": "post_entries_archive_query",
+   "path": "/entries/archive/query",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and access their archives"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": true,
+   "method": "POST",
+   "name": "post_entries_edit",
+   "operation_id": "post_entries_edit",
+   "path": "/entries/edit",
+   "scopes": [
+    "entries:write"
+   ],
+   "status": 200,
+   "summary": "Edit the user metadata of a set of entries"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entries_metadata_query",
+   "operation_id": "post_entries_metadata_query",
+   "path": "/entries/query",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and retrieve their metadata"
+  },
+  {
+   "binary": true,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entries_raw_query",
+   "operation_id": "post_entries_raw_query",
+   "path": "/entries/raw/query",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and download their raw files"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entries_rawdir_query",
+   "operation_id": "post_entries_rawdir_query",
+   "path": "/entries/rawdir/query",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Search entries and get their raw files metadata"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entry_archive_query",
+   "operation_id": "post_entry_archive_query",
+   "path": "/entries/{entry_id}/archive/query",
+   "scopes": [
+    "entries:read"
+   ],
+   "status": 200,
+   "summary": "Get the archive for an entry by its id"
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entry_edit",
+   "operation_id": "post_entry_edit",
+   "path": "/entries/{entry_id}/edit",
+   "scopes": [
+    "entries:write"
+   ],
+   "status": 200,
+   "summary": "Edit a raw mainfile in archive format."
+  },
+  {
+   "binary": false,
+   "group": "entries",
+   "login": false,
+   "method": "POST",
+   "name": "post_entry_metadata_edit",
+   "operation_id": "post_entry_metadata_edit",
+   "path": "/entries/edit_v0",
+   "scopes": [
+    "entries:write"
+   ],
+   "status": 200,
+   "summary": "Edit the user metadata of a set of entries"
+  },
+  {
+   "binary": false,
+   "group": "graph",
+   "login": false,
+   "method": "POST",
+   "name": "basic_query",
+   "operation_id": "basic_query",
+   "path": "/graph/query",
+   "scopes": [
+    "graph:read"
+   ],
+   "status": 200,
+   "summary": "Query the database with a graph style API."
+  },
+  {
+   "binary": false,
+   "group": "groups",
+   "login": true,
+   "method": "POST",
+   "name": "create_user_group",
+   "operation_id": "create_user_group",
+   "path": "/groups",
+   "scopes": [
+    "groups:write"
+   ],
+   "status": 201,
+   "summary": "Create user group."
+  },
+  {
+   "binary": false,
+   "group": "groups",
+   "login": true,
+   "method": "DELETE",
+   "name": "delete_user_group",
+   "operation_id": "delete_user_group",
+   "path": "/groups/{group_id}",
+   "scopes": [
+    "groups:delete"
+   ],
+   "status": 204,
+   "summary": "Delete user group."
+  },
+  {
+   "binary": false,
+   "group": "groups",
+   "login": false,
+   "method": "GET",
+   "name": "get_user_group",
+   "operation_id": "get_user_group",
+   "path": "/groups/{group_id}",
+   "scopes": [
+    "groups:read"
+   ],
+   "status": 200,
+   "summary": "Get data about user group."
+  },
+  {
+   "binary": false,
+   "group": "groups",
+   "login": false,
+   "method": "GET",
+   "name": "get_user_groups",
+   "operation_id": "get_user_groups",
+   "path": "/groups",
+   "scopes": [
+    "groups:read"
+   ],
+   "status": 200,
+   "summary": "List user groups."
+  },
+  {
+   "binary": false,
+   "group": "groups",
+   "login": true,
+   "method": "POST",
+   "name": "update_user_group",
+   "operation_id": "update_user_group",
+   "path": "/groups/{group_id}/edit",
+   "scopes": [
+    "groups:write"
+   ],
+   "status": 200,
+   "summary": "Update user group."
+  },
+  {
+   "binary": false,
+   "group": "info",
+   "login": false,
+   "method": "GET",
+   "name": "get_info",
+   "operation_id": "get_info",
+   "path": "/info",
+   "scopes": [
+    "info:read"
+   ],
+   "status": 200,
+   "summary": "Get information about the nomad backend and its configuration"
+  },
+  {
+   "binary": false,
+   "group": "metainfo",
+   "login": false,
+   "method": "GET",
+   "name": "get_package_definition",
+   "operation_id": "get_package_definition",
+   "path": "/metainfo/{definition_id}",
+   "scopes": [
+    "metainfo:read"
+   ],
+   "status": 200,
+   "summary": "Get the definition of package that contains the target ID based section definition."
+  },
+  {
+   "binary": false,
+   "group": "north",
+   "login": true,
+   "method": "GET",
+   "name": "get_tool",
+   "operation_id": "get_tool",
+   "path": "/north/{name}",
+   "scopes": [
+    "north:read"
+   ],
+   "status": 200,
+   "summary": "Get information for a specific tool."
+  },
+  {
+   "binary": false,
+   "group": "north",
+   "login": false,
+   "method": "GET",
+   "name": "get_tools",
+   "operation_id": "get_tools",
+   "path": "/north",
+   "scopes": [
+    "north:read"
+   ],
+   "status": 200,
+   "summary": "Get a list of all configured tools and their current state."
+  },
+  {
+   "binary": false,
+   "group": "north",
+   "login": true,
+   "method": "POST",
+   "name": "start_tool",
+   "operation_id": "start_tool",
+   "path": "/north/{name}",
+   "scopes": [
+    "north:run"
+   ],
+   "status": 200,
+   "summary": "Start a tool."
+  },
+  {
+   "binary": false,
+   "group": "north",
+   "login": true,
+   "method": "DELETE",
+   "name": "stop_tool",
+   "operation_id": "stop_tool",
+   "path": "/north/{name}",
+   "scopes": [
+    "north:run"
+   ],
+   "status": 200,
+   "summary": "Stop a tool."
+  },
+  {
+   "binary": true,
+   "group": "notifications",
+   "login": true,
+   "method": "GET",
+   "name": "stream_notifications",
+   "operation_id": "stream_notifications",
+   "path": "/notifications",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Stream notifications."
+  },
+  {
+   "binary": false,
+   "group": "ownership_transfers",
+   "login": true,
+   "method": "POST",
+   "name": "cancel_ownership_transfer",
+   "operation_id": "cancel_ownership_transfer",
+   "path": "/ownership-transfers/{transfer_id}/cancel",
+   "scopes": [
+    "uploads:read",
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Cancel a pending transfer by transfer id."
+  },
+  {
+   "binary": false,
+   "group": "ownership_transfers",
+   "login": true,
+   "method": "POST",
+   "name": "create_ownership_transfer",
+   "operation_id": "create_ownership_transfer",
+   "path": "/ownership-transfers",
+   "scopes": [
+    "uploads:read",
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Create a transfer resource."
+  },
+  {
+   "binary": false,
+   "group": "ownership_transfers",
+   "login": true,
+   "method": "GET",
+   "name": "get_ownership_transfer",
+   "operation_id": "get_ownership_transfer",
+   "path": "/ownership-transfers/{transfer_id}",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Get one transfer resource by id."
+  },
+  {
+   "binary": false,
+   "group": "ownership_transfers",
+   "login": true,
+   "method": "GET",
+   "name": "list_ownership_transfers",
+   "operation_id": "list_ownership_transfers",
+   "path": "/ownership-transfers",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "List transfer resources for the current user."
+  },
+  {
+   "binary": false,
+   "group": "ownership_transfers",
+   "login": true,
+   "method": "POST",
+   "name": "respond_to_ownership_transfer",
+   "operation_id": "respond_to_ownership_transfer",
+   "path": "/ownership-transfers/{transfer_id}/respond",
+   "scopes": [
+    "uploads:read",
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Accept or refuse a pending transfer by transfer id."
+  },
+  {
+   "binary": false,
+   "group": "schemas",
+   "login": false,
+   "method": "GET",
+   "name": "get_schema",
+   "operation_id": "get_schema",
+   "path": "/schemas/{schema_id}",
+   "scopes": [
+    "schemas:read"
+   ],
+   "status": 200,
+   "summary": "Return a serialization of a specific data schema."
+  },
+  {
+   "binary": false,
+   "group": "suggestions",
+   "login": false,
+   "method": "POST",
+   "name": "get_suggestions",
+   "operation_id": "get_suggestions",
+   "path": "/suggestions",
+   "scopes": [
+    "suggestions:read"
+   ],
+   "status": 200,
+   "summary": "Get a list of suggestions for the given quantity names and input."
+  },
+  {
+   "binary": true,
+   "group": "systems",
+   "login": false,
+   "method": "GET",
+   "name": "get_entry_raw_file",
+   "operation_id": "systems_get_entry_raw_file",
+   "path": "/systems/{entry_id}",
+   "scopes": [
+    "systems:read"
+   ],
+   "status": 200,
+   "summary": "Build and retrieve an atomistic structure file from data within an entry."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "assign_doi",
+   "operation_id": "uploads_assign_doi",
+   "path": "/uploads/{upload_id}/action/assign-doi",
+   "scopes": [
+    "uploads:assign_doi"
+   ],
+   "status": 200,
+   "summary": "Assign a DOI to an upload"
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "DELETE",
+   "name": "delete_upload",
+   "operation_id": "delete_upload",
+   "path": "/uploads/{upload_id}",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Delete an upload"
+  },
+  {
+   "binary": false,
+   "file_path_params": [
+    "path"
+   ],
+   "group": "uploads",
+   "login": true,
+   "method": "DELETE",
+   "name": "delete_upload_raw_path",
+   "operation_id": "delete_upload_raw_path",
+   "path": "/uploads/{upload_id}/raw/{path}",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Delete the raw file or folder located at the specified path in the specified upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "GET",
+   "name": "get_command_examples",
+   "operation_id": "get_command_examples",
+   "path": "/uploads/command-examples",
+   "scopes": [
+    "tokens:create"
+   ],
+   "status": 200,
+   "summary": "Get example commands for shell based uploads."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload",
+   "operation_id": "get_upload",
+   "path": "/uploads/{upload_id}",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Get a specific upload"
+  },
+  {
+   "binary": true,
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_bundle",
+   "operation_id": "get_upload_bundle",
+   "path": "/uploads/{upload_id}/bundle",
+   "scopes": [
+    "uploads:export"
+   ],
+   "status": 200,
+   "summary": "Gets an *upload bundle* for the specified upload."
+  },
+  {
+   "binary": true,
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_bundle_export",
+   "operation_id": "get_upload_bundle_export",
+   "path": "/uploads/{upload_id}/export",
+   "scopes": [
+    "uploads:export"
+   ],
+   "status": 200,
+   "summary": "Exports the specified upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_entries",
+   "operation_id": "get_upload_entries",
+   "path": "/uploads/{upload_id}/entries",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Get the entries of the specific upload as a list"
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "GET",
+   "name": "get_upload_entry",
+   "operation_id": "get_upload_entry",
+   "path": "/uploads/{upload_id}/entries/{entry_id}",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Get a specific entry for a specific upload"
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_entry_archive",
+   "operation_id": "get_upload_entry_archive",
+   "path": "/uploads/{upload_id}/archive/{entry_id}",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Get the full archive for the given upload and entry."
+  },
+  {
+   "binary": false,
+   "file_path_params": [
+    "mainfile"
+   ],
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_entry_archive_mainfile",
+   "operation_id": "get_upload_entry_archive_mainfile",
+   "path": "/uploads/{upload_id}/archive/mainfile/{mainfile}",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Get the full archive for the given upload and mainfile path."
+  },
+  {
+   "binary": true,
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_raw",
+   "operation_id": "get_upload_raw",
+   "path": "/uploads/{upload_id}/raw",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Downloads the published upload .zip file with all the raw files of the upload."
+  },
+  {
+   "binary": true,
+   "file_path_params": [
+    "path"
+   ],
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_raw_path",
+   "operation_id": "get_upload_raw_path",
+   "path": "/uploads/{upload_id}/raw/{path}",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Download the raw file or folder located at the specified path in the specified upload."
+  },
+  {
+   "binary": false,
+   "file_path_params": [
+    "path"
+   ],
+   "group": "uploads",
+   "login": false,
+   "method": "GET",
+   "name": "get_upload_rawdir_path",
+   "operation_id": "get_upload_rawdir_path",
+   "path": "/uploads/{upload_id}/rawdir/{path}",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "Get the metadata for the raw file or folder located at the specified path in the specified upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "GET",
+   "name": "get_uploads",
+   "operation_id": "get_uploads",
+   "path": "/uploads",
+   "scopes": [
+    "uploads:read"
+   ],
+   "status": 200,
+   "summary": "List uploads of authenticated user."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload",
+   "operation_id": "post_upload",
+   "path": "/uploads",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Submit a new upload"
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_action_delete_entry_files",
+   "operation_id": "post_upload_action_delete_entry_files",
+   "path": "/uploads/{upload_id}/action/delete-entry-files",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Deletes the files of the entries specified by a query."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_action_lift_embargo",
+   "operation_id": "post_upload_action_lift_embargo",
+   "path": "/uploads/{upload_id}/action/lift-embargo",
+   "scopes": [
+    "uploads:publish"
+   ],
+   "status": 200,
+   "summary": "Lifts the embargo of an upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_action_process",
+   "operation_id": "post_upload_action_process",
+   "path": "/uploads/{upload_id}/action/process",
+   "scopes": [
+    "uploads:process"
+   ],
+   "status": 200,
+   "summary": "Manually triggers processing of an upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_action_publish",
+   "operation_id": "post_upload_action_publish",
+   "path": "/uploads/{upload_id}/action/publish",
+   "scopes": [
+    "uploads:publish"
+   ],
+   "status": 200,
+   "summary": "Publish an upload"
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_bundle",
+   "operation_id": "post_upload_bundle",
+   "path": "/uploads/bundle",
+   "scopes": [
+    "uploads:import"
+   ],
+   "status": 200,
+   "summary": "Posts an *upload bundle* to this NOMAD deployment."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_bundle_import",
+   "operation_id": "post_upload_bundle_import",
+   "path": "/uploads/import",
+   "scopes": [
+    "uploads:import"
+   ],
+   "status": 200,
+   "summary": "Imports an upload to this NOMAD deployment."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_edit",
+   "operation_id": "post_upload_edit",
+   "path": "/uploads/{upload_id}/edit",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Updates the metadata of the specified upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_included_entries",
+   "operation_id": "post_upload_included_entries",
+   "path": "/uploads/{upload_id}/included-entries",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Updates the included entries query."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_included_entries_validate",
+   "operation_id": "post_upload_included_entries_validate",
+   "path": "/uploads/{upload_id}/included-entries/validate",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Validate the included entries query."
+  },
+  {
+   "binary": false,
+   "file_path_params": [
+    "path"
+   ],
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "post_upload_raw_create_dir_path",
+   "operation_id": "post_upload_raw_create_dir_path",
+   "path": "/uploads/{upload_id}/raw-create-dir/{path}",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Create a new empty directory with the specified path in the specified upload."
+  },
+  {
+   "binary": false,
+   "file_path_params": [
+    "path"
+   ],
+   "group": "uploads",
+   "login": true,
+   "method": "PUT",
+   "name": "put_upload_raw_path",
+   "operation_id": "put_upload_raw_path",
+   "path": "/uploads/{upload_id}/raw/{path}",
+   "scopes": [
+    "uploads:write"
+   ],
+   "status": 200,
+   "summary": "Upload a raw file to the specified path (directory) in the specified upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "stop_upload_processing",
+   "operation_id": "stop_upload_processing",
+   "path": "/uploads/{upload_id}/action/stop-processing",
+   "scopes": [
+    "uploads:process"
+   ],
+   "status": 200,
+   "summary": "Stops the processing of the upload."
+  },
+  {
+   "binary": false,
+   "group": "uploads",
+   "login": true,
+   "method": "POST",
+   "name": "transfer_upload",
+   "operation_id": "transfer_upload",
+   "path": "/uploads/{upload_id}/action/transfer",
+   "scopes": [
+    "uploads:export"
+   ],
+   "status": 200,
+   "summary": "Transfer upload to another NOMAD deployment."
+  },
+  {
+   "binary": false,
+   "group": "users",
+   "login": false,
+   "method": "GET",
+   "name": "get_user",
+   "operation_id": "get_user",
+   "path": "/users/{user_id}",
+   "scopes": [
+    "users:read"
+   ],
+   "status": 200,
+   "summary": "Get existing users"
+  },
+  {
+   "binary": false,
+   "group": "users",
+   "login": false,
+   "method": "GET",
+   "name": "get_users",
+   "operation_id": "get_users",
+   "path": "/users",
+   "scopes": [
+    "users:read"
+   ],
+   "status": 200,
+   "summary": "Get existing users"
+  },
+  {
+   "binary": false,
+   "group": "users",
+   "login": true,
+   "method": "PUT",
+   "name": "invite_user",
+   "operation_id": "invite_user",
+   "path": "/users/invite",
+   "scopes": [
+    "users:invite"
+   ],
+   "status": 200,
+   "summary": "Invite a new user"
+  },
+  {
+   "binary": false,
+   "group": "users",
+   "login": true,
+   "method": "GET",
+   "name": "read_users_me",
+   "operation_id": "read_users_me",
+   "path": "/users/me",
+   "scopes": [
+    "users:read"
+   ],
+   "status": 200,
+   "summary": "Get your account data"
+  }
+ ]
+}

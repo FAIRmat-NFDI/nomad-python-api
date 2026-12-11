@@ -33,6 +33,23 @@ def test_generated_files_match_the_installed_nomad():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_generated_client_matches_the_installed_nomad():
+    pytest.importorskip("openapi_python_client", reason="needs the codegen group: uv sync --group codegen")
+    result = subprocess.run([sys.executable, "-I", str(ROOT / "tools/codegen/rest_generate.py"), "--check"],
+                            capture_output=True, text=True, timeout=900)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_generated_client_has_one_function_per_route_with_nomad_scopes():
+    generated = ROOT / "src/nomad_python_api/rest/_generated"
+    table = json.loads((generated / "routes.json").read_text(encoding="utf-8"))["routes"]
+    assert {f"{r['group']}.{r['name']}": r["scopes"] for r in table} == {k: r["scopes"] for k, r in routes().items()}
+    for r in table:
+        module = importlib.import_module(
+            f"nomad_python_api.rest._generated.nomad_client.api.{r['group']}.{r['operation_id']}")
+        assert callable(module.sync_detailed), r["operation_id"]
+
+
 def test_manifest_covers_every_route_once_with_known_scopes():
     keys = [f"{r['group']}.{r['name']}" for r in manifest()["routes"]]
     assert len(keys) == len(set(keys)) >= 100
