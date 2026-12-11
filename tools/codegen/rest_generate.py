@@ -2,7 +2,7 @@
 
 Run in the project's ``.venv`` with the ``codegen`` group installed (``uv sync --group codegen``):
 
-    python tools/codegen/rest_generate.py            # write src/nomad_python_api/rest/_generated/
+    python tools/codegen/rest_generate.py            # write src/nomad_python_api/rest/generated/
     python tools/codegen/rest_generate.py --check    # exit 1 if the committed files are stale
 
 Steps, all local (nothing is fetched): take the OpenAPI spec from the installed nomad-lab, name
@@ -35,9 +35,10 @@ from fastapi.routing import APIRoute
 from starlette.responses import JSONResponse as StarletteJSON
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parents[1] / "src" / "nomad_python_api" / "rest" / "_generated"
+OUT = HERE.parents[1] / "src" / "nomad_python_api" / "rest" / "generated"
 CONFIG = HERE / "openapi-client.yaml"
-PACKAGE = "nomad_client"
+_BODY_KINDS = (("application/json", "json"), ("multipart/form-data", "multipart"),
+               ("application/x-www-form-urlencoded", "form"))
 
 
 # --- what the spec does not say ---------------------------------------------------------------
@@ -149,6 +150,8 @@ def build() -> tuple[dict[str, object], dict[str, object]]:
     _disambiguate(routes)
     for record, operation in zip(routes, operations):
         operation["operationId"], operation["tags"] = record["operation_id"], [record["group"]]
+        content = (operation.get("requestBody") or {}).get("content") or {}
+        record["body"] = next((kind for media, kind in _BODY_KINDS if media in content), None)
     version = importlib.metadata.version("nomad-lab")
     spec["info"]["version"] = version
     table = {"nomad": version, "routes": sorted(routes, key=lambda r: (str(r["group"]), str(r["name"])))}
@@ -164,9 +167,15 @@ from what the generator writes.
 
 | Path | What it is |
 | --- | --- |
-| `openapi.json` | NOMAD's OpenAPI spec, with operations named after NOMAD's route functions and tagged by router group |
-| `routes.json` | Per route: group, name, method, path, status, the scopes NOMAD declares, login, binary reply |
-| `{package}/` | The client openapi-python-client generates from `openapi.json` |
+| `api/<group>/<route>.py` | One module per NOMAD route: `sync`, `sync_detailed`, `asyncio`, `asyncio_detailed` |
+| `models/` | attrs classes for NOMAD's request and reply schemas |
+| `client.py`, `types.py`, `errors.py` | The generated client's support code |
+| `openapi.json` | NOMAD's OpenAPI spec, operations named after NOMAD's route functions and tagged by router group |
+| `routes.json` | Per route: group, name, method, path, status, NOMAD's declared scopes, login, body kind, binary reply |
+
+Call routes through the SDK so the credential, scope policy, retries, and limits apply:
+`client.rest.datasets.get_dataset("DS1")`, or, with static types,
+`get_dataset.sync("DS1", client=client.rest.http_client)`.
 
 Customize somewhere else:
 
@@ -190,29 +199,41 @@ def _dump(value: object) -> str:
 
 
 def render(target: Path) -> list[str]:
-    """Write every generated file under ``target``; return the generator's warnings."""
+    """Write every generated file into ``target`` (replaced); return the generator's output."""
     spec, table = build()
-    target.mkdir(parents=True, exist_ok=True)
-    (target / "openapi.json").write_text(_dump(spec), encoding="utf-8", newline="\n")
-    (target / "routes.json").write_text(_dump(table), encoding="utf-8", newline="\n")
-    (target / "README.md").write_text(README.format(
-        version=table["nomad"], generator=importlib.metadata.version("openapi-python-client"), package=PACKAGE),
-        encoding="utf-8", newline="\n")
+    files = {
+        "README.md": README.format(version=table["nomad"], generator=importlib.metadata.version("openapi-python-client")),
+        "openapi.json": _dump(spec),
+        "routes.json": _dump(table),
+    }
+    if target.exists():
+        shutil.rmtree(target)
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / "openapi.json"
+        source.write_text(files["openapi.json"], encoding="utf-8", newline="\n")
+        output = _generate(source, target)
+    for name, text in files.items():
+        (target / name).write_text(text, encoding="utf-8", newline="\n")
+    return output
+
+
+def _generate(spec: Path, target: Path) -> list[str]:
     tool = Path(sys.executable).with_name("openapi-python-client" + (".exe" if sys.platform == "win32" else ""))
     result = subprocess.run(
-        [str(tool), "generate", "--path", str(target / "openapi.json"), "--meta", "none",
-         "--config", str(CONFIG), "--output-path", str(target / PACKAGE), "--overwrite"],
+        [str(tool), "generate", "--path", str(spec), "--meta", "none",
+         "--config", str(CONFIG), "--output-path", str(target), "--overwrite"],
         capture_output=True, text=True, encoding="utf-8", check=False,
         env={**os.environ, "PATH": f"{tool.parent}{os.pathsep}{os.environ.get('PATH', '')}"})  # post-hook ruff
-    if result.returncode != 0:
-        raise SystemExit(f"openapi-python-client failed:\n{result.stdout}\n{result.stderr}")
-    return [line for line in (result.stdout + result.stderr).splitlines() if line.strip()]
+    output = [line for line in (result.stdout + result.stderr).splitlines() if line.strip()]
+    if result.returncode != 0 or any(line.startswith("Warning") for line in output):
+        raise SystemExit("openapi-python-client failed or warned:\n" + "\n".join(output))
+    return output
 
 
 def _differences(a: Path, b: Path) -> list[str]:
     cmp = filecmp.dircmp(a, b, ignore=["__pycache__"])
     found = [*cmp.left_only, *cmp.right_only, *cmp.diff_files, *cmp.funny_files]
-    for name, sub in cmp.subdirs.items():
+    for name in cmp.common_dirs:
         found += [f"{name}/{n}" for n in _differences(a / name, b / name)]
     return found
 
@@ -224,17 +245,12 @@ def main() -> int:
     args = parser.parse_args()
     if args.check:
         with tempfile.TemporaryDirectory() as tmp:
-            render(Path(tmp) / "_generated")
-            fresh = Path(tmp) / "_generated"
-            stale = _differences(OUT / PACKAGE, fresh / PACKAGE)
-            stale += [n for n in ("README.md", "openapi.json", "routes.json")
-                      if not (OUT / n).is_file() or not filecmp.cmp(OUT / n, fresh / n, shallow=False)]
+            render(Path(tmp) / "generated")
+            stale = _differences(OUT, Path(tmp) / "generated")
         if stale:
             print(f"Stale generated files: {sorted(stale)[:20]}. Run tools/codegen/rest_generate.py.")
             return 1
         return 0
-    if (OUT / PACKAGE).exists():
-        shutil.rmtree(OUT / PACKAGE)
     output = render(OUT)
     if args.verbose:
         print("\n".join(output))

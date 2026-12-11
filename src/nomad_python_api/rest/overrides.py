@@ -1,7 +1,7 @@
 """Route policy that NOMAD's route definitions do not carry. Hand-written; never generated.
 
 Everything else about a route (method, path, parameters, models, scopes) comes from
-``_generated/manifest.json``. Keys are ``"<group>.<name>"`` as in ``client.rest.<group>.<name>``.
+``generated/routes.json`` and the generated client. Keys are ``"<group>.<name>"`` as in ``client.rest.<group>.<name>``.
 """
 
 _MiB = 1024 * 1024

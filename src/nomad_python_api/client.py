@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from .metainfo import MetainfoOperations
     from .ownership import OwnershipTransferOperations
     from .raw import RawOperations
-    from .rest._generated.api import RestApi
+    from .rest import RestClient
     from .uploads import UploadOperations
 
 T = TypeVar("T")
@@ -97,11 +97,11 @@ class NomadClient:
         return self._feature("data", lambda: Data._make(self))   # one identity map per client
 
     @property
-    def rest(self) -> RestApi:
-        """Every NOMAD REST route as a typed call (``client.rest.datasets.get_dataset("…")``),
-        generated from nomad-lab's own routes and returning NOMAD's own models."""
+    def rest(self) -> RestClient:
+        """Every NOMAD REST route (``client.rest.datasets.get_dataset("…")``), through the client
+        openapi-python-client generates from nomad-lab's spec; replies are its attrs models."""
         from .rest import RestClient
-        return self._feature("rest", lambda: RestClient(self._pipeline))  # type: ignore[return-value]
+        return self._feature("rest", lambda: RestClient(self._pipeline))
 
     @property
     def uploads(self) -> UploadOperations:

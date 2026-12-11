@@ -7,9 +7,15 @@ from what the generator writes.
 
 | Path | What it is |
 | --- | --- |
-| `openapi.json` | NOMAD's OpenAPI spec, with operations named after NOMAD's route functions and tagged by router group |
-| `routes.json` | Per route: group, name, method, path, status, the scopes NOMAD declares, login, binary reply |
-| `nomad_client/` | The client openapi-python-client generates from `openapi.json` |
+| `api/<group>/<route>.py` | One module per NOMAD route: `sync`, `sync_detailed`, `asyncio`, `asyncio_detailed` |
+| `models/` | attrs classes for NOMAD's request and reply schemas |
+| `client.py`, `types.py`, `errors.py` | The generated client's support code |
+| `openapi.json` | NOMAD's OpenAPI spec, operations named after NOMAD's route functions and tagged by router group |
+| `routes.json` | Per route: group, name, method, path, status, NOMAD's declared scopes, login, body kind, binary reply |
+
+Call routes through the SDK so the credential, scope policy, retries, and limits apply:
+`client.rest.datasets.get_dataset("DS1")`, or, with static types,
+`get_dataset.sync("DS1", client=client.rest.http_client)`.
 
 Customize somewhere else:
 

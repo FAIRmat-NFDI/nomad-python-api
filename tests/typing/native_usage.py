@@ -53,11 +53,13 @@ def schema_input_forms(client: NomadClient, project: Project, package: SchemaPac
     client.data.check_schema(Calculation, 3.5)  # type: ignore[arg-type]
 
 
-def rest_calls_return_nomads_models(client: NomadClient) -> None:
-    """``client.rest`` is typed from the generated stub with NOMAD's own classes."""
-    from nomad.app.v1.routers.datasets import DatasetResponse, DatasetsResponse
+def generated_rest_calls_are_typed(client: NomadClient) -> None:
+    """The generated functions carry static types; ``client.rest.http_client`` sends them through the SDK."""
+    from nomad_python_api.rest.generated.api.datasets import get_dataset, get_datasets
+    from nomad_python_api.rest.generated.models import DatasetResponse, DatasetsResponse, HTTPExceptionModel, HTTPValidationError
 
-    assert_type(client.rest.datasets.get_dataset("DS1"), DatasetResponse)
-    assert_type(client.rest.datasets.get_datasets(page_size=5), DatasetsResponse)
-    assert_type(client.rest.uploads.get_upload_raw_path("UP1", "a.txt", sink=print), int)
-    client.rest.datasets.get_dataset("DS1", colour="red")  # type: ignore[call-arg]
+    reply = get_dataset.sync("DS1", client=client.rest.http_client)
+    assert_type(reply, DatasetResponse | HTTPExceptionModel | HTTPValidationError | None)
+    page = get_datasets.sync_detailed(client=client.rest.http_client, page_size=5).parsed
+    assert_type(page, DatasetsResponse | HTTPValidationError | None)
+    get_dataset.sync("DS1", client=client.rest.http_client, colour="red")  # type: ignore[call-arg]

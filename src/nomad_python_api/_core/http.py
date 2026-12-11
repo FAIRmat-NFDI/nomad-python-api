@@ -396,6 +396,7 @@ class RequestPipeline:
         content: Iterable[bytes] | None = None,
         overall_timeout: float | None = None,
         max_response_bytes: int = _MAX_RESPONSE_BYTES,
+        content_type: str | None = None,
     ) -> object:
         """Send an operation and return its bounded JSON response.
 
@@ -403,7 +404,7 @@ class RequestPipeline:
         without loading it into memory. ``overall_timeout`` bounds the whole
         exchange in addition to the per-phase network timeouts.
         ``max_response_bytes`` caps the JSON reply (256 KiB unless raised, e.g.
-        for archive data).
+        for archive data). ``content_type`` labels a ``content`` body.
         """
         if sum(value is not None for value in (json_body, files, content)) > 1:
             raise ValueError("Send JSON, multipart files, or a content stream, not several.")
@@ -421,7 +422,7 @@ class RequestPipeline:
 
         content_bytes = self._call(
             operation, path_parameters, query, body, read, deadline,
-            accept="application/json", replayable=lambda: True,
+            accept="application/json", replayable=lambda: True, content_type=content_type,
         )
         if content_bytes is None:
             return None
@@ -497,6 +498,7 @@ class RequestPipeline:
         *,
         accept: str,
         replayable: Callable[[], bool],
+        content_type: str | None = None,
     ) -> object:
         self.check_operation(operation)
         info = operation.info
@@ -512,7 +514,7 @@ class RequestPipeline:
         for attempt in range(1, attempts + 1):
             deadline.check()
             try:
-                with closing(self._send_request(operation, token, path, query, body, accept)) as response:
+                with closing(self._send_request(operation, token, path, query, body, accept, content_type)) as response:
                     status = response.status_code
                     if status != operation.success_status:
                         if attempt < attempts and status in self._retry.status_codes and replayable():
@@ -567,6 +569,7 @@ class RequestPipeline:
         query: httpx.QueryParams | None,
         body: dict[str, object],
         accept: str,
+        content_type: str | None = None,
     ) -> httpx.Response:
         url = httpx.URL(self._endpoint + path)
         request = None
@@ -584,6 +587,7 @@ class RequestPipeline:
                     **({"Authorization": f"Bearer {token}"} if token else {}),   # none for AnonymousCredential
                     "Accept": accept,
                     "Accept-Encoding": "identity",
+                    **({"Content-Type": content_type} if content_type else {}),
                 },
             )
             return self._http.send(request, stream=True, auth=None, follow_redirects=False)

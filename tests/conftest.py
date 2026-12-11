@@ -3,6 +3,9 @@ from collections.abc import Callable
 import httpx
 import pytest
 
+# The generated client evaluates ``httpx.Client | None`` at import: import it before nomad_http patches httpx.Client.
+import nomad_python_api.rest.generated.client  # noqa: E402,F401
+
 
 class MockNomad:
     def __init__(self) -> None:

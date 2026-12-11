@@ -3,6 +3,7 @@
  "routes": [
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "GET",
@@ -17,6 +18,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "actions",
    "login": true,
    "method": "POST",
@@ -31,6 +33,7 @@
   },
   {
    "binary": false,
+   "body": "multipart",
    "group": "actions",
    "login": true,
    "method": "POST",
@@ -45,6 +48,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "GET",
@@ -59,6 +63,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "GET",
@@ -73,6 +78,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "GET",
@@ -87,6 +93,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "GET",
@@ -101,6 +108,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "actions",
    "login": true,
    "method": "POST",
@@ -115,6 +123,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "actions",
    "login": true,
    "method": "POST",
@@ -129,6 +138,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "GET",
@@ -143,6 +153,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "POST",
@@ -157,6 +168,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "actions",
    "login": true,
    "method": "GET",
@@ -171,6 +183,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "apps",
    "login": false,
    "method": "GET",
@@ -185,6 +198,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "apps",
    "login": false,
    "method": "POST",
@@ -199,6 +213,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "apps",
    "login": false,
    "method": "GET",
@@ -213,6 +228,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "apps",
    "login": false,
    "method": "POST",
@@ -227,6 +243,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "auth",
    "login": true,
    "method": "POST",
@@ -241,6 +258,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "auth",
    "login": true,
    "method": "GET",
@@ -255,6 +273,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "auth",
    "login": true,
    "method": "GET",
@@ -269,6 +288,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "auth",
    "login": true,
    "method": "GET",
@@ -283,6 +303,7 @@
   },
   {
    "binary": false,
+   "body": "form",
    "group": "auth",
    "login": false,
    "method": "POST",
@@ -295,6 +316,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "auth",
    "login": true,
    "method": "GET",
@@ -309,6 +331,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "auth",
    "login": true,
    "method": "DELETE",
@@ -323,6 +346,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "auth",
    "login": true,
    "method": "POST",
@@ -338,6 +362,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "datasets",
    "login": true,
    "method": "POST",
@@ -352,6 +377,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "datasets",
    "login": true,
    "method": "DELETE",
@@ -366,6 +392,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "datasets",
    "login": false,
    "method": "GET",
@@ -380,6 +407,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "datasets",
    "login": false,
    "method": "GET",
@@ -394,6 +422,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "datasets",
    "login": true,
    "method": "POST",
@@ -408,6 +437,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -422,6 +452,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -436,6 +467,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -450,6 +482,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -464,6 +497,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -478,6 +512,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -492,6 +527,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -506,6 +542,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -520,6 +557,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -534,6 +572,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -548,6 +587,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -562,6 +602,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "entries",
    "login": false,
    "method": "GET",
@@ -576,6 +617,7 @@
   },
   {
    "binary": true,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -590,6 +632,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -604,6 +647,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "entries",
    "login": true,
    "method": "POST",
@@ -618,6 +662,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -632,6 +677,7 @@
   },
   {
    "binary": true,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -646,6 +692,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -660,6 +707,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -674,6 +722,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -688,6 +737,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "entries",
    "login": false,
    "method": "POST",
@@ -702,6 +752,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "graph",
    "login": false,
    "method": "POST",
@@ -716,6 +767,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "groups",
    "login": true,
    "method": "POST",
@@ -730,6 +782,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "groups",
    "login": true,
    "method": "DELETE",
@@ -744,6 +797,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "groups",
    "login": false,
    "method": "GET",
@@ -758,6 +812,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "groups",
    "login": false,
    "method": "GET",
@@ -772,6 +827,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "groups",
    "login": true,
    "method": "POST",
@@ -786,6 +842,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "info",
    "login": false,
    "method": "GET",
@@ -800,6 +857,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "metainfo",
    "login": false,
    "method": "GET",
@@ -814,6 +872,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "north",
    "login": true,
    "method": "GET",
@@ -828,6 +887,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "north",
    "login": false,
    "method": "GET",
@@ -842,6 +902,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "north",
    "login": true,
    "method": "POST",
@@ -856,6 +917,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "north",
    "login": true,
    "method": "DELETE",
@@ -870,6 +932,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "notifications",
    "login": true,
    "method": "GET",
@@ -884,6 +947,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "ownership_transfers",
    "login": true,
    "method": "POST",
@@ -899,6 +963,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "ownership_transfers",
    "login": true,
    "method": "POST",
@@ -914,6 +979,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "ownership_transfers",
    "login": true,
    "method": "GET",
@@ -928,6 +994,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "ownership_transfers",
    "login": true,
    "method": "GET",
@@ -942,6 +1009,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "ownership_transfers",
    "login": true,
    "method": "POST",
@@ -957,6 +1025,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "schemas",
    "login": false,
    "method": "GET",
@@ -971,6 +1040,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "suggestions",
    "login": false,
    "method": "POST",
@@ -985,6 +1055,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "systems",
    "login": false,
    "method": "GET",
@@ -999,6 +1070,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1013,6 +1085,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "DELETE",
@@ -1027,6 +1100,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "file_path_params": [
     "path"
    ],
@@ -1044,6 +1118,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "GET",
@@ -1058,6 +1133,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": false,
    "method": "GET",
@@ -1072,6 +1148,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "uploads",
    "login": false,
    "method": "GET",
@@ -1086,6 +1163,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "uploads",
    "login": false,
    "method": "GET",
@@ -1100,6 +1178,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": false,
    "method": "GET",
@@ -1114,6 +1193,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "GET",
@@ -1128,6 +1208,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": false,
    "method": "GET",
@@ -1142,6 +1223,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "file_path_params": [
     "mainfile"
    ],
@@ -1159,6 +1241,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "group": "uploads",
    "login": false,
    "method": "GET",
@@ -1173,6 +1256,7 @@
   },
   {
    "binary": true,
+   "body": null,
    "file_path_params": [
     "path"
    ],
@@ -1190,6 +1274,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "file_path_params": [
     "path"
    ],
@@ -1207,6 +1292,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "GET",
@@ -1221,6 +1307,7 @@
   },
   {
    "binary": false,
+   "body": "multipart",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1235,6 +1322,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1249,6 +1337,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1263,6 +1352,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1277,6 +1367,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1291,6 +1382,7 @@
   },
   {
    "binary": false,
+   "body": "multipart",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1305,6 +1397,7 @@
   },
   {
    "binary": false,
+   "body": "multipart",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1319,6 +1412,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1333,6 +1427,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1347,6 +1442,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1361,6 +1457,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "file_path_params": [
     "path"
    ],
@@ -1378,6 +1475,7 @@
   },
   {
    "binary": false,
+   "body": "multipart",
    "file_path_params": [
     "path"
    ],
@@ -1395,6 +1493,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1409,6 +1508,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "uploads",
    "login": true,
    "method": "POST",
@@ -1423,6 +1523,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "users",
    "login": false,
    "method": "GET",
@@ -1437,6 +1538,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "users",
    "login": false,
    "method": "GET",
@@ -1451,6 +1553,7 @@
   },
   {
    "binary": false,
+   "body": "json",
    "group": "users",
    "login": true,
    "method": "PUT",
@@ -1465,6 +1568,7 @@
   },
   {
    "binary": false,
+   "body": null,
    "group": "users",
    "login": true,
    "method": "GET",
