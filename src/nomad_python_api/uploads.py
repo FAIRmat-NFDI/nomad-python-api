@@ -1,6 +1,6 @@
 """``client.uploads``: NOMAD's ``/uploads`` routes (uploads are shown as projects in the GUI).
 
-Records are NOMAD's own models, inherited; operations come from the generated route manifest.
+Records are NOMAD's own models, inherited; operations come from the generated route table.
 The SDK adds processing checks and polling, safe multipart uploads, and atomic bundle downloads.
 """
 

@@ -35,9 +35,9 @@ The client application and the chosen deployment are separate trust boundaries. 
 | Location | Responsibility |
 | --- | --- |
 | `nomad_python_api/client.py` | Public constructor; feature groups created on first use; connection-pool lifecycle. |
-| `nomad_python_api/rest/` | The generated REST layer (`client.rest`): see [REST layer](#rest-layer). |
+| `nomad_python_api/rest/` | The REST layer generated with openapi-python-client (`client.rest`): see [REST layer](#rest-layer). |
 | `nomad_python_api/identity/` | `credentials.py` (bearer, PAT, anonymous, password), `browser.py` (browser sign-in), `directory.py` (users, groups, PATs, account). |
-| `nomad_python_api/uploads.py`, `raw.py`, `entries.py`, `datasets.py`, `metainfo.py`, `info.py`, `ownership.py` | One module per REST area: records inheriting NOMAD's models, and operations from the generated manifest with typed errors. |
+| `nomad_python_api/uploads.py`, `raw.py`, `entries.py`, `datasets.py`, `metainfo.py`, `info.py`, `ownership.py` | One module per REST area: records inheriting NOMAD's models, and operations from the generated route table with typed errors. |
 | `nomad_python_api/data/` | Data objects: projects, files, entries, archive sections, queries, datasets, workflow graphs, custom schemas. |
 | `nomad_python_api/data/_validate.py`, `_schemas.py`, `_compat.py` | Checks of data against injected schemas, writing schema files and entries, and deployment compatibility. |
 | `nomad_python_api/schema.py`, `units.py` | Re-exports of NOMAD's metamodel and Pint objects; `normalize()`. |
@@ -49,27 +49,45 @@ The public client wires feature groups to the shared pipeline. A feature declare
 
 ## REST layer { #rest-layer }
 
-The SDK does not re-declare NOMAD's API. A generator reads it from the pinned nomad-lab
-release, and the SDK inherits NOMAD's own Pydantic models.
+The SDK does not re-declare NOMAD's API. [openapi-python-client](https://github.com/openapi-generators/openapi-python-client)
+generates a client from the OpenAPI spec of the pinned nomad-lab release, and every generated
+call goes through the SDK's request pipeline. The SDK's feature records inherit NOMAD's own
+Pydantic models.
 
 ```mermaid
 flowchart LR
-    Lab["nomad-lab (pinned)<br/>FastAPI routes + Pydantic models"] -->|tools/codegen/rest_manifest.py| Gen["rest/_generated/<br/>manifest.json · api.pyi"]
+    Lab["nomad-lab (pinned)<br/>FastAPI app"] -->|"tools/codegen/rest_generate.py<br/>spec · scopes · openapi-python-client"| Gen["rest/generated/<br/>api/ · models/ · routes.json"]
     Gen --> Rest["rest/client.py<br/>client.rest.&lt;group&gt;.&lt;route&gt;()"]
-    Overrides["rest/overrides.py<br/>retry-safe POSTs · size caps · file paths"] --> Rest
-    Gen --> Features["uploads.py · entries.py · datasets.py · …<br/>operation(key, name)"]
+    Rest --> Transport["rest/transport.py<br/>route match · options"]
+    Transport --> Pipeline["Request pipeline<br/>credential · scopes · retries · limits"]
+    Overrides["rest/overrides.py<br/>retry-safe POSTs · size caps · file paths"] --> Transport
+    Gen -->|"routes.json"| Features["uploads.py · entries.py · datasets.py · …<br/>operation(key, name)"]
+    Features --> Pipeline
     Lab -->|"record(&quot;module:Model&quot;)"| Records["SDK records<br/>subclass NOMAD's models"]
     Records --> Features
 ```
 
 | Piece | Generated or hand-written | What it holds |
 | --- | --- | --- |
-| `rest/_generated/manifest.json` | Generated | Per route: group, name, method, path, path and query parameters, body kind and model, reply kind and model, scopes and login from NOMAD's `get_current_user(...)` dependency. |
-| `rest/_generated/api.pyi` | Generated | Typed signatures, so editors and mypy see NOMAD's models as return types. |
-| `rest/_generated/README.md` | Generated | Do not edit; how to regenerate. |
+| `rest/generated/api/`, `models/`, `client.py` | Generated (openapi-python-client) | One module per route (`sync`, `sync_detailed`, `asyncio`, `asyncio_detailed`) and attrs models of NOMAD's schemas. |
+| `rest/generated/openapi.json` | Generated | NOMAD's spec, operations named after NOMAD's route functions and tagged by router group. |
+| `rest/generated/routes.json` | Generated | Per route: method, path, status, body kind, binary reply, and the scopes and login NOMAD declares in `get_current_user(...)`, which the spec does not carry. |
+| `rest/generated/README.md` | Generated | Do not edit; how to regenerate. |
 | `rest/overrides.py` | Hand-written | Only what NOMAD's routes don't carry: `POST` routes safe to retry, upload-relative path parameters, reply size caps. |
-| `rest/models.py` | Hand-written | `nomad_model()`, `tolerant()`, `record()`, `empty_if_none()`, and the shared `Pagination` record. |
-| `rest/client.py` | Hand-written | `RestClient` and `RestOperation`, `operation(key, name)` for features, and `call()` / `parsed()`, which map statuses to typed errors and lost writes to an unknown outcome. |
+| `rest/routes.py` | Hand-written | The route table and `operation(key, name)`, which the feature modules use. |
+| `rest/transport.py` | Hand-written | Matches each generated request to its route and sends it through the pipeline: fail-closed scopes, retries for reads only, size caps, streamed binary replies and multipart uploads. |
+| `rest/client.py` | Hand-written | `RestClient` (`client.rest`, `client.rest.http_client`), and `call()` / `parsed()` for features, which map statuses to typed errors and lost writes to an unknown outcome. |
+| `rest/models.py` | Hand-written | `nomad_model()`, `record()`, `empty_if_none()`, and the shared `Pagination` record. |
+
+The generator normalises a copy of NOMAD's spec before generation, because
+openapi-python-client 0.28 cannot read it as is:
+- one schema per model, so Pydantic's input/output pairs don't collide;
+- unique model titles;
+- zip downloads read as binary;
+- object-valued defaults removed (NOMAD applies them when a field is left out).
+
+The generator fails if openapi-python-client reports any warning, so a route is never dropped
+silently. It is pinned to 0.28.x because later releases generate Python 3.11-only code on httpx2.
 
 **Rules for records.** A public record subclasses NOMAD's model through `record("module:Model")`.
 The subclass reads tolerantly (unknown fields ignored, inputs hidden in errors), is
@@ -84,12 +102,15 @@ Behaviour (properties, methods, client links) is added, never replaced. NOMAD's 
 sections (archive data, `EntryMetadata`) are composed, not subclassed: subclassing a
 section creates a new definition.
 
-**Regenerate** after changing the nomad-lab pin:
+**Regenerate** after changing the nomad-lab or openapi-python-client pin:
 
 ```sh
-python tools/codegen/rest_manifest.py           # writes rest/_generated/
-python tools/codegen/rest_manifest.py --check   # exits 1 when the files are stale (run by the tests)
+uv sync --group codegen
+python tools/codegen/rest_generate.py           # writes rest/generated/
+python tools/codegen/rest_generate.py --check   # exits 1 when the files are stale
 ```
+
+The drift test runs `--check` when the `codegen` group is installed, and is skipped otherwise.
 
 A test then compares the scopes each feature asks for with NOMAD's own declarations.
 Any difference must be explicit (`extra_scopes=`), as for publishing an upload directly
