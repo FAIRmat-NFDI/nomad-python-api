@@ -1,17 +1,19 @@
 # `nomad_python_api`
 
-The SDK package. A `NomadClient` connects to one NOMAD deployment with one credential, and every
-request it makes goes through a single request pipeline.
+The SDK package, laid out like a client from openapi-python-client. A `NomadClient` connects to one
+NOMAD deployment with one credential. Every NOMAD route is a typed operation in
+`api/<group>/<operation>.py`; it takes the client as `client=`, and every request goes through a
+single request pipeline. Bodies and replies are NOMAD's own models, re-exported by `models/`.
 
 ## Request flow
 
 ```mermaid
 flowchart LR
-    User["Your code"] --> Client["NomadClient"]
-    Client --> Rest["client.rest<br/>(rest/)"]
-    Rest --> Pipeline["Request pipeline<br/>(_core/)"]
-    Credential["Credential<br/>(identity/)"] --> Pipeline
+    User["Your code"] --> Op["get_dataset.sync()<br/>(api/datasets/)"]
+    Op -->|"Route + parameters"| Client["NomadClient.call()<br/>(client.py)"]
+    Client --> Pipeline["Request pipeline<br/>(_core/)"]
     Pipeline --> NOMAD["NOMAD REST API<br/>Central or Oasis"]
+    NOMAD -->|JSON| Parse["Route.parse()<br/>NOMAD's model (models/)"]
 ```
 
 ## Layout
@@ -20,27 +22,37 @@ The package grows feature by feature. Entries marked *planned* don't exist yet.
 
 | Path | Holds |
 | --- | --- |
-| `__init__.py` | Public names and `__version__` |
-| `_core/` | HTTP core: endpoint, connection pool, timeouts, retries, request pipeline (*planned*) |
-| `exceptions.py` | Typed errors, all under `NomadError` (*planned*) |
-| `client.py` | `NomadClient` (*planned*) |
-| `rest/` | Every NOMAD route, from a client generated with openapi-python-client (*planned*) |
-| `identity/` | Credentials and sign-in, users, groups, tokens (*planned*) |
-| `data/` | Connected data objects: projects, entries, archives, queries (*planned*) |
+| `__init__.py` | Public names: `Scope`, `__version__` |
+| `client.py` | `NomadClient`: the deployment URL, the credential (a token for now), and `call()`, which sends every operation (*planned*) |
+| `errors.py` | Typed errors, all under `NomadError` (tree in its docstring) |
+| `types.py` | `Response[T]` (what `sync_detailed` returns), the `Caller` protocol, `UploadFiles` (*planned*) |
+| `api/` | *Generated.* One module per NOMAD route, `api/<group>/<operation>.py`, with `sync` and `sync_detailed` (*planned*) |
+| `models/` | *Generated.* NOMAD's classes the operations use, re-exported from nomad-lab and loaded on first use (*planned*) |
+| `_core/` | HTTP core: endpoint rules, connection pool, timeouts, retries, the request pipeline (*planned*) |
+| `_scopes.py` | NOMAD's own `Scope` enum, re-exported, and helpers for scope checks |
+| `auth/` | Sign-in and credential objects that `credential=` will accept (*planned*) |
+| `data/` | Connected data objects built on `api/`: entries, uploads, archives, queries (*planned*) |
+
+`api/` and `models/` are written by `tools/rest_wrap.py sync`; never edit them (see `tools/README.md`).
 
 ## Patterns
 
-- **One pipeline.** Features describe an operation (method, path, scopes); the pipeline applies the
-  credential, scope policy, timeouts, size caps, and retry rules. No feature talks to HTTP directly.
-- **NOMAD's models, not copies.** Replies are parsed into NOMAD's own Pydantic models from
-  nomad-lab, and SDK records inherit them.
-- **Generated, not hand-written, routes.** The HTTP calls come from a client generated from NOMAD's
-  OpenAPI spec. Generated files are never edited by hand.
-- **Light imports.** `import nomad_python_api` stays fast; NOMAD's server modules load only when a
-  feature needs them.
+- **Dependency injection.** An operation describes the call (its `ROUTE` and parameters); the
+  client it receives sends it. `NomadClient` is the SDK's client; anything implementing
+  `types.Caller` works, which is how tests inject a fake.
+- **One pipeline.** The pipeline applies the token, scope policy, timeouts, size caps, and retry
+  rules. Nothing else talks to HTTP.
+- **NOMAD's models, not copies.** Bodies and replies are NOMAD's own Pydantic models from
+  nomad-lab. `Scope` is NOMAD's own enum too.
+- **Typed operations.** `sync` returns NOMAD's model, downloads stream to a `sink` and return the
+  byte count, and "204 No Content" routes return `None`; `mypy --strict` checks the generated code.
+- **Light imports.** `import nomad_python_api`, `api/` and `models/` stay fast; NOMAD's API
+  modules load when a reply is first read or a model is first used.
 
 ## Where to add things
 
-- A new route policy (retry-safe POST, size cap): `rest/overrides.py`.
-- A new feature group: a module next to `uploads.py`, built on `rest/` and the pipeline.
-- Shared HTTP behaviour: `_core/`, never inside a feature.
+- A new error: subclass the closest base in `errors.py` (`HttpResponseError`,
+  `WriteOutcomeUnknownError`, ...), set its `guidance`, and add it to `__all__`.
+- Shared HTTP behaviour: `_core/`, never in an operation.
+- A route's behaviour beyond what NOMAD declares (read-only POST, stream, size limit, reply type):
+  the overrides in `tools/rest_wrap.toml`, never the generated files.
