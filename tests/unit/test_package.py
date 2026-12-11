@@ -1,13 +1,27 @@
-"""The package itself: version metadata and a light import."""
+"""The package itself: its version, which follows nomad-lab, and a light import."""
 
+import importlib.metadata
+import re
 import subprocess
 import sys
+from pathlib import Path
+
+from packaging.version import Version
 
 import nomad_python_api
+from nomad_python_api import api
+
+PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 
 
-def test_version_comes_from_the_installed_metadata() -> None:
-    assert nomad_python_api.__version__.startswith("0.1.0")
+def test_the_version_is_the_nomad_lab_release_it_targets() -> None:
+    # The SDK's version is nomad-lab's (2.0.1), or a post-release of it for SDK-only fixes (2.0.1.post1).
+    pin = re.search(r'"nomad-lab(?:\[[^\]]*\])?==([^"]+)"', PYPROJECT.read_text(encoding="utf-8"))
+    assert pin, "pyproject.toml must pin nomad-lab with =="
+    target = pin.group(1)
+    assert importlib.metadata.version("nomad-lab") == target == api.NOMAD_VERSION  # installed, pinned, generated
+    sdk = Version(nomad_python_api.__version__)
+    assert sdk.release == Version(target).release and sdk.pre is None and sdk.dev is None and sdk.local is None
 
 
 def test_import_stays_light() -> None:

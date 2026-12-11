@@ -69,6 +69,26 @@ Before a pull request, also run `uv run --group docs mkdocs build --strict`,
 `uv lock --check`, and `uv build`. Read-only live checks against NOMAD Central are marked `live` and
 need `NOMAD_TEST_PAT`.
 
+## Versions
+
+The SDK's version is the version of `nomad-lab` it targets on PyPI, so users can tell at a glance
+which NOMAD a release fits:
+
+| `nomad-lab` pin | SDK version | When |
+| --- | --- | --- |
+| `nomad-lab[infrastructure]==2.0.1` | `2.0.1` | The first SDK release for NOMAD 2.0.1 |
+| `nomad-lab[infrastructure]==2.0.1` | `2.0.1.post1`, `2.0.1.post2`, ... | SDK-only fixes for the same NOMAD |
+| `nomad-lab[infrastructure]==2.1.0` | `2.1.0` | A new NOMAD release |
+
+To move to a new NOMAD release:
+
+1. Change the pin and `version` in `pyproject.toml`.
+2. Run `uv lock`, then `uv run python tools/rest_wrap.py sync` to regenerate the operations.
+3. Commit all of it together.
+
+`tests/unit/test_package.py` fails when the version, the pin, the installed `nomad-lab`, and the
+generated operations disagree.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).

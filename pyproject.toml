@@ -1,6 +1,6 @@
 [project]
 name = "nomad-python-api"
-version = "0.1.0.dev0"
+version = "2.0.1"   # the nomad-lab release this SDK targets; see CONTRIBUTING.md, "Versions"
 description = "Python SDK for the NOMAD REST API (NOMAD Central and Oasis)"
 readme = "README.md"
 license = "Apache-2.0"
