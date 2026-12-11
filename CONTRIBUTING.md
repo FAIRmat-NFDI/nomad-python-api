@@ -59,15 +59,21 @@ merged with a merge commit, so the step-by-step history stays visible.
 
 ## Checks before every commit
 
+CI (`.github/workflows/ci.yml`) runs these on every push and pull request to `develop` and `main`,
+on Python 3.10 and 3.12; run them locally first:
+
 ```sh
-uv run pytest tests/unit tests/docs -q          # offline tests and doc examples
-uv run ruff check src tests                      # lint
-uv run mypy --strict <changed files>             # types
+uv sync --group typing                                  # once, and after dependency changes
+uv run pytest -q                                        # unit tests and doc examples; live tests skip
+uv run ruff check . && uv run ruff format --check .     # lint and format
+uv run mypy                                             # types; strict, settings in pyproject.toml
+uv run python tools/rest_wrap.py sync --check           # generated operations are current
+uv lock --check && uv build                             # lockfile and package
+uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
 ```
 
-Before a pull request, also run `uv run --group docs mkdocs build --strict`,
-`uv lock --check`, and `uv build`. Read-only live checks against NOMAD Central are marked `live` and
-need `NOMAD_TEST_PAT`.
+Read-only live checks against NOMAD Central are marked `live` and need `NOMAD_TEST_PAT` (for
+example `uv run --env-file .env pytest tests/live`); CI does not run them.
 
 ## Versions
 
