@@ -58,7 +58,7 @@ strict = true
 
 [[tool.mypy.overrides]]
 # NOMAD ships no py.typed; read its modules anyway so the SDK keeps NOMAD's own types.
-module = ["nomad.auth.*", "nomad.app.*"]
+module = ["nomad.auth.*", "nomad.app.*", "nomad.config.*", "nomad.actions.*"]
 follow_untyped_imports = true
 
 [tool.pytest.ini_options]
