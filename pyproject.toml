@@ -17,10 +17,8 @@ dependencies = [
     "httpx>=0.28.1,<0.29",
     "pydantic>=2.14,<3",
     # NOMAD's own Pydantic models: replies are parsed into them and SDK records inherit them.
-    "nomad-lab==2.0.1",
-    # Imported by the client openapi-python-client generates (rest/generated/).
-    "attrs>=22.2,<27",
-    "python-dateutil>=2.8,<3",
+    # Most of them live in NOMAD's API modules, which need the infrastructure extra (FastAPI, ...).
+    "nomad-lab[infrastructure]==2.0.1",
 ]
 
 [project.urls]
@@ -48,7 +46,6 @@ docs = { requires-python = ">=3.11" }     # the docs site is built on Python 3.1
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-extend-exclude = ["src/nomad_python_api/rest/generated"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -56,11 +53,11 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 files = ["src", "tests"]
 mypy_path = "tests"
-exclude = ["src/nomad_python_api/rest/generated/"]
+plugins = ["pydantic.mypy"]          # reads NOMAD's Pydantic models (optional fields, defaults)
 
 [[tool.mypy.overrides]]
 # NOMAD ships no py.typed; read its modules anyway so the SDK keeps NOMAD's own types.
-module = ["nomad.auth.*"]
+module = ["nomad.auth.*", "nomad.app.*"]
 follow_untyped_imports = true
 
 [tool.pytest.ini_options]

@@ -25,10 +25,10 @@ The package grows feature by feature. Entries marked *planned* don't exist yet.
 | `__init__.py` | Public names: the network settings, `Scope`, `__version__` |
 | `client.py` | `NomadClient`: the deployment URL, the credential (a token for now), and `call()`, which sends every operation (*planned*) |
 | `errors.py` | Typed errors, all under `NomadError` (tree in its docstring) |
-| `types.py` | `Response[T]` (what `sync_detailed` returns), the `Caller` protocol, `UploadFiles` (*planned*) |
+| `types.py` | `Response[T]` (what `sync_detailed` returns), the `Caller` protocol, `UploadFiles` |
 | `api/` | *Generated.* One module per NOMAD route, `api/<group>/<operation>.py`, with `sync` and `sync_detailed` (*planned*) |
 | `models/` | *Generated.* NOMAD's classes the operations use, re-exported from nomad-lab and loaded on first use (*planned*) |
-| `_core/` | HTTP core: endpoint rules, connection pool, timeouts, retries, the request pipeline |
+| `_core/` | HTTP core: endpoint rules, connection pool, timeouts, retries, the request pipeline, `Route` |
 | `_scopes.py` | NOMAD's own `Scope` enum, re-exported, and helpers for scope checks |
 | `auth/` | Sign-in and credential objects that `credential=` will accept (*planned*) |
 | `data/` | Connected data objects built on `api/`: entries, uploads, archives, queries (*planned*) |
