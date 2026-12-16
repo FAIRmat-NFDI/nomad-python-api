@@ -88,6 +88,7 @@ uv sync --group typing                                  # once, and after depend
 uv run pytest -q                                        # unit tests and doc examples; live tests skip
 uv run ruff check . && uv run ruff format --check .     # lint and format
 uv run mypy                                             # types; strict, settings in pyproject.toml
+uv run python tools/rest_wrap.py sync --check           # generated operations are current
 uv lock --check && uv build                             # lockfile and package
 uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
 ```

@@ -16,6 +16,19 @@ flowchart LR
     NOMAD -->|JSON| Parse["Route.parse()<br/>NOMAD's model (models/)"]
 ```
 
+```python
+import os
+
+from nomad_python_api import NomadClient
+from nomad_python_api.api.datasets import get_dataset, post_datasets
+from nomad_python_api.models import DatasetCreate
+
+client = NomadClient(credential=os.environ["NOMAD_PAT"])  # $NOMAD_URL, else NOMAD Central
+get_dataset.sync("DS1", client=client)  # DatasetResponse, NOMAD's own model
+get_dataset.sync_detailed("DS1", client=client)  # Response[DatasetResponse]: status, headers, parsed
+post_datasets.sync(client=client, body=DatasetCreate(dataset_name="Si"))
+```
+
 ## Layout
 
 The package grows feature by feature. Entries marked *planned* don't exist yet.
@@ -26,8 +39,8 @@ The package grows feature by feature. Entries marked *planned* don't exist yet.
 | `client.py` | `NomadClient`: the deployment URL, the credential (a token for now), and `call()`, which sends every operation |
 | `errors.py` | Typed errors, all under `NomadError` (tree in its docstring) |
 | `types.py` | `Response[T]` (what `sync_detailed` returns), the `Caller` protocol, `UploadFiles` |
-| `api/` | *Generated.* One module per NOMAD route, `api/<group>/<operation>.py`, with `sync` and `sync_detailed` (*planned*) |
-| `models/` | *Generated.* NOMAD's classes the operations use, re-exported from nomad-lab and loaded on first use (*planned*) |
+| `api/` | *Generated.* One module per NOMAD route, `api/<group>/<operation>.py`, with `sync` and `sync_detailed` |
+| `models/` | *Generated.* NOMAD's classes the operations use, re-exported from nomad-lab and loaded on first use |
 | `_core/` | HTTP core: endpoint rules, connection pool, timeouts, retries, the request pipeline, `Route` |
 | `_scopes.py` | NOMAD's own `Scope` enum, re-exported, and helpers for scope checks |
 | `auth/` | Sign-in and credential objects that `credential=` will accept (*planned*) |

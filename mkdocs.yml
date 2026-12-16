@@ -63,6 +63,25 @@ nav:
   - Reference:
       - reference/index.md
       - Client: reference/client.md
+      - Operations:
+          - reference/api/index.md
+          - Actions: reference/api/actions.md
+          - Apps: reference/api/apps.md
+          - Auth: reference/api/auth.md
+          - Datasets: reference/api/datasets.md
+          - Entries: reference/api/entries.md
+          - Graph: reference/api/graph.md
+          - Groups: reference/api/groups.md
+          - Info: reference/api/info.md
+          - Metainfo: reference/api/metainfo.md
+          - North: reference/api/north.md
+          - Notifications: reference/api/notifications.md
+          - Ownership transfers: reference/api/ownership_transfers.md
+          - Schemas: reference/api/schemas.md
+          - Suggestions: reference/api/suggestions.md
+          - Systems: reference/api/systems.md
+          - Uploads: reference/api/uploads.md
+          - Users: reference/api/users.md
       - Errors: reference/errors.md
       - Responses and types: reference/types.md
       - Network settings: reference/settings.md
