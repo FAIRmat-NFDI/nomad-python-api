@@ -14,6 +14,24 @@ theme:
     - navigation.indexes
     - navigation.sections
 
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]                  # read from the source; the docs build installs no package
+          options:
+            docstring_style: google
+            heading_level: 2
+            members_order: source
+            filters: ["!^_"]
+            separate_signature: true
+            show_root_heading: true
+            show_root_full_path: false
+            show_signature_annotations: true
+            show_source: false
+            show_symbol_type_heading: true
+
 markdown_extensions:
   - admonition
   - attr_list
@@ -44,5 +62,10 @@ nav:
       - how-to/index.md
   - Reference:
       - reference/index.md
+      - Errors: reference/errors.md
+      - Responses and types: reference/types.md
+      - Network settings: reference/settings.md
   - Explanation:
       - explanation/index.md
+      - How a call is sent: explanation/how-a-call-works.md
+      - Where the operations come from: explanation/rest-wrap.md

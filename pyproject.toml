@@ -38,7 +38,7 @@ include = ["/README.md", "/LICENSE", "/pyproject.toml", "/src", "/tests"]
 [dependency-groups]
 dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18", "tomli>=2; python_version < '3.11'"]  # tomli: rest_wrap.toml on 3.10
 typing = ["mypy>=1.18,<2"]
-docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10", "mkdocstrings[python]>=1.0.8,<2"]
 
 [tool.uv.dependency-groups]
 docs = { requires-python = ">=3.11" }     # the docs site is built on Python 3.11 or newer
