@@ -80,7 +80,8 @@ The docs site (`docs/`, built with MkDocs) is written for scientists using NOMAD
 
 ## Checks before every commit
 
-Run these locally:
+CI (`.github/workflows/ci.yml`) runs these on every push and pull request to `develop` and `main`,
+on Python 3.10 and 3.12; run them locally first:
 
 ```sh
 uv sync --group typing                                  # once, and after dependency changes
@@ -92,7 +93,7 @@ uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
 ```
 
 Read-only live checks against NOMAD Central are marked `live` and need `NOMAD_TEST_PAT` (for
-example `uv run --env-file .env pytest tests/live`).
+example `uv run --env-file .env pytest tests/live`); CI does not run them.
 
 ## License
 
