@@ -8,7 +8,7 @@ of test a file is:
 | `unit/` | Behaviour of one module or feature, mirroring `src/` (`unit/core/`, ...) | No, uses `fakes/` | Yes |
 | `docs/` | The runnable examples shown in the guides; marked `docs` | No, uses `fakes/` | Yes |
 | `live/` | Read-only checks against a real NOMAD deployment; marked `live` | Yes | Only with `NOMAD_TEST_PAT` set |
-| `fakes/` | The fake NOMAD deployment and reply builders that tests share | n/a | n/a |
+| `fakes/` | The fake NOMAD deployment, a request pipeline wired to it, reply builders | n/a | n/a |
 
 ```mermaid
 flowchart LR
@@ -29,6 +29,8 @@ uv run --env-file .env pytest -m live   # live checks; needs NOMAD_TEST_PAT in .
 
 ## Writing a test
 
+- Use `fakes.fake_pipeline(fake_nomad)` (or the `pipeline` fixture) for a request pipeline
+  whose requests go to the fake.
 - Use the `fake_nomad` fixture and register only the routes the test needs:
 
   ```python
@@ -38,7 +40,9 @@ uv run --env-file .env pytest -m live   # live checks; needs NOMAD_TEST_PAT in .
       assert fake_nomad.last.method == "GET"
   ```
 
+- `{name}` in a fake route matches one path segment; `{name:path}` matches the rest, as in NOMAD.
 - Use `fakes.nomad_info(**fields)` for `GET /info` replies, so they keep every field NOMAD requires.
+- Retries never wait in tests: the `no_sleep` fixture records the delays instead.
 - Live tests only read. They never create, edit, or delete anything on the deployment, and they
   never print tokens.
 - A guide example lives in `docs/` between `# --8<-- [start:name]` and `# --8<-- [end:name]`

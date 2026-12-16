@@ -5,6 +5,7 @@ The package is built up feature by feature; see ``README.md`` in this folder for
 
 from importlib.metadata import PackageNotFoundError, version
 
+from ._core.http import ConnectionLimits, NetworkTimeouts, NomadTransport, RetryPolicy
 from ._scopes import Scope
 
 try:
@@ -12,4 +13,4 @@ try:
 except PackageNotFoundError:  # running from a source tree without an install
     __version__ = "0+unknown"
 
-__all__ = ["Scope", "__version__"]
+__all__ = ["ConnectionLimits", "NetworkTimeouts", "NomadTransport", "RetryPolicy", "Scope", "__version__"]
