@@ -62,6 +62,7 @@ nav:
       - how-to/index.md
   - Reference:
       - reference/index.md
+      - Client: reference/client.md
       - Errors: reference/errors.md
       - Responses and types: reference/types.md
       - Network settings: reference/settings.md
