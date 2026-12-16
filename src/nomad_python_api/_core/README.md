@@ -21,6 +21,7 @@ flowchart LR
 | `Operation`, `OperationInfo` | One NOMAD call: method, path, success status, scopes, retry safety |
 | `check_token` | Accepts a bearer token (PAT or JWT) or `None` for anonymous requests |
 | `RequestPipeline` | Sends operations: `send()` returns JSON, `stream()` writes chunks to a sink; `send_detailed()` and `stream_detailed()` also return the status and headers (`Reply`) |
+| `Route` (`route.py`) | One NOMAD route as the generated operations describe it; `Route.parse()` reads a reply with NOMAD's model |
 
 ## Rules the pipeline enforces
 
