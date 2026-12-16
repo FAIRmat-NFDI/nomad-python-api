@@ -15,6 +15,8 @@ classifiers = [
 ]
 dependencies = [
     "httpx>=0.28.1,<0.29",
+    # NOMAD itself: its scope enum is re-exported as Scope.
+    "nomad-lab==2.0.1",
 ]
 
 [project.urls]
@@ -50,6 +52,11 @@ select = ["E", "F", "I", "UP", "B"]
 files = ["src", "tests"]
 mypy_path = "tests"
 strict = true
+
+[[tool.mypy.overrides]]
+# NOMAD ships no py.typed; read its modules anyway so this package keeps NOMAD's own types.
+module = ["nomad.auth.*"]
+follow_untyped_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

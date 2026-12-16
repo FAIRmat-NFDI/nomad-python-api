@@ -5,7 +5,7 @@ of test a file is:
 
 | Folder | Kind | Network | Runs by default |
 | --- | --- | --- | --- |
-| `unit/` | Behaviour of one module or feature, mirroring `src/` | No, uses `fakes/` | Yes |
+| `unit/` | Behaviour of one module or feature, mirroring `src/` (`unit/core/`, ...) | No, uses `fakes/` | Yes |
 | `docs/` | The runnable examples shown in the guides; marked `docs` | No, uses `fakes/` | Yes |
 | `live/` | Read-only checks against a real NOMAD deployment; marked `live` | Yes | Only with `NOMAD_TEST_PAT` set |
 | `fakes/` | The fake NOMAD deployment and reply builders that tests share | n/a | n/a |
@@ -22,7 +22,7 @@ flowchart LR
 
 ```sh
 uv run pytest                       # unit and docs tests (live tests are skipped)
-uv run pytest tests/unit            # one folder
+uv run pytest tests/unit/core       # one area
 uv run pytest -m docs               # only the guide examples
 uv run --env-file .env pytest -m live   # live checks; needs NOMAD_TEST_PAT in .env
 ```
