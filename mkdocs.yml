@@ -58,8 +58,14 @@ nav:
   - Home: index.md
   - Tutorials:
       - tutorials/index.md
+      - Find materials and download their files: tutorials/first-search.md
   - How-to guides:
       - how-to/index.md
+      - Connect to NOMAD: how-to/connect.md
+      - Search entries: how-to/search-entries.md
+      - Download files and archives: how-to/download-files.md
+      - Work with datasets: how-to/datasets.md
+      - Handle errors and slow servers: how-to/errors.md
   - Reference:
       - reference/index.md
       - Client: reference/client.md

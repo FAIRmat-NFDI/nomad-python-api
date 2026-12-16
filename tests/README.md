@@ -8,7 +8,7 @@ of test a file is:
 | `unit/` | Behaviour of one module or feature, mirroring `src/` (`unit/core/`, `unit/api/`, ...); `unit/tools/` covers the developer scripts | No, uses `fakes/` | Yes |
 | `docs/` | The runnable examples shown in the guides; marked `docs` | No, uses `fakes/` | Yes |
 | `live/` | Read-only checks against a real NOMAD deployment; marked `live` | Yes | Only with `NOMAD_TEST_PAT` set |
-| `fakes/` | The fake NOMAD deployment, a client and a pipeline wired to it, reply builders | n/a | n/a |
+| `fakes/` | The fake NOMAD deployment, a client and a pipeline wired to it, reply builders, and the guides' sample data (`samples.py`) | n/a | n/a |
 
 ```mermaid
 flowchart LR
@@ -47,4 +47,7 @@ uv run --env-file .env pytest -m live   # live checks; needs NOMAD_TEST_PAT in .
 - Live tests only read. They never create, edit, or delete anything on the deployment, and they
   never print tokens.
 - A guide example lives in `docs/` between `# --8<-- [start:name]` and `# --8<-- [end:name]`
-  markers, so the guide includes exactly the code that was tested.
+  markers, so the guide includes exactly the code that was tested. Examples are written as a
+  reader types them (`NomadClient()`, tokens from `os.environ`): the `central` fixture, or
+  `serve(url)` for another deployment, answers every request with a fake, and a request to any
+  other URL fails the test.

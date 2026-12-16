@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fakes import FakeNomad, fake_pipeline
+from fakes.samples import CENTRAL
 
 HERE = Path(__file__).parent
 
@@ -44,3 +46,40 @@ def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     waits: list[float] = []
     monkeypatch.setattr("nomad_python_api._core.http.sleep", waits.append)
     return waits
+
+
+# The guides' examples (docs/) are written as a reader types them (NomadClient(), tokens from
+# os.environ), so these fixtures put fakes behind httpx's own transport instead of passing them in.
+
+
+@pytest.fixture
+def serve(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[[str], FakeNomad]:
+    """Start a fake NOMAD at a URL; requests to any other URL fail the test, none reach the network.
+
+    The examples run in an empty folder, with ``NOMAD_PAT`` set to a test token and no ``NOMAD_URL``.
+    """
+    fakes: dict[str, FakeNomad] = {}
+
+    def handle(transport: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        request.read()
+        for base, fake in fakes.items():
+            if str(request.url).startswith(base + "/"):
+                return fake.handle(request)
+        raise AssertionError(f"the example called {request.url}, where no fake NOMAD runs")
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", handle)
+    monkeypatch.setenv("NOMAD_PAT", "test-token")
+    monkeypatch.delenv("NOMAD_URL", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    def start(url: str = CENTRAL) -> FakeNomad:
+        fakes[url] = FakeNomad(url)
+        return fakes[url]
+
+    return start
+
+
+@pytest.fixture
+def central(serve: Callable[[str], FakeNomad]) -> FakeNomad:
+    """A fake NOMAD Central, where ``NomadClient()`` connects by default."""
+    return serve(CENTRAL)

@@ -46,6 +46,7 @@ docs = { requires-python = ">=3.11" }     # the docs site is built on Python 3.1
 [tool.ruff]
 line-length = 120
 target-version = "py310"
+extend-exclude = ["docs/**/*.md"]   # pages include tested code with --8<-- lines, which are not Python
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
