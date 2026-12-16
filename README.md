@@ -6,6 +6,8 @@ deployments.
 The package is being rebuilt step by step, in small reviewable pull requests on `develop`. The
 earlier work is kept on the `dev/deprecated` branch and the `archive/pre-reorg-2026-12-11` tag.
 
+Documentation: <https://fairmat-nfdi.github.io/nomad-python-api/>
+
 ## Contributing and license
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how work is planned, committed, and reviewed. It is

@@ -95,6 +95,8 @@ uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
 Read-only live checks against NOMAD Central are marked `live` and need `NOMAD_TEST_PAT` (for
 example `uv run --env-file .env pytest tests/live`); CI does not run them.
 
+The docs site is published to GitHub Pages from `develop` (`.github/workflows/pages.yml`).
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).

@@ -1,0 +1,48 @@
+# Builds the docs site and publishes it to GitHub Pages on every push to develop.
+# Site: https://fairmat-nfdi.github.io/nomad-python-api/
+name: Pages
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false   # never cancel a deployment half-way
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2   # setup-uv publishes exact tags only, no v10
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - uses: actions/configure-pages@v6
+      - name: Build the site (strict)
+        run: uv run --locked --python 3.12 --only-group docs mkdocs build --strict
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write      # publish the site
+      id-token: write   # prove the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
