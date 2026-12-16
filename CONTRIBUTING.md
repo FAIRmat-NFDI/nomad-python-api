@@ -61,6 +61,23 @@ Keep pull requests narrow. Larger work is split into *stacked* pull requests: ea
 branch of the one before, so its diff shows only its own step, and it is retargeted to `develop`
 once the one before is merged.
 
+## Documentation
+
+The docs site (`docs/`, built with MkDocs) is written for scientists using NOMAD, and organised by
+[Diátaxis](https://diataxis.fr):
+
+| Section | Answers | Example |
+| --- | --- | --- |
+| Tutorials | "Teach me": a first result, step by step | Find materials and download their files |
+| How-to guides | "How do I...": one task each | Page through search results |
+| Reference | "What exactly is...": every public name | Rendered from docstrings by mkdocstrings |
+| Explanation | "Why...": background and design | How a call is retried |
+
+- Every code example is a test in `tests/docs/`, included with `--8<--` markers (see that
+  folder's README), so the docs only show code that runs.
+- Every page is listed in `nav:` in `mkdocs.yml`; a unit test checks it.
+- `mkdocs build --strict` fails on broken links, missing snippets, and docstring warnings.
+
 ## Checks before every commit
 
 Run these locally:
