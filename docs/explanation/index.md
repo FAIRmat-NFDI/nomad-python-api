@@ -7,3 +7,4 @@ use it; read it when something surprises you, or before contributing.
 | --- | --- |
 | [How a call is sent](how-a-call-works.md) | What happens between `sync(...)` and NOMAD's reply: permissions, retries, timeouts, limits |
 | [Where the operations come from](rest-wrap.md) | Why the operations are generated from NOMAD's own code, and how |
+| [Versions](versions.md) | Why the package's version is the NOMAD version it fits |
