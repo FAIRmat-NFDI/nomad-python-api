@@ -2,7 +2,7 @@
 
 The package has one function per NOMAD route, 104 of them. Nobody writes them by hand: a
 generator, `tools/rest_wrap.py` ("rest-wrap"), reads NOMAD's own code and writes them, together
-with the reference pages.
+with the [reference pages](../reference/api/index.md).
 
 ```mermaid
 flowchart LR

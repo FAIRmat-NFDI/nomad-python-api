@@ -48,6 +48,8 @@ jobs:
         run: uv run --no-sync ruff format --check .
       - name: Types (mypy --strict)
         run: uv run --no-sync mypy
+      - name: Generated operations are current
+        run: uv run --no-sync python tools/rest_wrap.py sync --check
       - name: Package builds
         run: uv build
 

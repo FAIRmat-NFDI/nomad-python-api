@@ -1,0 +1,71 @@
+# Connect to NOMAD
+
+## Read public data
+
+Without arguments, `NomadClient` connects to NOMAD Central without an account. You can read every
+public entry, upload, and dataset:
+
+```python
+--8<-- "test_how_to_connect.py:anonymous"
+```
+
+## Sign in with a token
+
+To see your own unpublished data, or to change anything, sign in with a *personal access token*.
+Create one in NOMAD's web interface, under your account's API tokens, and choose what it may do
+(its scopes). Keep the token out of your code: put it in an environment variable,
+
+```sh
+export NOMAD_PAT="..."         # Windows PowerShell: $env:NOMAD_PAT = "..."
+```
+
+and read it from there:
+
+```python
+--8<-- "test_how_to_connect.py:token"
+```
+
+The token is sent with every request of this client. It never appears in the client's `repr` or
+in error messages.
+
+## Connect to a NOMAD Oasis
+
+Pass the Oasis's API address: its web address followed by `/api/v1`. Create the token on that
+Oasis, in its web interface.
+
+```python
+--8<-- "test_how_to_connect.py:oasis"
+```
+
+To switch deployments without changing code, set `NOMAD_URL`; `NomadClient()` then uses it:
+
+```sh
+export NOMAD_URL="https://oasis.example.org/nomad-oasis/api/v1"
+```
+
+If your Oasis uses a certificate from your institution's own authority, pass its certificate file:
+`NomadClient(url, ca_bundle="institution-ca.pem")`.
+
+## Close the connection
+
+A client keeps connections open for speed. Close it when you are done, best with `with`:
+
+```python
+--8<-- "test_how_to_connect.py:with"
+```
+
+## Limit what a script may do
+
+`enforced_scopes` makes the client refuse any operation outside the scopes you list, before
+anything is sent. Use it for scripts that should only read, even with a token that may write:
+
+```python
+--8<-- "test_how_to_connect.py:scopes"
+```
+
+```text
+datasets.post_datasets requires scopes outside this client's policy: datasets:write.
+```
+
+The operations' required scopes are listed in the [reference](../reference/api/index.md), in the
+*Access* column.
