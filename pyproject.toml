@@ -1,7 +1,7 @@
 [project]
 name = "nomad-python-api"
 version = "0.1.0.dev0"
-description = "Python package for the NOMAD REST API (NOMAD Central and Oasis)"
+description = "Python package for the NOMAD REST API"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
