@@ -3,4 +3,7 @@
 Background that helps you understand why the package behaves as it does. Nothing here is needed to
 use it; read it when something surprises you, or before contributing.
 
-Pages are added as the package's features land.
+| Page | Explains |
+| --- | --- |
+| [How a call is sent](how-a-call-works.md) | What happens between `sync(...)` and NOMAD's reply: permissions, retries, timeouts, limits |
+| [Where the operations come from](rest-wrap.md) | Why the operations are generated from NOMAD's own code, and how |

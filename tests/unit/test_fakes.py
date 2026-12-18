@@ -31,3 +31,9 @@ def test_fixed_replies_methods_and_unknown_routes(fake_nomad: FakeNomad) -> None
 def test_last_fails_clearly_without_requests() -> None:
     with pytest.raises(AssertionError, match="no request"):
         _ = FakeNomad().last
+
+
+def test_path_converter_matches_the_rest_of_the_path(fake_nomad: FakeNomad) -> None:
+    fake_nomad.route("GET", "/uploads/{upload_id}/raw/{path:path}", lambda request, upload_id, path: {"path": path})
+    with httpx.Client(transport=fake_nomad.transport) as http:
+        assert http.get(fake_nomad.url("/uploads/U1/raw/a/b.txt")).json() == {"path": "a/b.txt"}

@@ -1,12 +1,14 @@
-"""Shared test setup: markers per folder, the live-test switch, and the fake NOMAD fixture."""
+"""Shared test setup: markers per folder, the live-test switch, and the fake NOMAD fixtures."""
 
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
-from fakes import FakeNomad
+from fakes import FakeNomad, fake_pipeline
 
 HERE = Path(__file__).parent
 
@@ -26,3 +28,19 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 def fake_nomad() -> FakeNomad:
     """A fresh stand-in NOMAD deployment (see ``tests/fakes/nomad.py``)."""
     return FakeNomad()
+
+
+@pytest.fixture
+def pipeline(fake_nomad: FakeNomad) -> Iterator[Any]:
+    """A ``RequestPipeline`` wired to ``fake_nomad``."""
+    wired = fake_pipeline(fake_nomad)
+    yield wired
+    wired.close()
+
+
+@pytest.fixture(autouse=True)
+def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Retries never wait in tests; the waits they asked for are recorded instead."""
+    waits: list[float] = []
+    monkeypatch.setattr("nomad_python_api._core.http.sleep", waits.append)
+    return waits
