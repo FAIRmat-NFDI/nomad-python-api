@@ -35,7 +35,7 @@ flowchart LR
 
 Only `enforced_scopes` is checked by the package itself. The other two describe the token:
 
-- **Requested** scopes are a wish. NOMAD 2.0.1 does not pass them on for password sign-in, so a
+- **Requested** scopes are a wish. NOMAD 2.0.2 does not pass them on for password sign-in, so a
   password sign-in can do what your account can.
 - **Granted** scopes are known only for a personal access token created with `client.pats`, which
   NOMAD returns with its scopes. For other tokens, `granted_scopes` is `None`.

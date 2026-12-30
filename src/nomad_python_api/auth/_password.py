@@ -44,7 +44,7 @@ class PasswordCredential(TokenSession):
         username: The NOMAD username (or email address).
         password: The password. It is never shown in ``repr``, messages, or logs.
         requested_scopes: Scopes to ask for at sign-in, sent as OAuth's ``scope``. NOMAD
-            2.0.1 does not pass them on, so the token can do what your account can; limit the
+            2.0.2 does not pass them on, so the token can do what your account can; limit the
             client with ``enforced_scopes`` instead.
         refresh_margin: Seconds before expiry at which the credential signs in again.
 
