@@ -9,6 +9,7 @@ and know what you want to do.
 | [Sign in with your browser](sign-in-browser.md) | Your institution's sign-in and multi-factor authentication, on your own computer |
 | [Sign in with a username and password](sign-in-password.md) | Your NOMAD account instead of a token, from environment variables or a prompt |
 | [Manage personal access tokens](pats.md) | Create, list, rotate, and revoke the tokens your scripts sign in with |
+| [Keep a notebook read-only](read-only.md) | Refuse writes in the client, and use a token that can only read |
 | [Search entries](search-entries.md) | Queries, choosing the returned fields, paging through all results |
 | [Download files and archives](download-files.md) | Listing and downloading an entry's files, reading parts of files, reading parsed results |
 | [Work with datasets](datasets.md) | Creating a dataset from a search, finding your datasets |

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import webbrowser
 from base64 import urlsafe_b64encode
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from hashlib import sha256
 from os import PathLike
 from secrets import token_urlsafe
@@ -21,6 +21,7 @@ import httpx
 from .._core.http import NetworkTimeouts, _check_seconds
 from .._core.identity import IdentityClient, check_identity_url
 from .._core.loopback import LoopbackError, plain, receive_redirect
+from .._scopes import Scope
 from ..errors import BrowserAuthenticationError, ReauthenticationRequiredError
 from ._session import TokenSession
 
@@ -68,6 +69,8 @@ class BrowserCredential(TokenSession):
         login_timeout: Seconds to wait for the sign-in in the browser.
         redirect_port: The listener's port; 0 picks a free one.
         redirect_path: The listener's path, if the provider allows only a specific redirect.
+        requested_scopes: Scopes to ask for, in addition to ``openid``. The identity service
+            decides which it grants, and may refuse names it does not know.
         refresh_margin: Seconds before expiry at which the access token is renewed.
 
     Raises:
@@ -85,9 +88,12 @@ class BrowserCredential(TokenSession):
         login_timeout: float = 180,
         redirect_port: int = 0,
         redirect_path: str = '/',
+        requested_scopes: Iterable[Scope | str] | None = None,
         refresh_margin: float = 30,
     ) -> None:
-        super().__init__(refresh_margin=refresh_margin)
+        super().__init__(
+            refresh_margin=refresh_margin, requested_scopes=requested_scopes
+        )
         self.issuer = check_identity_url(issuer, 'issuer').rstrip('/')
         if not plain(client_id):
             raise ValueError('client_id must be a nonempty name without whitespace.')
@@ -165,7 +171,12 @@ class BrowserCredential(TokenSession):
                     'client_id': self.client_id,
                     'response_type': 'code',
                     'response_mode': 'query',
-                    'scope': 'openid',
+                    'scope': ' '.join(
+                        [
+                            'openid',
+                            *(n for n in self.requested_scopes or () if n != 'openid'),
+                        ]
+                    ),
                     'redirect_uri': redirect_uri,
                     'state': state,
                     'code_challenge': challenge,

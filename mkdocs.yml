@@ -110,6 +110,7 @@ nav:
       - Sign in with your browser: how-to/sign-in-browser.md
       - Sign in with a username and password: how-to/sign-in-password.md
       - Manage personal access tokens: how-to/pats.md
+      - Keep a notebook read-only: how-to/read-only.md
       - Search entries: how-to/search-entries.md
       - Download files and archives: how-to/download-files.md
       - Work with datasets: how-to/datasets.md
@@ -145,5 +146,6 @@ nav:
       - explanation/index.md
       - How a call is sent: explanation/how-a-call-works.md
       - How sign-in works: explanation/sign-in.md
+      - Access and scopes: explanation/scopes.md
       - Where the operations come from: explanation/rest-wrap.md
       - Versions: explanation/versions.md

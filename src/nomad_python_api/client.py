@@ -12,6 +12,7 @@ reads only, size limits, timeouts) and reads the reply with NOMAD's own model.
 from __future__ import annotations
 
 import os
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from enum import Enum
@@ -36,7 +37,7 @@ from ._core.http import (
     _Borrowed,
 )
 from ._core.route import Route
-from ._scopes import Scope, as_scopes
+from ._scopes import Scope, as_scopes, scope_names
 from .api.users import read_users_me
 from .auth import AnonymousCredential, Credential, PatOperations
 from .auth._credentials import as_credential
@@ -114,6 +115,7 @@ class NomadClient:
             transport=transport,
             http_client=http_client,
         )
+        _warn_beyond_granted(self.enforced_scopes, self._credential)
         if isinstance(self._credential, TokenSession):  # signs in: give it the settings
             self._credential._attach(
                 endpoint=self._pipeline.endpoint,
@@ -255,6 +257,22 @@ class NomadClient:
 
     def __reduce_ex__(self, protocol: SupportsIndex) -> NoReturn:
         raise TypeError('NOMAD clients cannot be pickled. Construct one in the worker.')
+
+
+def _warn_beyond_granted(
+    enforced: frozenset[Scope] | None, credential: Credential
+) -> None:
+    """Warn when ``enforced_scopes`` allows scopes the credential is known not to have."""
+    granted = getattr(credential, 'granted_scopes', None)
+    if enforced is None or not isinstance(granted, frozenset):
+        return
+    if beyond := enforced - granted:
+        warnings.warn(
+            f'enforced_scopes allows {scope_names(beyond)}, which the token was not granted; '
+            'NOMAD will refuse operations that need them.',
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 def _plain(value: Any) -> Any:

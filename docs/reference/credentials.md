@@ -18,11 +18,11 @@ these; the client asks the credential for its token before every request
 
 ::: nomad_python_api.auth.BrowserCredential
     options:
-      members: [authenticate, sign_out]
+      members: [authenticate, sign_out, requested_scopes, granted_scopes]
 
 ::: nomad_python_api.auth.PasswordCredential
     options:
-      members: [from_env, sign_out]
+      members: [from_env, sign_out, requested_scopes, granted_scopes]
 
 ::: nomad_python_api.auth.AnonymousCredential
     options:
