@@ -5,6 +5,11 @@ edit_uri: edit/develop/docs/   # the edit button on each page opens it on develo
 docs_dir: docs
 site_dir: site
 strict: true
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    anchors: warn   # with strict: a link to a missing anchor fails the build
 
 # The theme of the NOMAD documentation (https://github.com/FAIRmat-NFDI/nomad-docs): palette, font,
 # logo, and docs/stylesheets/extra.css.

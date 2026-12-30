@@ -26,7 +26,7 @@ Connected to NOMAD 1.4.0
 ## 3. Search for entries
 
 An *entry* is one calculation or measurement in NOMAD. You search entries with a
-[query](https://nomad-lab.eu/prod/v1/docs/howto/programmatic/api.html): here, all public entries
+[query](https://nomad-lab.eu/prod/v1/docs/howto/manage/program/api.html): here, all public entries
 whose material contains both Si and O. `required` asks NOMAD for only the fields you need, which
 keeps the reply small:
 

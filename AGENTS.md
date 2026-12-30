@@ -103,7 +103,10 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
   deployment, answers every request with a fake, in an empty folder, with `NOMAD_PAT` set to a
   test token; a request to any other URL fails the test.
 - Every page is listed in `nav:` in `mkdocs.yml`; `tests/unit/test_docs_site.py` checks it.
-- `mkdocs build --strict` fails on broken links, missing snippets, and docstring warnings.
+- `mkdocs build --strict` fails on broken links and anchors, missing snippets, and docstring
+  warnings.
+- Markdown follows the NOMAD documentation's markdownlint rules
+  (`.github/workflows/configs/markdownlint.jsonc`); `docs.yml` also checks the web links.
 - Document what exists. Don't describe planned features; add pages as features land.
 
 ## Secrets

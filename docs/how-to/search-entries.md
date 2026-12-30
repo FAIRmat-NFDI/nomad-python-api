@@ -10,7 +10,7 @@ Searches are sent with `post_entries_metadata_query`, with a NOMAD `Metadata` re
 
 - **`query`** keys are NOMAD's search quantities, as in the search page of NOMAD's web
   interface. `:all` needs every value, `:any` one of them; plain values must match exactly. See
-  NOMAD's [query documentation](https://nomad-lab.eu/prod/v1/docs/howto/programmatic/api.html)
+  NOMAD's [query documentation](https://nomad-lab.eu/prod/v1/docs/howto/manage/program/api.html)
   for ranges (`:gt`, `:lt`) and combinations (`and`, `or`, `not`).
 - **`owner`** chooses whose entries: `public`, `visible` (public and yours, the default),
   `user` (only yours, needs a token), `shared`.
