@@ -26,7 +26,7 @@ dependencies = [
     "pydantic>=2.14,<3",
     # NOMAD's own Pydantic models: replies are parsed into them and this package's records inherit them.
     # Most of them live in NOMAD's API modules, which need the infrastructure extra (FastAPI, ...).
-    "nomad-lab[infrastructure]==2.0.1",
+    "nomad-lab[infrastructure]==2.0.2",
 ]
 
 [project.optional-dependencies]
