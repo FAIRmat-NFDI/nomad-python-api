@@ -1,0 +1,40 @@
+# Builds the docs site for pull requests that change it. pages.yml builds and publishes it from develop.
+name: Docs
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "src/**"            # the reference pages are rendered from docstrings
+      - "tests/docs/**"     # the guides include their examples from here
+      - "pyproject.toml"
+      - "uv.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.9"
+
+jobs:
+  build:
+    name: Docs build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # setuptools_scm reads the version from the tags
+      - uses: astral-sh/setup-uv@v10.4.2   # setup-uv publishes exact tags only, no v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Build the site (strict)
+        run: uv run --locked --python 3.12 --extra docs mkdocs build --strict

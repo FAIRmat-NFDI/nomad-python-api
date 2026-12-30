@@ -1,0 +1,83 @@
+[project]
+name = "nomad-python-api"
+dynamic = ["version"]   # from the git tag, by setuptools_scm
+description = "Python package for the NOMAD REST API"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+    "Typing :: Typed",
+]
+dependencies = [
+    "httpx>=0.28.1,<0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18", "ty>=1.5,<2"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10"]
+
+[project.urls]
+Repository = "https://github.com/FAIRmat-NFDI/nomad-python-api"
+Issues = "https://github.com/FAIRmat-NFDI/nomad-python-api/issues"
+
+[build-system]
+requires = ["setuptools>=77", "setuptools-scm"]
+build-backend = "setuptools.build_meta"
+
+
+[tool.setuptools_scm]
+version_scheme = "no-guess-dev"
+local_scheme = "node-and-date"
+
+# The rules and style of nomad-FAIR, without its long list of ignored rules.
+[tool.ruff]
+line-length = 88
+indent-width = 4
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "CPY001", "F", "FAST", "I", "PL", "TID251", "UP", "W", "B"]
+ignore = [
+    "E501",     # as in nomad-FAIR: the formatter wraps code at 88; docstrings and comments may run longer
+]
+fixable = ["ALL"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004"]   # tests compare against literal values on purpose
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
+
+[tool.ruff.lint.flake8-copyright]
+notice-rgx = "(?m)^# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab\\.eu>\n#\n# SPDX-License-Identifier: Apache-2.0\n"
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ty.environment]
+extra-paths = ["tests"]         # tests import the shared fakes as `from fakes import FakeNomad`
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]          # tests import the shared fakes as `from fakes import FakeNomad`
+addopts = ["--strict-markers", "-ra"]
+markers = [
+    "live: read-only checks against a real NOMAD deployment (skipped unless NOMAD_TEST_PAT is set)",
+    "docs: runnable examples that the user guides include",
+]

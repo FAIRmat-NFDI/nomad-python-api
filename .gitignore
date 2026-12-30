@@ -14,6 +14,7 @@ dist/
 
 # Tool caches and test output
 .mypy_cache/
+.ty_cache/
 .pytest_cache/
 .ruff_cache/
 .pytest-*/

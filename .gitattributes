@@ -1,0 +1,6 @@
+# Normalise line endings in the repository; check out LF everywhere (CI and docs tools expect it).
+* text=auto eol=lf
+
+# Binary assets
+*.png binary
+*.ico binary

@@ -1,0 +1,53 @@
+# Checks every push and pull request to develop and main. Live tests against NOMAD are skipped here (no NOMAD_TEST_PAT).
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.9"
+
+jobs:
+  checks:
+    name: Checks (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]   # every supported Python
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # setuptools_scm reads the version from the tags
+      - uses: astral-sh/setup-uv@v10.4.2   # setup-uv publishes exact tags only, no v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install the locked dependencies
+        run: uv sync --locked --extra dev
+      - name: Lockfile is current
+        run: uv lock --check
+      - name: Tests
+        run: uv run --no-sync pytest -q
+      - name: Lint
+        run: uv run --no-sync ruff check .
+      - name: Format
+        run: uv run --no-sync ruff format --check .
+      - name: Types (ty)
+        run: uv run --no-sync ty check
+      - name: Package builds
+        run: uv build
