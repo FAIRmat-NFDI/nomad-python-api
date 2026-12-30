@@ -15,13 +15,14 @@ Managing tokens needs the `tokens:*` scopes:
 | rotate a token | `tokens:create` and `tokens:delete` |
 
 NOMAD gives these scopes only to a sign-in, never to a personal access token: a token can't
-manage tokens. So `client.pats` works when the client signs in with your account, not with a
-token. For the same reason, `client.pats.create` refuses `tokens:*` scopes before sending, with
-NOMAD's own check.
+manage tokens. So `client.pats` works when the client signs in with your account,
+[with a password](sign-in-password.md), not with a token. For the same reason,
+`client.pats.create` refuses `tokens:*` scopes before sending, with NOMAD's own check.
 
 ## Create a token
 
-Choose a name that says where the token is used, its scopes, and how many days it lasts:
+Sign in with your account, here [with a password](sign-in-password.md), and choose a name that
+says where the token is used, its scopes, and how many days it lasts:
 
 ```python
 --8<-- "test_how_to_pats.py:create"
