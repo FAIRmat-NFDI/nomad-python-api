@@ -4,14 +4,21 @@
 
 """The package itself: version metadata and a light import."""
 
+import importlib.metadata
 import subprocess
 import sys
+
+from packaging.version import Version
 
 import nomad_python_api
 
 
 def test_version_comes_from_the_installed_metadata() -> None:
-    assert nomad_python_api.__version__.startswith('0.1.0')
+    # setuptools_scm sets it from the git tag; between tags it is a dev version.
+    assert nomad_python_api.__version__ == importlib.metadata.version(
+        'nomad-python-api'
+    )
+    assert Version(nomad_python_api.__version__)
 
 
 def test_import_stays_light() -> None:
