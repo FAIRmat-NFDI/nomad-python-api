@@ -1,6 +1,6 @@
 # Datasets
 
-<!-- Written by tools/rest_wrap.py sync from nomad-lab 2.0.1; do not edit. -->
+<!-- Written by tools/rest_wrap.py sync from nomad-lab 2.0.2; do not edit. -->
 
 The operations in `nomad_python_api.api.datasets`. Each one has `sync(...)`, which returns the reply as NOMAD's
 model, and `sync_detailed(...)`, which returns a `Response` with the status code and headers too.
