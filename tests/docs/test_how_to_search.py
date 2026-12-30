@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 
 import pytest
-from fakes import FakeNomad
-from fakes.samples import ENTRIES, search
+from fixtures import FakeNomad
+from fixtures.samples import ENTRIES, search
 
 
 def test_search_and_choose_the_fields(

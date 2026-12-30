@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Shared test setup: markers per folder, the live-test switch, and the fake NOMAD fixtures."""
+"""Shared test setup: markers per folder, the integration-test switch, and the fake NOMAD fixtures."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from typing import Any
 
 import httpx
 import pytest
-from fakes import FakeNomad, fake_pipeline
-from fakes.samples import CENTRAL
+from fixtures import FakeNomad, fake_pipeline
+from fixtures.samples import CENTRAL
 
 HERE = Path(__file__).parent
 
@@ -22,21 +22,23 @@ HERE = Path(__file__).parent
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Mark tests by folder, and skip live tests unless a NOMAD token is configured."""
+    """Mark tests by folder, and skip integration tests unless a NOMAD token is configured."""
     no_token = pytest.mark.skip(
-        reason='live test: set NOMAD_TEST_PAT (and NOMAD_TEST_URL) to run it'
+        reason='integration test: set NOMAD_TEST_PAT (and NOMAD_TEST_URL) to run it'
     )
     for item in items:
         folder = Path(item.path).relative_to(HERE).parts[0]
-        if folder in ('docs', 'live'):
+        if folder in ('docs', 'integration'):
             item.add_marker(getattr(pytest.mark, folder))
-        if item.get_closest_marker('live') and not os.environ.get('NOMAD_TEST_PAT'):
+        if item.get_closest_marker('integration') and not os.environ.get(
+            'NOMAD_TEST_PAT'
+        ):
             item.add_marker(no_token)
 
 
 @pytest.fixture
 def fake_nomad() -> FakeNomad:
-    """A fresh stand-in NOMAD deployment (see ``tests/fakes/nomad.py``)."""
+    """A fresh stand-in NOMAD deployment (see ``tests/fixtures/nomad.py``)."""
     return FakeNomad()
 
 

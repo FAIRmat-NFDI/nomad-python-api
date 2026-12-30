@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from fakes import FakeNomad, nomad_info
-from fakes.samples import OASIS, dataset
+from fixtures import FakeNomad, nomad_info
+from fixtures.samples import OASIS, dataset
 
 ME = {
     'user_id': '68878af7-6845-46c0-b2c1-250d4d8606d2',

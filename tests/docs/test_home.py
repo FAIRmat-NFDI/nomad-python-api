@@ -7,8 +7,8 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeNomad
-from fakes.samples import search
+from fixtures import FakeNomad
+from fixtures.samples import search
 
 
 def test_the_home_page_example(

@@ -80,7 +80,7 @@ quote-style = "single"
 include = ["src", "tests", "tools"]
 
 [tool.ty.environment]
-extra-paths = ["tests"]         # tests import the shared fakes as `from fakes import FakeNomad`
+extra-paths = ["tests"]         # tests import the shared fixtures as `from fixtures import FakeNomad`
 
 [tool.ty.terminal]
 error-on-warning = true
@@ -99,9 +99,9 @@ unsupported-operator = "ignore"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]          # tests import the shared fakes as `from fakes import FakeNomad`
+pythonpath = ["tests"]          # tests import the shared fixtures as `from fixtures import FakeNomad`
 addopts = ["--strict-markers", "-ra"]
 markers = [
-    "live: read-only checks against a real NOMAD deployment (skipped unless NOMAD_TEST_PAT is set)",
+    "integration: read-only checks against a real NOMAD deployment (skipped unless NOMAD_TEST_PAT is set)",
     "docs: runnable examples that the user guides include",
 ]

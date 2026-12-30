@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 
 import pytest
-from fakes import FakeNomad
-from fakes.samples import DATASET, dataset
+from fixtures import FakeNomad
+from fixtures.samples import DATASET, dataset
 
 
 def test_create_a_dataset_and_list_yours(

@@ -13,8 +13,8 @@ from threading import Event, Thread
 
 import httpx
 import pytest
-from fakes import BASE_URL, FakeNomad
-from fakes import fake_pipeline as wired
+from fixtures import BASE_URL, FakeNomad
+from fixtures import fake_pipeline as wired
 
 from nomad_python_api import Scope
 from nomad_python_api._core import http as core
