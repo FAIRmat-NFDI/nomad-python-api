@@ -71,7 +71,8 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
 
 - A new error: subclass the closest base in `errors.py` (`HttpResponseError`,
   `WriteOutcomeUnknownError`, ...), set its `guidance`, and add it to `__all__`.
-- Shared HTTP behaviour goes in `_core/`, never in an operation. Nothing else talks to HTTP.
+- Shared HTTP behaviour goes in `_core/`, never in an operation. Nothing else talks to HTTP:
+  calls to an identity service (sign-in, renewal, discovery) go through `_core/identity.py`.
 - The request pipeline sends `Accept-Encoding: identity` and refuses compressed bodies, and never
   merges a borrowed `http_client`'s default headers, cookies, auth, or params into NOMAD requests.
   Keep both rules.

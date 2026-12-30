@@ -11,7 +11,8 @@ The tree, by when the failure happens:
 - while sending: ``TransportError`` and its ``PoolTimeoutError``;
 - after NOMAD answered: ``HttpResponseError`` (``ClientAuthenticationError`` 401,
   ``AuthorizationError`` 403, ``RateLimitError`` 429) and ``InvalidResponseError``;
-- a write whose outcome is not known: ``WriteOutcomeUnknownError``.
+- a write whose outcome is not known: ``WriteOutcomeUnknownError``;
+- signing in: ``AuthenticationError`` and its ``ReauthenticationRequiredError``.
 
 Feature areas add their own subclasses (for example a not-found error per resource), each with
 its own ``guidance``::
@@ -27,6 +28,7 @@ from __future__ import annotations
 from ._scopes import Scope, scope_names
 
 __all__ = [
+    'AuthenticationError',
     'AuthorizationError',
     'ClientAuthenticationError',
     'HttpResponseError',
@@ -35,6 +37,7 @@ __all__ = [
     'NotSignedInError',
     'PoolTimeoutError',
     'RateLimitError',
+    'ReauthenticationRequiredError',
     'ScopeNotAllowedError',
     'TransportError',
     'WriteOutcomeUnknownError',
@@ -165,3 +168,38 @@ class WriteOutcomeUnknownError(NomadError):
         super().__init__(
             f'The outcome of {operation} is unknown. {guidance or self.guidance}'
         )
+
+
+# Signing in -----------------------------------------------------------------------------------
+
+
+class AuthenticationError(NomadError):
+    """Signing in failed: the identity service refused the sign-in or the renewal.
+
+    ``error`` is the identity service's short OAuth error code, such as ``"invalid_grant"``, when
+    it sent one; the rest of its reply is never kept. Sign-in methods subclass it with their own
+    ``guidance``.
+    """
+
+    guidance = 'Check the sign-in details, or sign in again.'
+
+    def __init__(
+        self,
+        operation: str,
+        status_code: int | None = None,
+        *,
+        error: str | None = None,
+        guidance: str | None = None,
+    ) -> None:
+        self.operation, self.status_code, self.error = operation, status_code, error
+        status = f' with HTTP {status_code}' if status_code is not None else ''
+        code = f' ({error})' if error else ''
+        super().__init__(
+            f'{operation} failed{status}{code}. {guidance or self.guidance}'
+        )
+
+
+class ReauthenticationRequiredError(AuthenticationError):
+    """The sign-in session ended and cannot be renewed without you, for example in the browser."""
+
+    guidance = 'The sign-in session ended: sign in again.'

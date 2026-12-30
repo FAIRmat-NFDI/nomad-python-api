@@ -6,5 +6,6 @@ use it; read it when something surprises you, or before contributing.
 | Page | Explains |
 | --- | --- |
 | [How a call is sent](how-a-call-works.md) | What happens between `sync(...)` and NOMAD's reply: permissions, retries, timeouts, limits |
+| [How sign-in works](sign-in.md) | How the client gets a token for each request, and how a sign-in is renewed and kept private |
 | [Where the operations come from](rest-wrap.md) | Why the operations are generated from NOMAD's own code, and how |
 | [Versions](versions.md) | Why the package's version is the NOMAD version it fits |
