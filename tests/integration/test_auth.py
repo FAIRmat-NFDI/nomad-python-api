@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from nomad_python_api import NomadClient
+from nomad_python_api.errors import AuthorizationError
 from nomad_python_api.models import User
 
 
@@ -16,5 +19,9 @@ def test_me_is_the_tokens_account(client: NomadClient) -> None:
 
 
 def test_the_accounts_tokens_can_be_listed(client: NomadClient) -> None:
-    first = next(client.pats.list(page_size=1), None)  # one small request, read-only
+    # NOMAD needs tokens:read here, which some deployments' token pages don't offer.
+    try:
+        first = next(client.pats.list(page_size=1), None)  # one small request
+    except AuthorizationError:
+        pytest.skip('NOMAD_TEST_PAT lacks the tokens:read scope')
     assert first is None or first.id
