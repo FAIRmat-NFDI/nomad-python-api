@@ -81,7 +81,7 @@ The docs site (`docs/`, built with MkDocs) is written for scientists using NOMAD
 ## Checks before every commit
 
 CI (`.github/workflows/ci.yml`) runs these on every push and pull request to `develop` and `main`,
-on Python 3.10 and 3.12; run them locally first:
+on Python 3.11 to 3.14; run them locally first:
 
 ```sh
 uv sync --group typing                                  # once, and after dependency changes

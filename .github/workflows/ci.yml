@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.12"]   # the oldest supported Python, and the one used for development
+        python: ["3.11", "3.12", "3.13", "3.14"]   # every supported Python
     env:
       UV_PYTHON: ${{ matrix.python }}
     steps:
