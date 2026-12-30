@@ -8,19 +8,35 @@ from __future__ import annotations
 
 import pathlib
 
+import httpx
 import pytest
 from fixtures import FakeNomad
 from fixtures.samples import PatStore
 
 
-def test_create_a_token(central: FakeNomad, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.fixture
+def signed_in(central: FakeNomad, monkeypatch: pytest.MonkeyPatch) -> FakeNomad:
+    """Central with a password sign-in: NOMAD gives a sign-in the tokens:* scopes."""
+    reply = {'access_token': 'jwt', 'token_type': 'Bearer', 'expires_in': 300}
+    central.route(
+        'POST', '/auth/token', lambda request: httpx.Response(200, json=reply)
+    )
+    central.route('GET', '/users/me', {'user_id': 'U1', 'username': 'ada'})
+    monkeypatch.setenv('NOMAD_USERNAME', 'ada')
+    monkeypatch.setenv('NOMAD_PASSWORD', 'test-password')
+    return central
+
+
+def test_create_a_token(
+    signed_in: FakeNomad, capsys: pytest.CaptureFixture[str]
+) -> None:
+    central = signed_in
     store = PatStore(central)
     # --8<-- [start:create]
-    import os
-
     from nomad_python_api import NomadClient, Scope
+    from nomad_python_api.auth import PasswordCredential
 
-    client = NomadClient(credential=os.environ['NOMAD_PAT'])
+    client = NomadClient(credential=PasswordCredential.from_env())  # your account
     issued = client.pats.create(
         'analysis on the cluster',
         [Scope.ENTRIES_READ, Scope.UPLOADS_READ],
@@ -35,11 +51,12 @@ def test_create_a_token(central: FakeNomad, capsys: pytest.CaptureFixture[str]) 
     page = pathlib.Path(__file__).parents[2] / 'docs' / 'how-to' / 'pats.md'
     assert out.strip() in page.read_text(encoding='utf-8')
     assert store.pats['pat-1']['scopes'] == ['entries:read', 'uploads:read']
+    assert central.last.headers['Authorization'] == 'Bearer jwt'
 
     # --8<-- [start:use]
     worker = NomadClient(credential=issued.credential())  # signed in with the new token
     # --8<-- [end:use]
-    worker.pats.get('pat-1')
+    worker.me()
     assert central.last.headers['Authorization'] == 'Bearer secret-1'
 
     # --8<-- [start:store]
@@ -55,14 +72,13 @@ def test_create_a_token(central: FakeNomad, capsys: pytest.CaptureFixture[str]) 
 
 
 def test_list_rotate_and_revoke(
-    central: FakeNomad, capsys: pytest.CaptureFixture[str]
+    signed_in: FakeNomad, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    store = PatStore(central)
-    import os
-
+    store = PatStore(signed_in)
     from nomad_python_api import NomadClient
+    from nomad_python_api.auth import PasswordCredential
 
-    client = NomadClient(credential=os.environ['NOMAD_PAT'])
+    client = NomadClient(credential=PasswordCredential.from_env())
     client.pats.create('analysis on the cluster', ['entries:read'])
     client.pats.create('laptop', ['entries:read', 'uploads:write'])
     # --8<-- [start:list]
