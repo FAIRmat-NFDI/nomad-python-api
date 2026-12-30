@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pathlib
 
+import httpx
 import pytest
 from fixtures import FakeNomad
 from fixtures.samples import PatStore, dataset
@@ -43,31 +44,43 @@ def test_a_read_only_client(
     assert out in PAGE.read_text(encoding='utf-8') and len(central.requests) == 1
 
 
-def test_a_read_only_token(central: FakeNomad) -> None:
+def sign_in(central: FakeNomad, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A password sign-in: NOMAD gives a sign-in the tokens:* scopes."""
+    reply = {'access_token': 'jwt', 'token_type': 'Bearer', 'expires_in': 300}
+    central.route(
+        'POST', '/auth/token', lambda request: httpx.Response(200, json=reply)
+    )
+    monkeypatch.setenv('NOMAD_USERNAME', 'ada')
+    monkeypatch.setenv('NOMAD_PASSWORD', 'test-password')
+
+
+def test_a_read_only_token(central: FakeNomad, monkeypatch: pytest.MonkeyPatch) -> None:
     store = PatStore(central)
+    sign_in(central, monkeypatch)
     # --8<-- [start:token]
-    import os
-
     from nomad_python_api import NomadClient, Scope
+    from nomad_python_api.auth import PasswordCredential
 
-    READ = {scope for scope in Scope if scope.action == 'read'}
-    with NomadClient(credential=os.environ['NOMAD_PAT']) as account:
+    # Every read scope but tokens:read, which NOMAD never gives a token.
+    READ = {s for s in Scope if s.action == 'read'} - {Scope.TOKENS_READ}
+    with NomadClient(credential=PasswordCredential.from_env()) as account:
         issued = account.pats.create('notebook, read-only', READ, expires_in_days=7)
 
     notebook = NomadClient(credential=issued.credential(), enforced_scopes=READ)
     # --8<-- [end:token]
     assert set(store.pats['pat-1']['scopes']) == {s.value for s in READ}
     assert all(name.endswith(':read') for name in store.pats['pat-1']['scopes'])
+    assert 'tokens:read' not in store.pats['pat-1']['scopes']
     notebook.close()
 
 
-def test_the_warning(central: FakeNomad) -> None:
+def test_the_warning(central: FakeNomad, monkeypatch: pytest.MonkeyPatch) -> None:
     PatStore(central)
-    import os
-
+    sign_in(central, monkeypatch)
     from nomad_python_api import NomadClient, Scope
+    from nomad_python_api.auth import PasswordCredential
 
-    with NomadClient(credential=os.environ['NOMAD_PAT']) as account:
+    with NomadClient(credential=PasswordCredential.from_env()) as account:
         issued = account.pats.create('notebook, read-only', [Scope.DATASETS_READ])
     with pytest.warns(UserWarning) as caught:
         # --8<-- [start:warning]
