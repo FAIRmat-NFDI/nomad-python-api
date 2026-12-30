@@ -11,7 +11,7 @@ The development tools are the `dev` extra and the docs tools the `docs` extra; w
 
 ```sh
 uv sync --extra dev                                     # once, and after dependency changes
-uv run pytest -q                                        # unit tests and doc examples; live tests skip
+uv run pytest -q                                        # unit tests and doc examples; integration tests skip
 uv run ruff check . && uv run ruff format --check .     # lint and format
 uv run ty check                                         # types; settings in pyproject.toml
 uv run python tools/rest_wrap.py sync --check           # generated operations are current
@@ -49,18 +49,18 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
       assert fake_nomad.last.method == 'GET'
   ```
 
-- Use `fakes.nomad_info(**fields)` for `GET /info` replies, so they keep every field NOMAD requires.
-- Use `fakes.fake_client(fake_nomad, **options)` for a `NomadClient` whose requests go to the fake
-  (token `"test-token"` unless `credential=` is given), and `fakes.fake_pipeline(fake_nomad)` (or
+- Use `fixtures.nomad_info(**fields)` for `GET /info` replies, so they keep every field NOMAD requires.
+- Use `fixtures.fake_client(fake_nomad, **options)` for a `NomadClient` whose requests go to the fake
+  (token `"test-token"` unless `credential=` is given), and `fixtures.fake_pipeline(fake_nomad)` (or
   the `pipeline` fixture) for the bare request pipeline.
 - `tests/unit/tools/` covers the developer scripts; the guides' sample data is in
-  `tests/fakes/samples.py`.
+  `tests/fixtures/samples.py`.
 - `{name}` in a fake route matches one path segment; `{name:path}` matches the rest, as in NOMAD.
 - Retries never wait in tests: the `no_sleep` fixture records the delays instead.
-- Tests in `tests/docs/` are marked `docs`, and tests in `tests/live/` are marked `live`,
-  automatically.
+- Tests in `tests/docs/` are marked `docs`, and tests in `tests/integration/` are marked
+  `integration`, automatically.
 
-## Live tests
+## Integration tests
 
 - They run only when `NOMAD_TEST_PAT` is set; `NOMAD_TEST_URL` picks the deployment (default:
   NOMAD Central).
@@ -111,4 +111,4 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
 
 ## Secrets
 
-- Never read, print, or commit `.env`. Live runs use `uv run --env-file .env ...`.
+- Never read, print, or commit `.env`. Integration test runs use `uv run --env-file .env ...`.

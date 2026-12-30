@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from fakes import FakeNomad
+from fixtures import FakeNomad
 
 
 def test_handle_errors(central: FakeNomad, capsys: pytest.CaptureFixture[str]) -> None:

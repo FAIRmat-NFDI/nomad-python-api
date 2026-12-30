@@ -11,7 +11,7 @@ from http import HTTPStatus
 
 import httpx
 import pytest
-from fakes import BASE_URL, FakeNomad, fake_client
+from fixtures import BASE_URL, FakeNomad, fake_client
 from nomad.app.v1.routers.datasets import DatasetCreate, DatasetResponse
 
 from nomad_python_api import NetworkTimeouts, NomadClient, Scope

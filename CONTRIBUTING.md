@@ -85,16 +85,16 @@ once the one before is merged.
 
 ## Tests
 
-Tests run offline against a fake NOMAD deployment (`tests/fakes/`), except the live tests:
+Tests run offline against a fake NOMAD deployment (`tests/fixtures/`), except the integration tests:
 
 | Folder | What it checks | Runs by default |
 | --- | --- | --- |
 | `tests/unit/` | One module or feature at a time | Yes |
 | `tests/docs/` | The code examples shown in the docs | Yes |
-| `tests/live/` | Read-only calls to a real NOMAD deployment | Only with `NOMAD_TEST_PAT` set |
+| `tests/integration/` | Read-only calls to a real NOMAD deployment | Only with `NOMAD_TEST_PAT` set |
 
-Run them with `uv run pytest`; live checks need a token, for example
-`uv run --env-file .env pytest -m live`. CI does not run the live tests.
+Run them with `uv run pytest`; integration tests need a token, for example
+`uv run --env-file .env pytest -m integration`. CI does not run the integration tests.
 
 ## Documentation
 

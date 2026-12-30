@@ -7,8 +7,8 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeNomad
-from fakes.samples import ENTRIES, archive, raw_file, rawdir
+from fixtures import FakeNomad
+from fixtures.samples import ENTRIES, archive, raw_file, rawdir
 
 ENTRY_ID = ENTRIES[0]['entry_id']
 

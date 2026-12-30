@@ -6,7 +6,7 @@
 
 import httpx
 import pytest
-from fakes import FakeNomad, nomad_info
+from fixtures import FakeNomad, nomad_info
 
 
 def test_routes_match_path_templates_and_record_requests(fake_nomad: FakeNomad) -> None:

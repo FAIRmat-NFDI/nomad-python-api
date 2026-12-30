@@ -1,4 +1,4 @@
-# Checks every push and pull request to develop and main. Live tests against NOMAD are skipped here (no NOMAD_TEST_PAT).
+# Checks every push and pull request to develop and main. Integration tests against NOMAD are skipped here (no NOMAD_TEST_PAT).
 name: CI
 
 on:

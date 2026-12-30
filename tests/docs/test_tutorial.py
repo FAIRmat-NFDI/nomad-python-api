@@ -7,8 +7,8 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeNomad, nomad_info
-from fakes.samples import ENTRIES, raw_file, search
+from fixtures import FakeNomad, nomad_info
+from fixtures.samples import ENTRIES, raw_file, search
 
 
 def test_find_materials_and_download_their_files(

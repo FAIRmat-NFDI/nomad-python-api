@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Fakes for offline tests: a stand-in NOMAD deployment, a client and a pipeline
+"""Shared fixtures for offline tests: a stand-in NOMAD deployment, a client and a pipeline
 wired to it, and reply builders."""
 
 from .nomad import (

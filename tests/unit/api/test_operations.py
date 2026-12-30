@@ -19,8 +19,8 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
-from fakes import FakeNomad, fake_client
 from fastapi.routing import APIRoute
+from fixtures import FakeNomad, fake_client
 from nomad.app.v1.main import app
 
 from nomad_python_api import api, models

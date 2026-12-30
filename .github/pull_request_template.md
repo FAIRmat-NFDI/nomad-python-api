@@ -34,7 +34,7 @@ flowchart LR
 - [ ] `pytest tests/unit tests/docs`:
 - [ ] `ruff check` and `ty check`:
 - [ ] `mkdocs build --strict`:
-- [ ] Live checks (if any, read-only):
+- [ ] Integration tests (if any, read-only):
 
 ## Review guide
 
