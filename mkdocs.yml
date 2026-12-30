@@ -109,6 +109,7 @@ nav:
       - Connect to NOMAD: how-to/connect.md
       - Sign in with your browser: how-to/sign-in-browser.md
       - Sign in with a username and password: how-to/sign-in-password.md
+      - Sign in on an Oasis: how-to/sign-in-oasis.md
       - Manage personal access tokens: how-to/pats.md
       - Keep a notebook read-only: how-to/read-only.md
       - Search entries: how-to/search-entries.md

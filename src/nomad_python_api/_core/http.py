@@ -215,6 +215,7 @@ class NomadTransport:
         ca_bundle: str | PathLike[str] | None = None,
     ) -> None:
         _require(pool_limits, ConnectionLimits, 'pool_limits')
+        self.ca_bundle = ca_bundle  # also trusted for the clients' identity services
         self._http = httpx.HTTPTransport(
             limits=(pool_limits or ConnectionLimits()).to_httpx(),
             verify=_tls(ca_bundle),
