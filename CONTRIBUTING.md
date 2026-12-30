@@ -90,7 +90,9 @@ The docs site (`docs/`, built with MkDocs) is written for NOMAD users, and organ
 Code examples are not typed into the docs pages. Each one is a test in `tests/docs/`, and the page
 includes it from there. CI runs those tests, so an example that stops working fails the checks.
 
-The docs site is published to GitHub Pages from `develop`.
+The docs site is published to GitHub Pages from `develop`, as a single version. It uses the theme
+of the [NOMAD documentation](https://github.com/FAIRmat-NFDI/nomad-docs): `docs/stylesheets/extra.css`,
+the logo in `overrides/.icons/`, and the favicon are copied from there.
 
 ## Checks
 
