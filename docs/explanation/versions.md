@@ -1,21 +1,17 @@
-# Versions
+# Which NOMAD it works with
 
-The package's version is the version of NOMAD it fits: `nomad-python-api 2.0.2` is made for NOMAD
-2.0.2. Pick the release that matches your deployment; `get_info.sync(client=client).version` tells you
-which NOMAD a deployment runs.
+The package has a version number of its own; it does not follow NOMAD's. What ties it to NOMAD is
+where its operations come from:
 
-```sh
-pip install "nomad-python-api==2.0.2"      # for a NOMAD 2.0.2 deployment
-```
+- **The operations and models are generated from `nomad-lab`**, NOMAD's own code. The release they
+  were generated from is in `nomad_python_api.api.NOMAD_VERSION`.
+- **A deployment running that release, or one with the same API, answers every operation** as the
+  [reference](../reference/index.md) describes. `get_info.sync(client=client).version` tells you
+  which NOMAD a deployment runs.
+- **Installing the package installs `nomad-lab` with it**, any release from 2.0.1 on, because
+  replies are parsed into NOMAD's own models.
 
-## Why
+## When NOMAD changes
 
-The operations and models are taken from one NOMAD release (nomad-lab on PyPI). A route added,
-renamed, or changed in another release does not match them, so the package states the release it
-was built from instead of a version of its own.
-
-| Release | When |
-| --- | --- |
-| `2.0.2` | The first release for NOMAD 2.0.2 |
-| `2.0.2.post1`, `2.0.2.post2`, ... | Fixes to this package only, for the same NOMAD |
-| `2.1.0` | A new NOMAD release |
+The package follows nomad-FAIR, where NOMAD is developed: when NOMAD's API changes, the operations
+are generated again from the new `nomad-lab`, and the next release of the package has them.
