@@ -87,7 +87,7 @@ on Python 3.11 to 3.14; run them locally first:
 uv sync --group typing                                  # once, and after dependency changes
 uv run pytest -q                                        # unit tests and doc examples; live tests skip
 uv run ruff check . && uv run ruff format --check .     # lint and format
-uv run mypy                                             # types; strict, settings in pyproject.toml
+uv run ty check                                         # types; settings in pyproject.toml
 uv lock --check && uv build                             # lockfile and package
 uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
 ```

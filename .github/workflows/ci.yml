@@ -46,8 +46,8 @@ jobs:
         run: uv run --no-sync ruff check .
       - name: Format
         run: uv run --no-sync ruff format --check .
-      - name: Types (mypy --strict)
-        run: uv run --no-sync mypy
+      - name: Types (ty)
+        run: uv run --no-sync ty check
       - name: Package builds
         run: uv build
 
