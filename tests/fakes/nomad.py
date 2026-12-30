@@ -29,6 +29,9 @@ from typing import Any, TypeVar, overload
 
 import httpx
 
+from nomad_python_api._core.http import NomadTransport, RequestPipeline
+
+BASE_URL = 'https://nomad.example.org/api/v1'
 Handler = Callable[..., Any]
 H = TypeVar('H', bound=Handler)
 
@@ -36,7 +39,7 @@ H = TypeVar('H', bound=Handler)
 def nomad_info(**fields: Any) -> dict[str, Any]:
     """A ``GET /info`` reply with every field NOMAD's ``InfoModel`` requires, plus ``fields``."""
     return {
-        'version': '2.0.1',
+        'version': '2.0.2',
         'deployment': 'test',
         'oasis': False,
         'parsers': [],
@@ -55,7 +58,7 @@ def not_found(request: httpx.Request) -> httpx.Response:
 class FakeNomad:
     """A NOMAD deployment's API, faked: routes by method and path template, requests recorded."""
 
-    def __init__(self, base_url: str = 'https://nomad.example.org/api/v1') -> None:
+    def __init__(self, base_url: str = BASE_URL) -> None:
         self.base_url = base_url.rstrip('/')
         self._prefix = httpx.URL(self.base_url).path.rstrip('/')
         self._routes: list[tuple[str, re.Pattern[str], Handler]] = []
@@ -71,12 +74,14 @@ class FakeNomad:
     @overload
     def route(self, method: str, path: str, reply: Any) -> Any: ...
     def route(self, method: str, path: str, reply: Any = None) -> Any:
-        """Register a handler for ``method`` and ``path`` (``{name}`` matches one segment).
+        """Register a handler for ``method`` and ``path``.
 
-        Use it as a decorator, or pass ``reply`` (a response, data, or a handler) directly.
+        In ``path``, ``{name}`` matches one segment and ``{name:path}`` the rest of the path, as in
+        NOMAD's routes. Use it as a decorator, or pass ``reply`` (a response, data, or a handler).
         """
+        segment = re.sub(r'\\\{(\w+)\\\}', r'(?P<\1>[^/]+)', re.escape(path))
         pattern = re.compile(
-            re.sub(r'\\\{(\w+)\\\}', r'(?P<\1>[^/]+)', re.escape(path)) + '/?'
+            re.sub(r'\\\{(\w+):path\\\}', r'(?P<\1>.+)', segment) + '/?'
         )
 
         def register(handler: Any) -> Any:
@@ -112,3 +117,14 @@ class FakeNomad:
         """The most recent request (``AssertionError`` if none was sent)."""
         assert self.requests, 'no request was sent to the fake NOMAD'
         return self.requests[-1]
+
+
+def fake_pipeline(fake: FakeNomad, **options: Any) -> Any:
+    """A ``RequestPipeline`` whose own httpx client sends to ``fake`` (via a shared ``NomadTransport``).
+
+    ``options`` are the pipeline's keyword arguments; the token defaults to ``"test-token"``.
+    """
+    pool = NomadTransport()
+    pool._http = fake.transport  # ty: ignore[invalid-assignment]
+    options.setdefault('token', 'test-token')
+    return RequestPipeline(endpoint=fake.base_url, transport=pool, **options)

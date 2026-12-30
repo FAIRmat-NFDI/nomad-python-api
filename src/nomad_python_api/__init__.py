@@ -6,9 +6,19 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from ._core.http import ConnectionLimits, NetworkTimeouts, NomadTransport, RetryPolicy
+from ._scopes import Scope
+
 try:
     __version__ = version('nomad-python-api')
 except PackageNotFoundError:  # running from a source tree without an install
     __version__ = '0+unknown'
 
-__all__ = ['__version__']
+__all__ = [
+    'ConnectionLimits',
+    'NetworkTimeouts',
+    'NomadTransport',
+    'RetryPolicy',
+    'Scope',
+    '__version__',
+]

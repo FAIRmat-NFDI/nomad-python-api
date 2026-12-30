@@ -20,11 +20,15 @@ classifiers = [
 ]
 dependencies = [
     "httpx>=0.28.1,<0.29",
+    "pydantic>=2.14,<3",
+    # NOMAD's own Pydantic models: replies are parsed into them and this package's records inherit them.
+    # Most of them live in NOMAD's API modules, which need the infrastructure extra (FastAPI, ...).
+    "nomad-lab[infrastructure]>=2.0.1",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18", "ty>=1.5,<2"]
-docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10", "mkdocstrings[python]>=1.0.8,<2"]
 
 [project.urls]
 Repository = "https://github.com/FAIRmat-NFDI/nomad-python-api"
@@ -65,7 +69,7 @@ notice-rgx = "(?m)^# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-la
 quote-style = "single"
 
 [tool.ty.src]
-include = ["src", "tests"]
+include = ["src", "tests", "tools"]
 
 [tool.ty.environment]
 extra-paths = ["tests"]         # tests import the shared fakes as `from fakes import FakeNomad`

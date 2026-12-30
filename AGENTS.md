@@ -49,6 +49,10 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
   ```
 
 - Use `fakes.nomad_info(**fields)` for `GET /info` replies, so they keep every field NOMAD requires.
+- Use `fakes.fake_pipeline(fake_nomad)` (or the `pipeline` fixture) for a request pipeline whose
+  requests go to the fake.
+- `{name}` in a fake route matches one path segment; `{name:path}` matches the rest, as in NOMAD.
+- Retries never wait in tests: the `no_sleep` fixture records the delays instead.
 - Tests in `tests/docs/` are marked `docs`, and tests in `tests/live/` are marked `live`,
   automatically.
 
@@ -58,6 +62,23 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
   NOMAD Central).
 - They only read: never create, edit, or delete anything on the deployment.
 - Keep each test to a few small requests, and never print or log tokens or private payloads.
+
+## Where code goes
+
+- A new error: subclass the closest base in `errors.py` (`HttpResponseError`,
+  `WriteOutcomeUnknownError`, ...), set its `guidance`, and add it to `__all__`.
+- Shared HTTP behaviour goes in `_core/`, never in an operation. Nothing else talks to HTTP.
+- The request pipeline sends `Accept-Encoding: identity` and refuses compressed bodies, and never
+  merges a borrowed `http_client`'s default headers, cookies, auth, or params into NOMAD requests.
+  Keep both rules.
+- Errors carry the operation and status, never NOMAD's reply body or the underlying httpx error.
+
+## rest-wrap
+
+- `tools/rest_wrap.py` and `tools/rest_wrap.toml` are documented in `docs/reference/rest-wrap.md`;
+  update that page when the tool changes.
+- A route's behaviour beyond what NOMAD declares (read-only POST, stream, size limit, reply type)
+  goes in the overrides in `tools/rest_wrap.toml`, never in generated files.
 
 ## Docs
 
