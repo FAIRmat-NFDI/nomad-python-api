@@ -31,6 +31,8 @@ jobs:
       UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # setuptools_scm reads the version from the tags
       - uses: astral-sh/setup-uv@v10.4.2   # setup-uv publishes exact tags only, no v10
         with:
           version: ${{ env.UV_VERSION }}

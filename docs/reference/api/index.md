@@ -1,6 +1,6 @@
 # Operations
 
-<!-- Written by tools/rest_wrap.py sync from nomad-lab 2.0.2; do not edit. -->
+<!-- Written by tools/rest_wrap.py sync from nomad-lab; do not edit. -->
 
 One operation per route: 104 in 17 groups. Import the module and pass your
 client:
