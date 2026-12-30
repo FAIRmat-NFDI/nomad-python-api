@@ -1,6 +1,6 @@
 [project]
 name = "nomad-python-api"
-version = "0.1.0.dev0"
+dynamic = ["version"]   # from the git tag, by setuptools_scm
 description = "Python package for the NOMAD REST API"
 readme = "README.md"
 license = "Apache-2.0"
@@ -36,6 +36,10 @@ build-backend = "setuptools.build_meta"
 
 
 # The rules and style of nomad-FAIR, without its long list of ignored rules.
+[tool.setuptools_scm]
+version_scheme = "no-guess-dev"
+local_scheme = "node-and-date"
+
 [tool.ruff]
 line-length = 88
 indent-width = 4
