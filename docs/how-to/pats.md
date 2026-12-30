@@ -21,7 +21,8 @@ same reason, `client.pats.create` refuses `tokens:*` scopes before sending, with
 
 ## Create a token
 
-Choose a name that says where the token is used, its scopes, and how many days it lasts:
+Sign in with your account, here [with a password](sign-in-password.md), and choose a name that
+says where the token is used, its scopes, and how many days it lasts:
 
 ```python
 --8<-- "test_how_to_pats.py:create"
