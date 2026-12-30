@@ -39,7 +39,7 @@ H = TypeVar('H', bound=Handler)
 def nomad_info(**fields: Any) -> dict[str, Any]:
     """A ``GET /info`` reply with every field NOMAD's ``InfoModel`` requires, plus ``fields``."""
     return {
-        'version': '2.0.1',
+        'version': '2.0.2',
         'deployment': 'test',
         'oasis': False,
         'parsers': [],

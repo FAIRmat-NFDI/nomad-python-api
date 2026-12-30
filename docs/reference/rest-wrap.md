@@ -18,7 +18,7 @@ the tool works on any FastAPI app given its own settings.
 
 ```mermaid
 flowchart LR
-    App["nomad-lab 2.0.1<br/>FastAPI app"] -->|"routes, parameters,<br/>scopes, NOMAD's classes"| Tool["rest_wrap.py sync"]
+    App["nomad-lab 2.0.2<br/>FastAPI app"] -->|"routes, parameters,<br/>scopes, NOMAD's classes"| Tool["rest_wrap.py sync"]
     Config["rest_wrap.toml<br/>settings and overrides"] --> Tool
     Tool --> Api["api/&lt;group&gt;/&lt;operation&gt;.py<br/>sync, sync_detailed"]
     Tool --> Models["models/<br/>NOMAD's classes, re-exported"]
