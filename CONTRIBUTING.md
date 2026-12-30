@@ -11,8 +11,8 @@ flowchart LR
     S --> B["Branch dev/feat/&lt;name&gt;<br/>from develop"]
     B --> C["Commits, each green"]
     C --> PR["Pull request into develop"]
-    PR --> R["Review"] --> M["Merge commit"]
-    M -.->|release point| Main["main"]
+    PR --> R["Review"] --> M["Squash merge<br/>into develop"]
+    M -.->|"release/vX.Y.Z"| Main["main"]
 ```
 
 An issue describes one piece of work that lands as one pull request. Its sub-issues split it into
@@ -20,10 +20,30 @@ steps, and commits reference the sub-issue they belong to.
 
 ## Branches
 
-- `develop` is the default branch and receives every pull request.
-- `main` receives `develop` at release points only.
-- Feature branches are `dev/feat/<name>`, fix branches `dev/fix/<name>`.
-- `dev/deprecated` and the `archive/*` tags keep the earlier work. Don't commit to them.
+The branching model is the one of pynxtools and the core NOMAD packages (see the
+[pynxtools development guide](https://github.com/FAIRmat-NFDI/pynxtools/blob/develop/docs/tutorial/contributing.md)):
+
+| Branch | Role |
+| --- | --- |
+| `develop` | Default branch. Every feature and fix pull request targets it. |
+| `main` | Released versions only. Only `release/*` branches are merged here. |
+| `release/vX.Y.Z` | Temporary release branch: from `develop` for a major or minor release, from `main` for a patch release. Merged into `main`. |
+| `sync/vX.Y.Z` | Temporary branch that brings a release from `main` back into `develop`. |
+| `dev/feat/<name>`, `dev/fix/<name>` | Feature and fix branches, from `develop`. |
+
+Each pair of branches uses one merge method:
+
+| From | Into | Merge method |
+| --- | --- | --- |
+| Feature or fix branch | `develop` | Squash |
+| `develop` | `release/vX.Y.Z` | Cherry-pick (patch release only) |
+| `release/vX.Y.Z` | `main` | Merge commit |
+| `sync/vX.Y.Z` | `develop` | Fast-forward push by a repo admin |
+
+Squash merges give one commit per pull request on `develop`, so a patch release can pick a change
+as a single commit.
+
+`dev/deprecated` and the `archive/*` tags keep the earlier work. Don't commit to them.
 
 ## Commits
 
@@ -56,8 +76,8 @@ Refs #27
 ## Pull requests
 
 Use the template. It asks for what changed and where, how it works (with a diagram where it helps),
-example snippets, test evidence, a suggested review order, and API changes. Pull requests are
-merged with a merge commit, so the step-by-step history stays visible.
+example snippets, test evidence, a suggested review order, and API changes. Pull requests into
+`develop` are squash-merged; the commits of a pull request stay readable in the pull request.
 
 Keep pull requests narrow. Larger work can be split into *stacked* pull requests: each one targets the
 branch of the one before, so its diff shows only its own step, and it is retargeted to `develop`
@@ -98,6 +118,32 @@ the logo in `overrides/.icons/`, and the favicon are copied from there.
 
 CI runs the tests, lint and format checks, type checks, the package build, and a strict docs build
 on Python 3.11 to 3.14. [AGENTS.md](AGENTS.md) lists the exact commands to run them locally.
+
+## Releases
+
+There are two kinds of release:
+
+- **Major or minor release** (`vX.Y.0`): everything on `develop`. The release branch is created from
+  `develop`.
+- **Patch release** (`vX.Y.Z`, `Z` > 0): selected fixes only. The release branch is created from
+  `main`, which holds the last release, and the fixes are cherry-picked from `develop`.
+
+The steps:
+
+1. Create `release/vX.Y.Z`, from `develop` (major or minor) or from `main` (patch). For a patch,
+   list the changes not yet on `main` with
+   `git log --reverse --no-merges --cherry-pick --right-only --format='%h %s' origin/main...origin/develop`
+   and cherry-pick the selected ones with `git cherry-pick -x`.
+2. Set `version` in `pyproject.toml` to `X.Y.Z` and commit it on the release branch.
+3. Push the release branch, and open a pull request from it into `main` that lists the pull
+   requests the release contains.
+4. Create a GitHub release with the tag `vX.Y.Z`, targeting `release/vX.Y.Z`.
+5. Once CI passes, merge the pull request into `main` with a merge commit.
+6. Bring the release back into `develop`: create `sync/vX.Y.Z` from `develop`, merge `main` into it
+   with the message `Merge vX.Y.Z into develop`, and open a pull request into `develop`. When the
+   checks pass, a repo admin fast-forwards `develop` to it
+   (`git push origin origin/sync/vX.Y.Z:refs/heads/develop`) instead of merging it in the GitHub UI.
+7. Delete the `release/vX.Y.Z` and `sync/vX.Y.Z` branches.
 
 ## License
 
