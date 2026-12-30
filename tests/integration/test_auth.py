@@ -19,9 +19,9 @@ def test_me_is_the_tokens_account(client: NomadClient) -> None:
 
 
 def test_the_accounts_tokens_can_be_listed(client: NomadClient) -> None:
-    # NOMAD needs tokens:read here, which some deployments' token pages don't offer.
+    # Listing needs tokens:read, which NOMAD never gives a personal access token.
     try:
         first = next(client.pats.list(page_size=1), None)  # one small request
     except AuthorizationError:
-        pytest.skip('NOMAD_TEST_PAT lacks the tokens:read scope')
+        pytest.skip('a personal access token cannot hold tokens:read (NOMAD rule)')
     assert first is None or first.id
