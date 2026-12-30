@@ -114,6 +114,7 @@ nav:
   - Reference:
       - reference/index.md
       - Client: reference/client.md
+      - Credentials: reference/credentials.md
       - Operations:
           - reference/api/index.md
           - Actions: reference/api/actions.md

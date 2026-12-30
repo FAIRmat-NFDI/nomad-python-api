@@ -28,6 +28,19 @@ and read it from there:
 The token is sent with every request of this client. It never appears in the client's `repr` or
 in error messages.
 
+## Keep the token somewhere else
+
+`credential` also takes a *credential*: any object with an `access_token()` method. The client asks
+it for the token before every request, so the token can change while the script runs, for example
+in a file another program renews:
+
+```python
+--8<-- "test_how_to_connect.py:credential"
+```
+
+The ready-made credentials, `TokenCredential` and `AnonymousCredential`, are in the
+[reference](../reference/credentials.md).
+
 ## Connect to a NOMAD Oasis
 
 Pass the Oasis's API address: its web address followed by `/api/v1`. Create the token on that

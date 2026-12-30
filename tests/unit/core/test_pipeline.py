@@ -27,6 +27,7 @@ from nomad_python_api._core.http import (
     RequestPipeline,
     RetryPolicy,
 )
+from nomad_python_api.auth import TokenCredential
 from nomad_python_api.errors import (
     AuthorizationError,
     ClientAuthenticationError,
@@ -97,7 +98,7 @@ def test_sends_the_token_and_safe_defaults(
 
 def test_anonymous_requests_carry_no_authorization(fake_nomad: FakeNomad) -> None:
     fake_nomad.route('GET', '/users/me', {})
-    wired(fake_nomad, token=None).send(ME)
+    wired(fake_nomad, credential=None).send(ME)
     assert 'Authorization' not in fake_nomad.last.headers
 
 
@@ -116,7 +117,9 @@ def test_closed_pipelines_and_pools_refuse_to_send(fake_nomad: FakeNomad) -> Non
     with pytest.raises(RuntimeError, match='client is closed'):
         pipeline.send(ME)
     with NomadTransport() as pool:
-        shared = RequestPipeline(endpoint=BASE_URL, token='test-token', transport=pool)
+        shared = RequestPipeline(
+            endpoint=BASE_URL, credential=TokenCredential('test-token'), transport=pool
+        )
     with pytest.raises(RuntimeError, match='transport is closed'):
         shared.send(ME)
 
@@ -359,7 +362,9 @@ def test_borrowed_client_keeps_its_defaults_out_of_nomad_requests() -> None:
     with httpx.Client(transport=httpx.MockTransport(respond), auth=("app", "pw"), cookies={"s": "c"},
                       headers={"X-API-Key": "k"}, params={"page_size": 20}) as external:  # fmt: skip
         pipeline = RequestPipeline(
-            endpoint=BASE_URL, token='test-token', http_client=external
+            endpoint=BASE_URL,
+            credential=TokenCredential('test-token'),
+            http_client=external,
         )
         pipeline.send(ME)
         pipeline.close()
@@ -378,8 +383,12 @@ def test_borrowed_client_hooks_keep_confirmed_statuses(status: int) -> None:
     with httpx.Client(
         transport=respond, event_hooks={'response': [httpx.Response.raise_for_status]}
     ) as external:
-        pipeline = RequestPipeline(endpoint=BASE_URL, token="test-token", http_client=external,
-                                   retry_policy=RetryPolicy(max_attempts=1))  # fmt: skip
+        pipeline = RequestPipeline(
+            endpoint=BASE_URL,
+            credential=TokenCredential('test-token'),
+            http_client=external,
+            retry_policy=RetryPolicy(max_attempts=1),
+        )
         with pytest.raises(HttpResponseError) as caught:
             pipeline.send(ME)
     assert caught.value.status_code == status and caught.value.__context__ is None
@@ -392,7 +401,9 @@ def test_borrowed_client_hook_failures_are_unknown_outcomes() -> None:
     respond = httpx.MockTransport(lambda request: httpx.Response(200))
     with httpx.Client(transport=respond, event_hooks={'response': [hook]}) as external:
         pipeline = RequestPipeline(
-            endpoint=BASE_URL, token='test-token', http_client=external
+            endpoint=BASE_URL,
+            credential=TokenCredential('test-token'),
+            http_client=external,
         )
         with pytest.raises(TransportError, match='may have reached NOMAD') as caught:
             pipeline.send(ME)
