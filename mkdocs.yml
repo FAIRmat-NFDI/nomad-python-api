@@ -148,4 +148,4 @@ nav:
       - How sign-in works: explanation/sign-in.md
       - Access and scopes: explanation/scopes.md
       - Where the operations come from: explanation/rest-wrap.md
-      - Versions: explanation/versions.md
+      - Which NOMAD it works with: explanation/versions.md

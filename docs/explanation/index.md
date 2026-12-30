@@ -9,4 +9,4 @@ use it; read it when something surprises you, or before contributing.
 | [How sign-in works](sign-in.md) | How the client gets a token for each request, and how a sign-in is renewed and kept private |
 | [Access and scopes](scopes.md) | How a request is checked, and the difference between requested, granted, and enforced scopes |
 | [Where the operations come from](rest-wrap.md) | Why the operations are generated from NOMAD's own code, and how |
-| [Versions](versions.md) | Why the package's version is the NOMAD version it fits |
+| [Which NOMAD it works with](versions.md) | How the package's operations relate to NOMAD's releases |
