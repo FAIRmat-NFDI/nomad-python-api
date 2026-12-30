@@ -31,6 +31,7 @@ import httpx
 
 from nomad_python_api import NomadClient
 from nomad_python_api._core.http import NomadTransport, RequestPipeline
+from nomad_python_api.auth import TokenCredential
 
 BASE_URL = 'https://nomad.example.org/api/v1'
 Handler = Callable[..., Any]
@@ -123,11 +124,11 @@ class FakeNomad:
 def fake_pipeline(fake: FakeNomad, **options: Any) -> Any:
     """A ``RequestPipeline`` whose own httpx client sends to ``fake`` (via a shared ``NomadTransport``).
 
-    ``options`` are the pipeline's keyword arguments; the token defaults to ``"test-token"``.
+    ``options`` are the pipeline's keyword arguments; the credential defaults to the token ``"test-token"``.
     """
     pool = NomadTransport()
     pool._http = fake.transport  # ty: ignore[invalid-assignment]
-    options.setdefault('token', 'test-token')
+    options.setdefault('credential', TokenCredential('test-token'))
     return RequestPipeline(endpoint=fake.base_url, transport=pool, **options)
 
 

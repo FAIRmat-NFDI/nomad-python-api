@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import pathlib
 from collections.abc import Callable
 
 import pytest
@@ -51,6 +52,34 @@ def test_sign_in_with_a_token(
     client.close()
     assert 'Signed in as jdoe' in capsys.readouterr().out
     assert central.last.headers['Authorization'] == 'Bearer test-token'
+
+
+def test_keep_the_token_in_a_file(central: FakeNomad) -> None:
+    central.route('GET', '/users/me', ME)
+    pathlib.Path('nomad-token.txt').write_text('first-token\n')
+    # --8<-- [start:credential]
+    from pathlib import Path
+
+    from nomad_python_api import NomadClient
+    from nomad_python_api.api.users import read_users_me
+
+    class TokenFile:
+        """The token in a file, read again before every request."""
+
+        def __init__(self, path):
+            self.path = Path(path)
+
+        def access_token(self):
+            return self.path.read_text().strip()
+
+    client = NomadClient(credential=TokenFile('nomad-token.txt'))
+    read_users_me.sync(client=client)
+    # --8<-- [end:credential]
+    assert central.last.headers['Authorization'] == 'Bearer first-token'
+    pathlib.Path('nomad-token.txt').write_text('renewed-token\n')
+    read_users_me.sync(client=client)
+    assert central.last.headers['Authorization'] == 'Bearer renewed-token'
+    client.close()
 
 
 def test_connect_to_an_oasis(serve: Callable[[str], FakeNomad]) -> None:

@@ -36,6 +36,8 @@ from ._core.http import (
 )
 from ._core.route import Route
 from ._scopes import Scope, as_scopes
+from .auth import Credential
+from .auth._credentials import as_credential
 from .errors import (
     HttpResponseError,
     InvalidResponseError,
@@ -63,8 +65,10 @@ class NomadClient:
     Args:
         url: The deployment's API base URL (``https://.../api/v1``) or ``"prod"`` for NOMAD
             Central. Defaults to the ``NOMAD_URL`` environment variable, else NOMAD Central.
-        credential: A token (personal access token or JWT), sent as ``Authorization: Bearer``.
-            ``None`` sends anonymous requests, which see public data only.
+        credential: Who the requests are sent as. A token string (personal access token or
+            JWT) or a ``Credential`` from ``nomad_python_api.auth``, whose token is sent as
+            ``Authorization: Bearer`` and asked for again on every request. ``None`` sends
+            anonymous requests, which see public data only.
         enforced_scopes: A local limit on what the client attempts, checked before any request.
             It never widens what the token grants. Routes that declare no scope are refused.
         ca_bundle: A PEM CA bundle, for a deployment with a private certificate authority.
@@ -75,14 +79,14 @@ class NomadClient:
         http_client: A trusted, caller-owned ``httpx.Client`` to send with.
 
     Raises:
-        TypeError, ValueError: for an invalid URL, token, or setting, before any request.
+        TypeError, ValueError: for an invalid URL, credential, or setting, before any request.
     """
 
     def __init__(  # noqa: PLR0913 (keyword-only settings, documented one by one)
         self,
         url: str | None = None,
         *,
-        credential: str | None = None,
+        credential: str | Credential | None = None,
         enforced_scopes: Iterable[Scope] | None = None,
         ca_bundle: str | PathLike[str] | None = None,
         pool_limits: ConnectionLimits | None = None,
@@ -93,7 +97,7 @@ class NomadClient:
     ) -> None:
         self._pipeline = RequestPipeline(
             endpoint=url or os.environ.get(URL_VARIABLE) or 'prod',
-            token=credential,
+            credential=as_credential(credential),
             enforced_scopes=enforced_scopes,
             ca_bundle=ca_bundle,
             pool_limits=pool_limits,

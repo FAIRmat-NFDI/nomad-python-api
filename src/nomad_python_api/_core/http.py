@@ -8,7 +8,7 @@
 - ``normalize_endpoint``: ``"prod"`` or a complete HTTPS ``.../api/v1`` URL, nothing else.
 - ``NomadTransport``: a connection pool several clients can share.
 - ``Operation``: what one call is (method, path, status, scopes, retry safety).
-- ``RequestPipeline``: sends an ``Operation`` with the token, scope checks, retries for
+- ``RequestPipeline``: sends an ``Operation`` with the credential's token, scope checks, retries for
   replay-safe calls only, per-phase and overall timeouts, and response-size limits.
 - ``Reply``: what came back (status, headers, raw body, and the decoded value).
 """
@@ -29,7 +29,7 @@ from sys import float_info
 from threading import TIMEOUT_MAX
 from time import monotonic, sleep
 from types import TracebackType
-from typing import IO, Any
+from typing import IO, TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -43,6 +43,9 @@ from ..errors import (
     TransportError,
 )
 from ..types import UploadFiles
+
+if TYPE_CHECKING:
+    from ..auth import Credential
 
 CENTRAL = 'https://nomad-lab.eu/prod/v1/api/v1'
 MAX_RESPONSE_BYTES = 256 * 1024  # default cap on a JSON reply
@@ -364,7 +367,7 @@ class Reply:
 
 
 class RequestPipeline:
-    """Send operations to one deployment with one token and the client's network rules.
+    """Send operations to one deployment with one credential and the client's network rules.
 
     By default the pipeline owns an ``httpx.Client``. A shared ``transport`` (``NomadTransport``)
     or a caller-owned ``http_client`` can replace it; a borrowed client keeps its own transport,
@@ -375,7 +378,7 @@ class RequestPipeline:
         self,
         *,
         endpoint: str,
-        token: str | None = None,
+        credential: Credential | None = None,
         enforced_scopes: Iterable[Scope] | None = None,
         ca_bundle: str | PathLike[str] | None = None,
         pool_limits: ConnectionLimits | None = None,
@@ -385,7 +388,7 @@ class RequestPipeline:
         http_client: httpx.Client | None = None,
     ) -> None:
         self.endpoint = normalize_endpoint(endpoint)
-        self._token = check_token(token)
+        self._credential = credential
         scopes = None if enforced_scopes is None else tuple(enforced_scopes)
         if scopes is not None and any(not isinstance(scope, Scope) for scope in scopes):
             raise TypeError('enforced_scopes must contain Scope members.')
@@ -582,7 +585,9 @@ class RequestPipeline:
         """Send with retries; returns the status, the reply headers, and ``consume``'s result (``None`` for 204)."""
         self.check(operation)
         info = operation.info
-        token = self._token
+        token = (
+            check_token(self._credential.access_token()) if self._credential else None
+        )  # asked for on every call, so a credential can renew its token
         path = operation.path
         if path_parameters:
             safe = operation.file_path_parameters
