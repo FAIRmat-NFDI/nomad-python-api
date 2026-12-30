@@ -26,8 +26,16 @@ def client() -> Iterator[NomadClient]:
         yield connected
 
 
-def test_info_reads_as_nomads_model(client: NomadClient) -> None:
-    reply = get_info.sync_detailed(client=client)
+@pytest.fixture
+def anonymous() -> Iterator[NomadClient]:
+    """A client without a token, as for public routes: a token's scopes don't apply to it."""
+    with NomadClient(os.environ.get('NOMAD_TEST_URL')) as connected:
+        yield connected
+
+
+def test_info_reads_as_nomads_model(anonymous: NomadClient) -> None:
+    # Without a token: with one, NOMAD needs info:read, which a test token may lack.
+    reply = get_info.sync_detailed(client=anonymous)
     assert (
         reply.status_code == HTTPStatus.OK
         and isinstance(reply.parsed, InfoModel)
