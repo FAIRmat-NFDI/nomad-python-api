@@ -18,7 +18,7 @@ the tool works on any FastAPI app given its own settings.
 
 ```mermaid
 flowchart LR
-    App["nomad-lab 2.0.2<br/>FastAPI app"] -->|"routes, parameters,<br/>scopes, NOMAD's classes"| Tool["rest_wrap.py sync"]
+    App["installed nomad-lab<br/>FastAPI app"] -->|"routes, parameters,<br/>scopes, NOMAD's classes"| Tool["rest_wrap.py sync"]
     Config["rest_wrap.toml<br/>settings and overrides"] --> Tool
     Tool --> Api["api/&lt;group&gt;/&lt;operation&gt;.py<br/>sync, sync_detailed"]
     Tool --> Models["models/<br/>NOMAD's classes, re-exported"]
@@ -31,7 +31,7 @@ flowchart LR
 ```text
 src/nomad_python_api/
   api/
-    __init__.py             # NOMAD_VERSION, GROUPS
+    __init__.py             # NOMAD_VERSION (the nomad-lab it came from), GROUPS
     datasets/
       __init__.py
       get_dataset.py        # ROUTE, _get_kwargs, sync_detailed, sync
@@ -95,7 +95,7 @@ def sync(dataset_id: str, *, client: Caller) -> DatasetResponse:
 | Key | NOMAD's value | Meaning |
 | --- | --- | --- |
 | `app` | `"nomad.app.v1.main:app"` | The FastAPI app, as `module:attribute` |
-| `distribution` | `"nomad-lab"` | The installed package whose version the output records |
+| `distribution` | `"nomad-lab"` | The installed package the output is generated from; its version goes in `NOMAD_VERSION` |
 | `group_by`, `routers` | `"module"`, `"nomad.app.v1.routers"` | Folder per router module below `routers`; or `"tag"` for the route's first tag |
 | `models_package` | `"nomad"` | Whose classes `models/` re-exports |
 | `security` | `["fastapi", "nomad"]` | Where scopes come from: FastAPI's `Security(scopes=...)`, NOMAD's `get_current_user([...])` |
@@ -138,4 +138,4 @@ Add new groups to `nav:` in `mkdocs.yml`; `tests/unit/test_docs_site.py` fails u
   and the files are formatted with `ruff --isolated`, given the project's style (single quotes,
   lines wrapped at 88), so the settings of the repository cannot change them. Every Python file
   starts with the SPDX header.
-- After bumping nomad-lab, run `sync` and commit the result together with the version change.
+- After updating nomad-lab in `uv.lock`, run `sync` and commit the result with the lockfile.
