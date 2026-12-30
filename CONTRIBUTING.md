@@ -119,39 +119,30 @@ the logo in `overrides/.icons/`, and the favicon are copied from there.
 CI runs the tests, lint and format checks, type checks, the package build, and a strict docs build
 on Python 3.11 to 3.14. [AGENTS.md](AGENTS.md) lists the exact commands to run them locally.
 
-## Versions
+## Following nomad-FAIR
 
-The package's version is the version of `nomad-lab` it targets on PyPI, so users can tell at a glance
-which NOMAD a release fits:
+The operations and models come from `nomad-lab`, NOMAD's own code, so the package keeps up with
+nomad-FAIR as it changes. When the team announces a change in nomad-FAIR:
 
-| `nomad-lab` pin | Package version | When |
-| --- | --- | --- |
-| `nomad-lab[infrastructure]==2.0.2` | `2.0.2` | The first release for NOMAD 2.0.2 |
-| `nomad-lab[infrastructure]==2.0.2` | `2.0.2.post1`, `2.0.2.post2`, ... | Fixes to this package only, for the same NOMAD |
-| `nomad-lab[infrastructure]==2.1.0` | `2.1.0` | A new NOMAD release |
+1. Update `nomad-lab` in the lockfile: `uv lock --upgrade-package nomad-lab`.
+2. Regenerate the operations: `uv run python tools/rest_wrap.py sync`.
+3. Adapt the code and the docs to what changed, and open a pull request with all of it.
 
-To move to a new NOMAD release:
-
-1. Change the pin and `version` in `pyproject.toml`.
-2. Run `uv lock`, then `uv run python tools/rest_wrap.py sync` to regenerate the operations.
-3. Commit all of it together.
-
-`tests/unit/test_package.py` fails when the version, the pin, the installed `nomad-lab`, and the
-generated operations disagree.
+`pyproject.toml` asks only for a minimum `nomad-lab`, and the package's version is its own (see
+[Releases](#releases)); `uv.lock` decides which `nomad-lab` development and CI use.
 
 ## Releases
 
 There are two kinds of release:
 
-- **Release for a NOMAD release** (`vX.Y.Z`, the `nomad-lab` version it targets): everything on
-  `develop`. The release branch is created from `develop`.
-- **Fix release** (`vX.Y.Z.postN`): selected fixes to this package only, for the same NOMAD. The
-  release branch is created from `main`, which holds the last release, and the fixes are
-  cherry-picked from `develop`.
+- **Major or minor release** (`vX.Y.0`): everything on `develop`. The release branch is created from
+  `develop`.
+- **Patch release** (`vX.Y.Z`, `Z` > 0): selected fixes only. The release branch is created from
+  `main`, which holds the last release, and the fixes are cherry-picked from `develop`.
 
 The steps:
 
-1. Create `release/vX.Y.Z`, from `develop` (NOMAD release) or from `main` (fix release). For a fix,
+1. Create `release/vX.Y.Z`, from `develop` (major or minor) or from `main` (patch). For a patch,
    list the changes not yet on `main` with
    `git log --reverse --no-merges --cherry-pick --right-only --format='%h %s' origin/main...origin/develop`
    and cherry-pick the selected ones with `git cherry-pick -x`.
