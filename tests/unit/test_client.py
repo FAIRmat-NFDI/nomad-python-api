@@ -76,9 +76,9 @@ def test_settings_are_checked_at_construction() -> None:
     scopes.add(Scope.DATASETS_WRITE)
     assert client.enforced_scopes == frozenset({Scope.DATASETS_READ})
     with pytest.raises(TypeError, match="Scope members"):
-        NomadClient(BASE_URL, enforced_scopes=["users:read"])  # type: ignore[list-item]
+        NomadClient(BASE_URL, enforced_scopes=["users:read"])  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError, match="NetworkTimeouts"):
-        NomadClient(BASE_URL, timeouts={})  # type: ignore[arg-type]
+        NomadClient(BASE_URL, timeouts={})  # ty: ignore[invalid-argument-type]
     with httpx.Client() as external, pytest.raises(ValueError, match="http_client supplies"):
         NomadClient(BASE_URL, http_client=external, timeouts=NetworkTimeouts())
 
@@ -92,7 +92,7 @@ def test_call_fills_the_path_and_returns_nomads_model(fake_nomad: FakeNomad) -> 
     reply = fake_client(fake_nomad).call(GET_DATASET, path={"dataset_id": "DS 1"})
     assert reply.status_code == HTTPStatus.OK and reply.headers["content-type"] == "application/json"
     assert json.loads(reply.content)["dataset_id"] == "DS 1"
-    assert isinstance(reply.parsed, DatasetResponse) and reply.parsed.data.dataset_name == "Si"  # type: ignore[attr-defined]  # NOMAD builds Dataset at runtime from metainfo
+    assert isinstance(reply.parsed, DatasetResponse) and reply.parsed.data.dataset_name == "Si"
     assert fake_nomad.last.url.raw_path == b"/api/v1/datasets/DS%201"
 
 

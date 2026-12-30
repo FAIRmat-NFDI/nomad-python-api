@@ -1,5 +1,5 @@
 # rest-wrap's settings for this package: which FastAPI app to read, and what its declarations leave out.
-# Read by tools/rest_wrap.py; see tools/README.md.
+# Read by tools/rest_wrap.py; see docs/reference/rest-wrap.md.
 #
 # Override keys are "METHOD /path", as in openapi.json and the API docs; list them all with
 #     uv run python tools/rest_wrap.py routes

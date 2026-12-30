@@ -1,6 +1,3 @@
-# mypy: disable-error-code="attr-defined"
-# NOMAD's models mark most fields optional, and build some at runtime (Dataset), so a type checker
-# flags reads that are fine on real replies; the examples read them the way a reader would.
 """How-to: create a dataset from search results, and find your datasets."""
 
 from __future__ import annotations

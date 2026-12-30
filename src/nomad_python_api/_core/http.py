@@ -16,7 +16,7 @@ import ssl
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass, fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from os import PathLike
 from random import uniform
@@ -126,8 +126,8 @@ class RetryPolicy:
             except ValueError:
                 try:
                     then = parsedate_to_datetime(retry_after)
-                    then = then if then.tzinfo else then.replace(tzinfo=timezone.utc)
-                    seconds = (then - datetime.now(timezone.utc)).total_seconds()
+                    then = then if then.tzinfo else then.replace(tzinfo=UTC)
+                    seconds = (then - datetime.now(UTC)).total_seconds()
                 except (TypeError, ValueError, OverflowError):
                     seconds = None
             if seconds is not None:
@@ -288,7 +288,7 @@ class _Deadline:
             def __getattr__(self, name: str) -> Any:
                 return getattr(file, name)
 
-        return Reader()  # type: ignore[return-value]
+        return Reader()  # ty: ignore[invalid-explicit-return]
 
     def chunks(self, chunks: Iterable[bytes]) -> Iterator[bytes]:
         for chunk in chunks:

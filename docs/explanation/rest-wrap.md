@@ -46,5 +46,5 @@ streamed = ["GET /actions/{action_instance_id}/logs"]
 
 The generated files record the nomad-lab version they come from. Continuous integration runs
 `rest_wrap.py sync --check`, which fails when the files differ from what the tool writes, so they
-cannot be edited by hand or go stale after a NOMAD upgrade. See `tools/README.md` for the tool's
-options.
+cannot be edited by hand or go stale after a NOMAD upgrade. See the [rest-wrap reference](../reference/rest-wrap.md)
+for the tool's options.

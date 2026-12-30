@@ -1,15 +1,20 @@
 [project]
 name = "nomad-python-api"
 version = "2.0.1"   # the nomad-lab release this package targets; see CONTRIBUTING.md, "Versions"
-description = "Python package for the NOMAD REST API (NOMAD Central and Oasis)"
+description = "Python package for the NOMAD REST API"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Typing :: Typed",
 ]
@@ -26,41 +31,42 @@ Repository = "https://github.com/FAIRmat-NFDI/nomad-python-api"
 Issues = "https://github.com/FAIRmat-NFDI/nomad-python-api/issues"
 
 [build-system]
-requires = ["hatchling==1.33.0"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/nomad_python_api"]
-
-[tool.hatch.build.targets.sdist]
-include = ["/README.md", "/LICENSE", "/pyproject.toml", "/src", "/tests"]
+requires = ["setuptools>=77", "setuptools-scm"]
+build-backend = "setuptools.build_meta"
 
 [dependency-groups]
-dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18", "tomli>=2; python_version < '3.11'"]  # tomli: rest_wrap.toml on 3.10
-typing = ["mypy>=1.18,<2"]
+dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18"]
+typing = ["ty>=1.5,<2"]
 docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10", "mkdocstrings[python]>=1.0.8,<2"]
-
-[tool.uv.dependency-groups]
-docs = { requires-python = ">=3.11" }     # the docs site is built on Python 3.11 or newer
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 extend-exclude = ["docs/**/*.md"]   # pages include tested code with --8<-- lines, which are not Python
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
-[tool.mypy]
-files = ["src", "tests", "tools"]
-mypy_path = "tests"
-plugins = ["pydantic.mypy"]          # reads NOMAD's Pydantic models (optional fields, defaults)
-strict = true
+[tool.ty.src]
+include = ["src", "tests", "tools"]
 
-[[tool.mypy.overrides]]
-# NOMAD ships no py.typed; read its modules anyway so this package keeps NOMAD's own types.
-module = ["nomad.auth.*", "nomad.app.*", "nomad.config.*", "nomad.actions.*"]
-follow_untyped_imports = true
+[tool.ty.environment]
+extra-paths = ["tests"]         # tests import the shared fakes as `from fakes import FakeNomad`
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[[tool.ty.overrides]]
+# NOMAD's models mark most fields optional, so a type checker flags reads that are fine on real
+# replies. The docs examples read them the way a reader would, so these rules are off there only.
+include = ["tests/docs/**"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+missing-union-attribute = "ignore"
+not-iterable = "ignore"
+not-subscriptable = "ignore"
+unsupported-operator = "ignore"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,6 +1,3 @@
-# mypy: disable-error-code="union-attr,index,operator,arg-type"
-# NOMAD's models mark most fields optional, and build some at runtime (Dataset), so a type checker
-# flags reads that are fine on real replies; the examples read them the way a reader would.
 """How-to: list an entry's files, download them, and read its archive."""
 
 from __future__ import annotations

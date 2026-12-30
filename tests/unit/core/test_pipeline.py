@@ -27,7 +27,7 @@ SECRET = "fake-secret-value"
 
 def op(method: str, path: str, *scopes: Scope, **options: object) -> Operation:
     return Operation(OperationInfo(f"test.{method.lower()}", "A test operation.", frozenset(scopes)), method, path,
-                     **options)  # type: ignore[arg-type]  # fmt: skip
+                     **options)  # ty: ignore[invalid-argument-type]  # fmt: skip
 
 
 ME = op("GET", "/users/me", Scope.USERS_READ)
@@ -46,7 +46,7 @@ class Chunks(httpx.SyncByteStream):
     def __init__(self, *chunks: bytes, fail_at: int | None = None) -> None:
         self.chunks, self.fail_at = chunks, fail_at
 
-    def __iter__(self):  # type: ignore[no-untyped-def]
+    def __iter__(self):
         for index, chunk in enumerate(self.chunks):
             if index == self.fail_at:
                 raise httpx.ReadTimeout(SECRET)
@@ -278,7 +278,7 @@ def test_conflicting_network_options_fail_at_construction() -> None:
         with pytest.raises(ValueError, match="Configure CA trust and pool limits"):
             RequestPipeline(endpoint=BASE_URL, transport=pool, pool_limits=core.ConnectionLimits())
         with pytest.raises(TypeError, match="NetworkTimeouts"):
-            RequestPipeline(endpoint=BASE_URL, timeouts={})  # type: ignore[arg-type]
+            RequestPipeline(endpoint=BASE_URL, timeouts={})  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="transport is closed"):
         RequestPipeline(endpoint=BASE_URL, transport=pool)
     with pytest.raises(ValueError, match="http_client is closed"):
@@ -306,7 +306,7 @@ def test_a_full_pool_times_out_before_sending(monkeypatch: pytest.MonkeyPatch) -
             self.end_headers()
             self.wfile.write(b"{}")
 
-        def log_message(self, *args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:

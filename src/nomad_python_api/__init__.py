@@ -1,7 +1,4 @@
-"""Python package for the NOMAD REST API.
-
-The package is built up feature by feature; see ``README.md`` in this folder for its map.
-"""
+"""Python package for the NOMAD REST API."""
 
 from importlib.metadata import PackageNotFoundError, version
 

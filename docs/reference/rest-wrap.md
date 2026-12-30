@@ -1,8 +1,8 @@
-# `tools/`: developer scripts
+# rest-wrap
 
-Scripts for working on this package. They are not part of the installed package.
-
-## `rest_wrap.py`: typed operations for every NOMAD route
+`tools/rest_wrap.py` writes the package's typed operations for every NOMAD route. It is a
+developer script, not part of the installed package; [Where the operations come
+from](../explanation/rest-wrap.md) explains why it exists.
 
 ```sh
 uv run python tools/rest_wrap.py sync            # write src/nomad_python_api/api/, models/, docs/reference/api/
@@ -26,7 +26,7 @@ flowchart LR
     Api -->|"ROUTE + parameters"| Client["NomadClient.call()"]
 ```
 
-### What it writes
+## What it writes
 
 ```
 src/nomad_python_api/
@@ -76,7 +76,7 @@ def sync(dataset_id: str, *, client: Caller) -> DatasetResponse:
 | `scopes`, `login` | FastAPI's `Security(dependency, scopes=[...])` and NOMAD's `Depends(get_current_user([...], allow_anonymous=...))`, as `security` in `rest_wrap.toml` selects |
 | Docstrings | NOMAD's summary, description, and parameter descriptions, in openapi-python-client's Args/Raises/Returns form |
 
-### NOMAD's classes in `models/`
+## NOMAD's classes in `models/`
 
 `models/` re-exports classes of `models_package` (`nomad`); other classes are typed `Any`.
 
@@ -88,7 +88,7 @@ def sync(dataset_id: str, *, client: Caller) -> DatasetResponse:
   looking for where nomad-lab assigns them.
 - An enum NOMAD builds at runtime (`Enum("FormatEnum", ...)`) is written as its `Literal` values.
 
-### `rest_wrap.toml`: settings and overrides
+## `rest_wrap.toml`: settings and overrides
 
 `[source]` says which app to read and how:
 
@@ -131,7 +131,7 @@ page per group. Each page has a table of the group's operations (route, reply, a
 mkdocstrings block per operation, so the reference is rendered from the generated docstrings.
 Add new groups to `nav:` in `mkdocs.yml`; `tests/unit/test_docs_site.py` fails until they are.
 
-### Rules
+## Rules
 
 - Change the tool, never the generated files; `sync --check` fails while they differ.
 - The output must not depend on the machine: sets are written sorted, files with LF line endings,
