@@ -28,7 +28,7 @@ flowchart LR
 
 ## What it writes
 
-```
+```text
 src/nomad_python_api/
   api/
     __init__.py             # NOMAD_VERSION (the nomad-lab it came from), GROUPS

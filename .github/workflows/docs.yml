@@ -1,4 +1,5 @@
-# Builds the docs site for pull requests that change it. pages.yml builds and publishes it from develop.
+# Checks the docs for pull requests that change them: a strict build, Markdown lint, and web links,
+# as the NOMAD documentation does. pages.yml builds and publishes the site from develop.
 name: Docs
 
 on:
@@ -6,6 +7,8 @@ on:
     branches: [develop, main]
     paths:
       - "docs/**"
+      - "*.md"
+      - ".github/workflows/configs/**"
       - "mkdocs.yml"
       - "src/**"            # the reference pages are rendered from docstrings
       - "tests/docs/**"     # the guides include their examples from here
@@ -38,3 +41,28 @@ jobs:
           enable-cache: true
       - name: Build the site (strict)
         run: uv run --locked --python 3.12 --extra docs mkdocs build --strict
+
+  lint-markdown:
+    name: Markdown lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DavidAnson/markdownlint-cli2-action@v24
+        with:
+          config: .github/workflows/configs/markdownlint.jsonc
+          globs: |
+            *.md
+            docs/**/*.md
+
+  check-links:
+    name: Web links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the web links in the docs and READMEs
+        uses: UmbrellaDocs/action-linkspector@v1.5.5
+        with:
+          config_file: .github/workflows/configs/linkspector.yml
+          filter_mode: "nofilter"   # check every file, not only the changed lines

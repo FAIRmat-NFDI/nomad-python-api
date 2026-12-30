@@ -1,0 +1,21 @@
+# Settings of the link check in docs.yml, adapted from the NOMAD documentation's
+# (https://github.com/FAIRmat-NFDI/nomad-docs/blob/main/.github/workflows/configs/.linkspector.yml).
+dirs:
+  - ./docs
+files:
+  - ./README.md
+  - ./CONTRIBUTING.md
+  - ./AGENTS.md
+useGitIgnore: true
+timeout: 10000 # in ms (default is 30s)
+ignorePatterns:
+  # Only web links: `mkdocs build --strict` checks the links between pages.
+  - pattern: "^(?!https?://).*"
+  - pattern: "^http://127\\.0\\.0\\.1"
+  - pattern: "^http://localhost"
+  # Example deployments in the guides, not real sites.
+  - pattern: "^https://([a-z0-9-]+\\.)?example\\.(org|com)"
+  # Package installs from the repository (the tutorial's pip command) are not web pages.
+  - pattern: "^https://github\\.com/FAIRmat-NFDI/nomad-python-api@"
+  # Edit links point to pages that may only exist once a pull request is merged.
+  - pattern: "^https://github\\.com/FAIRmat-NFDI/nomad-python-api/(edit|blob|tree)/"
