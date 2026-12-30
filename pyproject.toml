@@ -18,7 +18,7 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Typing :: Typed",
 ]
-# Every dependency is resolved together with the pinned nomad-lab, so a range here that conflicts
+# Every dependency is resolved together with nomad-lab, so a range here that conflicts
 # with nomad-FAIR's own requirements makes `uv lock` fail (CI runs `uv lock --check`). Keep the
 # ranges as wide as this package allows, so the package can later move into nomad-FAIR.
 dependencies = [
