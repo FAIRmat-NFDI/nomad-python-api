@@ -28,8 +28,9 @@ may do.
 ## Use a token that can only read
 
 A token created with only the read scopes cannot change data, whatever client uses it. Create one
-for the notebook, with a short lifetime, from a client signed in with a token that may create
-tokens (`tokens:create`):
+for the notebook, with a short lifetime, from a client signed in with your account, here
+[with a password](sign-in-password.md): NOMAD gives a sign-in the `tokens:*` scopes it never gives
+a token, so the new token gets every read scope but `tokens:read`:
 
 ```python
 --8<-- "test_how_to_read_only.py:token"
