@@ -14,6 +14,7 @@ uv sync --extra dev                                     # once, and after depend
 uv run pytest -q                                        # unit tests and doc examples; live tests skip
 uv run ruff check . && uv run ruff format --check .     # lint and format
 uv run ty check                                         # types; settings in pyproject.toml
+uv run python tools/rest_wrap.py sync --check           # generated operations are current
 uv lock --check && uv build                             # lockfile and package
 uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
 ```
@@ -49,8 +50,11 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
   ```
 
 - Use `fakes.nomad_info(**fields)` for `GET /info` replies, so they keep every field NOMAD requires.
-- Use `fakes.fake_pipeline(fake_nomad)` (or the `pipeline` fixture) for a request pipeline whose
-  requests go to the fake.
+- Use `fakes.fake_client(fake_nomad, **options)` for a `NomadClient` whose requests go to the fake
+  (token `"test-token"` unless `credential=` is given), and `fakes.fake_pipeline(fake_nomad)` (or
+  the `pipeline` fixture) for the bare request pipeline.
+- `tests/unit/tools/` covers the developer scripts; the guides' sample data is in
+  `tests/fakes/samples.py`.
 - `{name}` in a fake route matches one path segment; `{name:path}` matches the rest, as in NOMAD.
 - Retries never wait in tests: the `no_sleep` fixture records the delays instead.
 - Tests in `tests/docs/` are marked `docs`, and tests in `tests/live/` are marked `live`,
@@ -86,14 +90,18 @@ uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
   it with `--8<--`:
 
   ```python
-  def test_get_a_dataset(fake_nomad):
+  def test_get_a_dataset(central):
+      central.route('GET', '/datasets/{dataset_id}', dataset)
       # --8<-- [start:get_dataset]
       ...  # the code the page shows
       # --8<-- [end:get_dataset]
       assert ...  # checks the page does not show
   ```
 
-- Examples read tokens from the environment (`os.environ["NOMAD_PAT"]`), never from literals.
+- Examples are written as a reader types them (`NomadClient()`, tokens from
+  `os.environ["NOMAD_PAT"]`, never literals). The `central` fixture, or `serve(url)` for another
+  deployment, answers every request with a fake, in an empty folder, with `NOMAD_PAT` set to a
+  test token; a request to any other URL fails the test.
 - Every page is listed in `nav:` in `mkdocs.yml`; `tests/unit/test_docs_site.py` checks it.
 - `mkdocs build --strict` fails on broken links, missing snippets, and docstring warnings.
 - Document what exists. Don't describe planned features; add pages as features land.

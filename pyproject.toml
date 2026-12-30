@@ -18,6 +18,9 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Typing :: Typed",
 ]
+# Every dependency is resolved together with nomad-lab, so a range here that conflicts
+# with nomad-FAIR's own requirements makes `uv lock` fail (CI runs `uv lock --check`). Keep the
+# ranges as wide as this package allows, so the package can later move into nomad-FAIR.
 dependencies = [
     "httpx>=0.28.1,<0.29",
     "pydantic>=2.14,<3",
@@ -48,6 +51,7 @@ local_scheme = "node-and-date"
 line-length = 88
 indent-width = 4
 target-version = "py311"
+extend-exclude = ["docs/**/*.md"]   # pages include tested code with --8<-- lines, which are not Python
 
 [tool.ruff.lint]
 select = ["E", "CPY001", "F", "FAST", "I", "PL", "TID251", "UP", "W", "B"]
@@ -58,6 +62,10 @@ fixable = ["ALL"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["PLR2004"]   # tests compare against literal values on purpose
+"tests/docs/**" = ["PLC0415"]   # each example shows its imports, as a reader writes them
+# Generated operations take one argument per parameter of the NOMAD route, and import NOMAD's
+# models only when a reply is read, so `import nomad_python_api` stays light.
+"src/nomad_python_api/api/**" = ["PLR0913", "PLC0415"]
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = false
@@ -76,6 +84,18 @@ extra-paths = ["tests"]         # tests import the shared fakes as `from fakes i
 
 [tool.ty.terminal]
 error-on-warning = true
+
+[[tool.ty.overrides]]
+# NOMAD's models mark most fields optional, so a type checker flags reads that are fine on real
+# replies. The docs examples read them the way a reader would, so these rules are off there only.
+include = ["tests/docs/**"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+missing-union-attribute = "ignore"
+not-iterable = "ignore"
+not-subscriptable = "ignore"
+unsupported-operator = "ignore"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

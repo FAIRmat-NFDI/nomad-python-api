@@ -8,6 +8,9 @@ deployments.
 
 Documentation: <https://fairmat-nfdi.github.io/nomad-python-api/>
 
+Its operations are generated from `nomad-lab`, NOMAD's own code, and it follows nomad-FAIR as NOMAD
+changes.
+
 ## Contributing and license
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how work is planned, committed, and reviewed. It is

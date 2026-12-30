@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import enum
 import importlib.util
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -34,6 +35,12 @@ def rest_wrap() -> ModuleType:
     )
     spec.loader.exec_module(module)
     return module
+
+
+def test_the_committed_files_are_what_the_tool_writes() -> None:
+    result = subprocess.run([sys.executable, 'tools/rest_wrap.py', 'sync', '--check'], cwd=ROOT,
+                            capture_output=True, text=True, check=False)  # fmt: skip
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_types_are_written_as_nomads_own_or_as_plain_python(rest_wrap: Any) -> None:

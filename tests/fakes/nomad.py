@@ -29,6 +29,7 @@ from typing import Any, TypeVar, overload
 
 import httpx
 
+from nomad_python_api import NomadClient
 from nomad_python_api._core.http import NomadTransport, RequestPipeline
 
 BASE_URL = 'https://nomad.example.org/api/v1'
@@ -128,3 +129,11 @@ def fake_pipeline(fake: FakeNomad, **options: Any) -> Any:
     pool._http = fake.transport  # ty: ignore[invalid-assignment]
     options.setdefault('token', 'test-token')
     return RequestPipeline(endpoint=fake.base_url, transport=pool, **options)
+
+
+def fake_client(fake: FakeNomad, **options: Any) -> Any:
+    """A ``NomadClient`` whose requests go to ``fake``; ``options`` are the client's keyword arguments."""
+    pool = NomadTransport()
+    pool._http = fake.transport  # ty: ignore[invalid-assignment]
+    options.setdefault('credential', 'test-token')
+    return NomadClient(fake.base_url, transport=pool, **options)

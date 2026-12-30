@@ -119,6 +119,18 @@ the logo in `overrides/.icons/`, and the favicon are copied from there.
 CI runs the tests, lint and format checks, type checks, the package build, and a strict docs build
 on Python 3.11 to 3.14. [AGENTS.md](AGENTS.md) lists the exact commands to run them locally.
 
+## Following nomad-FAIR
+
+The operations and models come from `nomad-lab`, NOMAD's own code, so the package keeps up with
+nomad-FAIR as it changes. When the team announces a change in nomad-FAIR:
+
+1. Update `nomad-lab` in the lockfile: `uv lock --upgrade-package nomad-lab`.
+2. Regenerate the operations: `uv run python tools/rest_wrap.py sync`.
+3. Adapt the code and the docs to what changed, and open a pull request with all of it.
+
+`pyproject.toml` asks only for a minimum `nomad-lab`, and the package's version is its own (see
+[Releases](#releases)); `uv.lock` decides which `nomad-lab` development and CI use.
+
 ## Releases
 
 There are two kinds of release:
