@@ -83,7 +83,8 @@ export NOMAD_URL="https://oasis.example.org/nomad-oasis/api/v1"
 ```
 
 If your Oasis uses a certificate from your institution's own authority, pass its certificate file:
-`NomadClient(url, ca_bundle="institution-ca.pem")`.
+`NomadClient(url, ca_bundle="institution-ca.pem")`. To sign in with your account instead of a token,
+see [Sign in on an Oasis](sign-in-oasis.md).
 
 ## Close the connection
 

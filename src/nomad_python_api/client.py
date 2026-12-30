@@ -119,7 +119,7 @@ class NomadClient:
         if isinstance(self._credential, TokenSession):  # signs in: give it the settings
             self._credential._attach(
                 endpoint=self._pipeline.endpoint,
-                ca_bundle=ca_bundle,
+                ca_bundle=ca_bundle if transport is None else transport.ca_bundle,
                 timeouts=timeouts,
                 transport=None if transport is None else _Borrowed(transport),
             )

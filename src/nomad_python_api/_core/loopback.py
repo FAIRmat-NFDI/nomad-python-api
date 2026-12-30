@@ -194,7 +194,11 @@ def _parse(
     states = args.get('state', [])
     if len(states) != 1 or not compare_digest(states[0].encode(), state.encode()):
         return None
-    if issuer is not None and 'iss' in args and args['iss'] != [issuer]:
+    if (
+        issuer is not None
+        and 'iss' in args
+        and [value.rstrip('/') for value in args['iss']] != [issuer.rstrip('/')]
+    ):
         return None
     errors, codes = args.get('error', []), args.get('code', [])
     if len(errors) == 1 and not codes:
