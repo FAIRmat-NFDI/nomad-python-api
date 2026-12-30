@@ -7,7 +7,7 @@
 Every failure derives from ``NomadError``, so one ``except NomadError`` catches them all.
 The tree, by when the failure happens:
 
-- before sending: ``ScopeNotAllowedError`` (nothing was sent);
+- before sending: ``ScopeNotAllowedError`` and ``NotSignedInError`` (nothing was sent);
 - while sending: ``TransportError`` and its ``PoolTimeoutError``;
 - after NOMAD answered: ``HttpResponseError`` (``ClientAuthenticationError`` 401,
   ``AuthorizationError`` 403, ``RateLimitError`` 429) and ``InvalidResponseError``;
@@ -32,6 +32,7 @@ __all__ = [
     'HttpResponseError',
     'InvalidResponseError',
     'NomadError',
+    'NotSignedInError',
     'PoolTimeoutError',
     'RateLimitError',
     'ScopeNotAllowedError',
@@ -56,6 +57,22 @@ class ScopeNotAllowedError(NomadError):
             f"{operation} requires scopes outside this client's policy: {scope_names(missing_scopes)}."
             if missing_scopes
             else f'{operation} declares no scope, so a client with enforced scopes does not send it.'
+        )
+
+
+class NotSignedInError(NomadError):
+    """The operation needs a signed-in account, and the client is anonymous; nothing was sent."""
+
+    guidance = (
+        'Pass credential= to NomadClient: a personal access token, or a credential from '
+        'nomad_python_api.auth.'
+    )
+
+    def __init__(self, operation: str) -> None:
+        self.operation = operation
+        super().__init__(
+            f'{operation} needs a signed-in account, and this client is anonymous. '
+            f'{self.guidance}'
         )
 
 

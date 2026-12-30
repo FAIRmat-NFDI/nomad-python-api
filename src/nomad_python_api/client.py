@@ -18,7 +18,7 @@ from enum import Enum
 from http import HTTPStatus
 from os import PathLike
 from types import TracebackType
-from typing import Any, NoReturn, SupportsIndex
+from typing import TYPE_CHECKING, Any, NoReturn, SupportsIndex
 from urllib.parse import urlencode
 
 import httpx
@@ -36,18 +36,23 @@ from ._core.http import (
 )
 from ._core.route import Route
 from ._scopes import Scope, as_scopes
-from .auth import Credential
+from .api.users import read_users_me
+from .auth import AnonymousCredential, Credential
 from .auth._credentials import as_credential
 from .errors import (
     HttpResponseError,
     InvalidResponseError,
     NomadError,
+    NotSignedInError,
     PoolTimeoutError,
     ScopeNotAllowedError,
     TransportError,
     WriteOutcomeUnknownError,
 )
 from .types import Response, UploadFiles
+
+if TYPE_CHECKING:
+    from .models import User
 
 URL_VARIABLE = 'NOMAD_URL'
 
@@ -95,9 +100,10 @@ class NomadClient:
         transport: NomadTransport | None = None,
         http_client: httpx.Client | None = None,
     ) -> None:
+        self._credential = as_credential(credential)
         self._pipeline = RequestPipeline(
             endpoint=url or os.environ.get(URL_VARIABLE) or 'prod',
-            credential=as_credential(credential),
+            credential=self._credential,
             enforced_scopes=enforced_scopes,
             ca_bundle=ca_bundle,
             pool_limits=pool_limits,
@@ -116,6 +122,23 @@ class NomadClient:
     def enforced_scopes(self) -> frozenset[Scope] | None:
         """The local scope policy, or ``None`` for no local limit."""
         return self._pipeline.enforced_scopes
+
+    def me(self) -> User:
+        """The account this client acts as: NOMAD's own ``User``.
+
+        Use it to check a sign-in before doing real work::
+
+            me = client.me()
+            print(me.username)
+
+        Raises:
+            NotSignedInError: the client is anonymous; nothing was sent.
+            ClientAuthenticationError: NOMAD rejected the credential (HTTP 401).
+            AuthorizationError: the token lacks the ``users:read`` scope (HTTP 403).
+        """
+        if isinstance(self._credential, AnonymousCredential):
+            raise NotSignedInError(read_users_me.ROUTE.key)
+        return read_users_me.sync(client=self)
 
     def call(  # noqa: PLR0913 (one keyword per part of a request, as Caller.call)
         self,

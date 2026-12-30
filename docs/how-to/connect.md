@@ -28,6 +28,32 @@ and read it from there:
 The token is sent with every request of this client. It never appears in the client's `repr` or
 in error messages.
 
+## Check who you are signed in as
+
+`client.me()` returns your NOMAD account. Call it first to check that the token works, before a
+script does real work:
+
+```python
+--8<-- "test_how_to_connect.py:me"
+```
+
+```text
+Signed in as jdoe (Jane Doe)
+```
+
+A client without a token is not signed in as anyone, so `me()` fails without contacting NOMAD:
+
+```python
+--8<-- "test_how_to_connect.py:not_signed_in"
+```
+
+```text
+users.read_users_me needs a signed-in account, and this client is anonymous. Pass credential= to NomadClient: a personal access token, or a credential from nomad_python_api.auth.
+```
+
+If NOMAD rejects the token, for example because it expired, `me()` raises
+`ClientAuthenticationError`; see [Handle errors](errors.md).
+
 ## Keep the token somewhere else
 
 `credential` also takes a *credential*: any object with an `access_token()` method. The client asks
