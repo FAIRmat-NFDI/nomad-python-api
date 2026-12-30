@@ -126,8 +126,8 @@ which NOMAD a release fits:
 
 | `nomad-lab` pin | Package version | When |
 | --- | --- | --- |
-| `nomad-lab[infrastructure]==2.0.1` | `2.0.1` | The first release for NOMAD 2.0.1 |
-| `nomad-lab[infrastructure]==2.0.1` | `2.0.1.post1`, `2.0.1.post2`, ... | Fixes to this package only, for the same NOMAD |
+| `nomad-lab[infrastructure]==2.0.2` | `2.0.2` | The first release for NOMAD 2.0.2 |
+| `nomad-lab[infrastructure]==2.0.2` | `2.0.2.post1`, `2.0.2.post2`, ... | Fixes to this package only, for the same NOMAD |
 | `nomad-lab[infrastructure]==2.1.0` | `2.1.0` | A new NOMAD release |
 
 To move to a new NOMAD release:

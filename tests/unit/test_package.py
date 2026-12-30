@@ -19,7 +19,7 @@ PYPROJECT = Path(__file__).resolve().parents[2] / 'pyproject.toml'
 
 
 def test_the_version_is_the_nomad_lab_release_it_targets() -> None:
-    # The package's version is nomad-lab's (2.0.1), or a post-release of it for package-only fixes (2.0.1.post1).
+    # The package's version is nomad-lab's (2.0.2), or a post-release of it for package-only fixes (2.0.2.post1).
     pin = re.search(
         r'"nomad-lab(?:\[[^\]]*\])?==([^"]+)"', PYPROJECT.read_text(encoding='utf-8')
     )
