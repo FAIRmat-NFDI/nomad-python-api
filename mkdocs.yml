@@ -146,4 +146,4 @@ nav:
       - How a call is sent: explanation/how-a-call-works.md
       - How sign-in works: explanation/sign-in.md
       - Where the operations come from: explanation/rest-wrap.md
-      - Versions: explanation/versions.md
+      - Which NOMAD it works with: explanation/versions.md
