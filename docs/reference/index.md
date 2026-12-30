@@ -1,5 +1,4 @@
 # Reference
 
-Every public name, generated from the code's docstrings.
-
-Pages are added as the package's features land.
+Technical descriptions of the package, such as its public names, generated from the code's
+docstrings.

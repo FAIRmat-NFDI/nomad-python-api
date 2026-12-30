@@ -1,5 +1,5 @@
 site_name: NOMAD Python API
-site_description: Python package for the NOMAD REST API (NOMAD Central and Oasis)
+site_description: Python package for the NOMAD REST API
 repo_url: https://github.com/FAIRmat-NFDI/nomad-python-api
 edit_uri: edit/develop/docs/
 docs_dir: docs
