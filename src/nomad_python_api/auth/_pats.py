@@ -94,7 +94,9 @@ class PatOperations:
 
     Each method needs a ``tokens:*`` scope: ``tokens:create`` to create, ``tokens:read`` to list
     and get, ``tokens:delete`` to revoke, and both ``tokens:create`` and ``tokens:delete`` to
-    rotate. A client with ``enforced_scopes`` refuses the others before sending.
+    rotate. NOMAD gives these scopes to a sign-in (browser or password), never to a personal
+    access token, so a client signed in with a token can't manage tokens. A client with
+    ``enforced_scopes`` refuses the others before sending.
     """
 
     __slots__ = ('_client',)
@@ -116,15 +118,31 @@ class PatOperations:
             name: A name to recognise the token by, for example where it is used.
             scopes: What the token may do, such as ``Scope.ENTRIES_READ`` or ``"entries:read"``.
             description: An optional longer note.
-            expires_in_days: Days until the token expires (NOMAD's default: 30); ``None`` for
-                the longest lifetime the deployment allows.
+            expires_in_days: Days until the token expires (NOMAD's default: 30); ``None`` for a
+                token that never expires, where the deployment allows it.
 
         Returns:
             The new token and its secret, shown only this once.
+
+        Raises:
+            ValueError: NOMAD's own rules for a new token refuse it, checked before sending
+                with nomad-lab's ``validate_creation``: no scopes, an unknown scope, a
+                ``tokens:*`` scope (a token can't manage tokens), or a lifetime of zero days
+                or less. The deployment's longest lifetime is checked by NOMAD itself.
         """
         names = [scope.value if isinstance(scope, Scope) else scope for scope in scopes]
         if isinstance(scopes, str) or not all(isinstance(n, str) for n in names):
             raise TypeError('scopes must be a list of Scope members or scope names.')
+        # NOMAD's own check, so the rules stay NOMAD's. Loading it costs nothing extra here: the
+        # request model below comes from NOMAD's auth router, which loads the same module.
+        from nomad.auth.pat import validate_creation  # noqa: PLC0415
+
+        validate_creation(
+            scopes=names,
+            expires_in_days=expires_in_days,
+            valid_scopes=[scope.value for scope in Scope],
+            max_lifetime_days=None,  # the deployment's setting: NOMAD checks it
+        )
         body = models.PATCreateRequest.model_validate(
             {
                 'metadata': {
