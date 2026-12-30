@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from os import PathLike
 from typing import Any
 
@@ -16,6 +16,7 @@ import httpx
 
 from .._core.http import NetworkTimeouts
 from .._core.identity import IdentityClient
+from .._scopes import Scope
 from ..errors import PasswordAuthenticationError
 from ._session import TokenSession
 
@@ -42,6 +43,9 @@ class PasswordCredential(TokenSession):
     Args:
         username: The NOMAD username (or email address).
         password: The password. It is never shown in ``repr``, messages, or logs.
+        requested_scopes: Scopes to ask for at sign-in, sent as OAuth's ``scope``. NOMAD
+            2.0.2 does not pass them on, so the token can do what your account can; limit the
+            client with ``enforced_scopes`` instead.
         refresh_margin: Seconds before expiry at which the credential signs in again.
 
     Raises:
@@ -51,9 +55,16 @@ class PasswordCredential(TokenSession):
     operation = 'auth.get_token'
 
     def __init__(
-        self, username: str, password: str, *, refresh_margin: float = 30
+        self,
+        username: str,
+        password: str,
+        *,
+        requested_scopes: Iterable[Scope | str] | None = None,
+        refresh_margin: float = 30,
     ) -> None:
-        super().__init__(refresh_margin=refresh_margin)
+        super().__init__(
+            refresh_margin=refresh_margin, requested_scopes=requested_scopes
+        )
         if not isinstance(username, str) or not username.strip():
             raise ValueError('PasswordCredential needs a username.')
         if not isinstance(password, str) or not password:
@@ -65,7 +76,12 @@ class PasswordCredential(TokenSession):
         self._identity: IdentityClient | None = None
 
     @classmethod
-    def from_env(cls, *, refresh_margin: float = 30) -> PasswordCredential:
+    def from_env(
+        cls,
+        *,
+        requested_scopes: Iterable[Scope | str] | None = None,
+        refresh_margin: float = 30,
+    ) -> PasswordCredential:
         """The credential for ``NOMAD_USERNAME`` and ``NOMAD_PASSWORD``.
 
         Raises:
@@ -77,7 +93,12 @@ class PasswordCredential(TokenSession):
             raise ValueError(
                 f'Set {USERNAME_VARIABLE} and {PASSWORD_VARIABLE} to sign in with a password.'
             )
-        return cls(username, password, refresh_margin=refresh_margin)
+        return cls(
+            username,
+            password,
+            requested_scopes=requested_scopes,
+            refresh_margin=refresh_margin,
+        )
 
     def _attach(
         self,
@@ -109,6 +130,11 @@ class PasswordCredential(TokenSession):
                 'grant_type': 'password',
                 'username': self.username,
                 'password': self._password,
+                **(
+                    {'scope': ' '.join(self.requested_scopes)}
+                    if self.requested_scopes
+                    else {}
+                ),
             },
             refused=PasswordAuthenticationError,
         )

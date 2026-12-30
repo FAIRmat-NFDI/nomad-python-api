@@ -20,7 +20,7 @@ Tokens are kept in memory only, never written anywhere.
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from math import inf
 from os import PathLike
@@ -30,7 +30,25 @@ from typing import Any, NoReturn, SupportsIndex
 import httpx
 
 from .._core.http import NetworkTimeouts, _check_seconds, check_token
+from .._core.loopback import plain
+from .._scopes import Scope
 from ..errors import AuthenticationError, InvalidResponseError
+
+
+def scope_names(scopes: Iterable[Scope | str] | None) -> tuple[str, ...] | None:
+    """``requested_scopes`` as names, in order and without repeats; ``None`` stays ``None``."""
+    if scopes is None:
+        return None
+    if isinstance(scopes, str):
+        raise TypeError(
+            'requested_scopes must be a list of Scope members or scope names.'
+        )
+    names = [scope.value if isinstance(scope, Scope) else scope for scope in scopes]
+    if not all(plain(name) for name in names):
+        raise ValueError(
+            'requested_scopes must hold Scope members or names without spaces.'
+        )
+    return tuple(dict.fromkeys(names))
 
 
 def _seconds(value: object) -> float | None:
@@ -125,6 +143,7 @@ class TokenSession:
 
     Args:
         refresh_margin: Seconds before expiry at which the access token is renewed.
+        requested_scopes: Scopes the sign-in asks for; the identity service decides.
         clock: The time source, in seconds; tests pass a fake one.
     """
 
@@ -134,13 +153,25 @@ class TokenSession:
         self,
         *,
         refresh_margin: float = 30,
+        requested_scopes: Iterable[Scope | str] | None = None,
         clock: Callable[[], float] = monotonic,
     ) -> None:
         _check_seconds('refresh_margin', refresh_margin, allow_zero=True)
+        self._requested_scopes = scope_names(requested_scopes)
         self._margin = float(refresh_margin)
         self._clock = clock
         self._lock = threading.Lock()
         self._tokens: TokenSet | None = None
+
+    @property
+    def requested_scopes(self) -> tuple[str, ...] | None:
+        """The scopes the sign-in asks for, or ``None`` for the identity service's default."""
+        return self._requested_scopes
+
+    @property
+    def granted_scopes(self) -> frozenset[Scope] | None:
+        """Always ``None``: the scopes a sign-in grants are not known to the package."""
+        return None
 
     def _attach(
         self,

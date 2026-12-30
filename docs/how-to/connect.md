@@ -107,4 +107,5 @@ datasets.post_datasets requires scopes outside this client's policy: datasets:wr
 ```
 
 The operations' required scopes are listed in the [reference](../reference/api/index.md), in the
-*Access* column.
+*Access* column. [Keep a notebook read-only](read-only.md) shows how to allow every read, and how to
+pair it with a token that can only read.
