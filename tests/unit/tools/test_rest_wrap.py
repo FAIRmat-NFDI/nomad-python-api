@@ -305,7 +305,7 @@ def test_any_fastapi_app_with_security_scopes_streams_and_response_types(
     )  # streamed: sink=, the number of bytes
     assert 'binary=True' in rest_wrap._route(
         events
-    ) and 'sink: Callable[[bytes], object]' in rest_wrap._operation(events, '0')
+    ) and 'sink: Callable[[bytes], object]' in rest_wrap._operation(events)
     assert (stats.returns, stats.response) == (
         'Stats',
         'Stats',
