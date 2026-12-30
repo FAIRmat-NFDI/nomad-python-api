@@ -17,14 +17,18 @@ from nomad.app.v1.routers.datasets import DatasetCreate, DatasetResponse
 from nomad_python_api import NetworkTimeouts, NomadClient, Scope
 from nomad_python_api._core.http import CENTRAL
 from nomad_python_api._core.route import Route
+from nomad_python_api.auth import AnonymousCredential
 from nomad_python_api.errors import (
+    ClientAuthenticationError,
     HttpResponseError,
     InvalidResponseError,
+    NotSignedInError,
     PoolTimeoutError,
     ScopeNotAllowedError,
     TransportError,
     WriteOutcomeUnknownError,
 )
+from nomad_python_api.models import User
 
 DATASET = {'dataset_id': 'DS1', 'dataset_name': 'Si', 'dataset_type': 'owned'}
 GET_DATASET = Route(key="datasets.get_dataset", method="GET", path="/datasets/{dataset_id}",
@@ -87,6 +91,43 @@ def test_the_token_is_never_shown_and_clients_cannot_be_pickled() -> None:
         ) == f'NomadClient({BASE_URL!r})' and 'secret-token' not in repr(client)
         with pytest.raises(TypeError, match='pickled'):
             pickle.dumps(client)
+
+
+# The signed-in account ------------------------------------------------------------------------
+
+ME = {'user_id': 'U1', 'username': 'jdoe', 'name': 'Jane Doe'}
+
+
+def test_me_returns_nomads_user_for_the_token(fake_nomad: FakeNomad) -> None:
+    fake_nomad.route('GET', '/users/me', ME)
+    me = fake_client(fake_nomad, credential='pat').me()
+    assert isinstance(me, User) and me.username == 'jdoe'
+    assert fake_nomad.last.method == 'GET'
+    assert fake_nomad.last.headers['Authorization'] == 'Bearer pat'
+
+
+@pytest.mark.parametrize('credential', [None, AnonymousCredential()])
+def test_me_on_an_anonymous_client_sends_nothing(
+    fake_nomad: FakeNomad, credential: AnonymousCredential | None
+) -> None:
+    with pytest.raises(NotSignedInError, match='credential=') as caught:
+        fake_client(fake_nomad, credential=credential).me()
+    assert caught.value.operation == 'users.read_users_me'
+    assert not fake_nomad.requests
+
+
+def test_me_reports_a_rejected_credential(fake_nomad: FakeNomad) -> None:
+    class SignedOut:
+        def access_token(self) -> str | None:
+            return None  # a credential of its own, with no token at the moment
+
+    fake_nomad.route(
+        'GET', '/users/me', httpx.Response(401, json={'detail': 'Not authenticated'})
+    )
+    with pytest.raises(ClientAuthenticationError) as caught:
+        fake_client(fake_nomad, credential=SignedOut()).me()
+    assert caught.value.status_code == HTTPStatus.UNAUTHORIZED
+    assert 'Authorization' not in fake_nomad.last.headers
 
 
 def test_settings_are_checked_at_construction() -> None:
