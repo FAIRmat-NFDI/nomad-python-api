@@ -8,11 +8,16 @@ these; the client asks the credential for its token before every request
 | --- | --- |
 | `None` (the default) or `AnonymousCredential()` | without `Authorization`: public data only |
 | `"..."` or `TokenCredential("...")` | with `Authorization: Bearer ...` |
+| `PasswordCredential(username, password)` | with a token from signing in at the deployment, renewed before it expires |
 | any object with `access_token()` | with the token it returns, or without one for `None` |
 
 ::: nomad_python_api.auth.TokenCredential
     options:
       members: [access_token]
+
+::: nomad_python_api.auth.PasswordCredential
+    options:
+      members: [from_env, sign_out]
 
 ::: nomad_python_api.auth.AnonymousCredential
     options:
