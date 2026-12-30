@@ -155,8 +155,8 @@ The steps:
    list the changes not yet on `main` with
    `git log --reverse --no-merges --cherry-pick --right-only --format='%h %s' origin/main...origin/develop`
    and cherry-pick the selected ones with `git cherry-pick -x`.
-2. Check that `version` in `pyproject.toml` is the release's version (see [Versions](#versions)),
-   and commit any change on the release branch.
+2. Nothing to set: the tag `vX.Y.Z` (step 4) gives the package its version, through
+   setuptools_scm.
 3. Push the release branch, and open a pull request from it into `main` that lists the pull
    requests the release contains.
 4. Create a GitHub release with the tag `vX.Y.Z`, targeting `release/vX.Y.Z`.
