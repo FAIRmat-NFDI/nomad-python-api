@@ -115,6 +115,6 @@ def fake_pipeline(fake: FakeNomad, **options: Any) -> Any:
     from nomad_python_api._core.http import NomadTransport, RequestPipeline
 
     pool = NomadTransport()
-    pool._http = fake.transport  # type: ignore[assignment]
+    pool._http = fake.transport  # ty: ignore[invalid-assignment]
     options.setdefault("token", "test-token")
     return RequestPipeline(endpoint=fake.base_url, transport=pool, **options)

@@ -32,7 +32,7 @@ flowchart LR
 <!-- What was added, and the results of the checks. -->
 
 - [ ] `pytest tests/unit tests/docs`:
-- [ ] `ruff check` and `mypy --strict` on changed files:
+- [ ] `ruff check` and `ty check`:
 - [ ] `mkdocs build --strict`:
 - [ ] Live checks (if any, read-only):
 

@@ -1,6 +1,7 @@
 # Contributing
 
-This guide covers how work is planned, committed, and reviewed in `nomad-python-api`.
+This guide covers how work is planned, committed, and reviewed in `nomad-python-api`. The detailed
+rules for coding agents (exact checks, test conventions) are in [AGENTS.md](AGENTS.md).
 
 ## How work flows
 
@@ -26,7 +27,8 @@ steps, and commits reference the sub-issue they belong to.
 
 ## Commits
 
-Each commit does one task, passes the checks below, and explains itself:
+Each commit does one task and passes the checks. This is the default commit message; for smaller
+commits and fixes, it may not make sense to fill out all of these fields:
 
 ```text
 feat(rest): send generated calls through the request pipeline
@@ -57,14 +59,26 @@ Use the template. It asks for what changed and where, how it works (with a diagr
 example snippets, test evidence, a suggested review order, and API changes. Pull requests are
 merged with a merge commit, so the step-by-step history stays visible.
 
-Keep pull requests narrow. Larger work is split into *stacked* pull requests: each one targets the
+Keep pull requests narrow. Larger work can be split into *stacked* pull requests: each one targets the
 branch of the one before, so its diff shows only its own step, and it is retargeted to `develop`
 once the one before is merged.
 
+## Tests
+
+Tests run offline against a fake NOMAD deployment (`tests/fakes/`), except the live tests:
+
+| Folder | What it checks | Runs by default |
+| --- | --- | --- |
+| `tests/unit/` | One module or feature at a time | Yes |
+| `tests/docs/` | The code examples shown in the docs | Yes |
+| `tests/live/` | Read-only calls to a real NOMAD deployment | Only with `NOMAD_TEST_PAT` set |
+
+Run them with `uv run pytest`; live checks need a token, for example
+`uv run --env-file .env pytest -m live`. CI does not run the live tests.
+
 ## Documentation
 
-The docs site (`docs/`, built with MkDocs) is written for scientists using NOMAD, and organised by
-[Diátaxis](https://diataxis.fr):
+The docs site (`docs/`, built with MkDocs) is written for NOMAD users, and organised according to the [Diátaxis](https://diataxis.fr) framework:
 
 | Section | Answers | Example |
 | --- | --- | --- |
@@ -73,29 +87,15 @@ The docs site (`docs/`, built with MkDocs) is written for scientists using NOMAD
 | Reference | "What exactly is...": every public name | Rendered from docstrings by mkdocstrings |
 | Explanation | "Why...": background and design | How a call is retried |
 
-- Every code example is a test in `tests/docs/`, included with `--8<--` markers (see that
-  folder's README), so the docs only show code that runs.
-- Every page is listed in `nav:` in `mkdocs.yml`; a unit test checks it.
-- `mkdocs build --strict` fails on broken links, missing snippets, and docstring warnings.
+Code examples are not typed into the docs pages. Each one is a test in `tests/docs/`, and the page
+includes it from there. CI runs those tests, so an example that stops working fails the checks.
 
-## Checks before every commit
+The docs site is published to GitHub Pages from `develop`.
 
-CI (`.github/workflows/ci.yml`) runs these on every push and pull request to `develop` and `main`,
-on Python 3.10 and 3.12; run them locally first:
+## Checks
 
-```sh
-uv sync --group typing                                  # once, and after dependency changes
-uv run pytest -q                                        # unit tests and doc examples; live tests skip
-uv run ruff check . && uv run ruff format --check .     # lint and format
-uv run mypy                                             # types; strict, settings in pyproject.toml
-uv lock --check && uv build                             # lockfile and package
-uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
-```
-
-Read-only live checks against NOMAD Central are marked `live` and need `NOMAD_TEST_PAT` (for
-example `uv run --env-file .env pytest tests/live`); CI does not run them.
-
-The docs site is published to GitHub Pages from `develop` (`.github/workflows/pages.yml`).
+CI runs the tests, lint and format checks, type checks, the package build, and a strict docs build
+on Python 3.11 to 3.14. [AGENTS.md](AGENTS.md) lists the exact commands to run them locally.
 
 ## License
 

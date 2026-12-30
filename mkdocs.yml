@@ -1,5 +1,5 @@
 site_name: NOMAD Python API
-site_description: Python package for the NOMAD REST API (NOMAD Central and Oasis)
+site_description: Python package for the NOMAD REST API
 repo_url: https://github.com/FAIRmat-NFDI/nomad-python-api
 edit_uri: edit/develop/docs/
 docs_dir: docs
@@ -65,6 +65,7 @@ nav:
       - Errors: reference/errors.md
       - Responses and types: reference/types.md
       - Network settings: reference/settings.md
+      - rest-wrap: reference/rest-wrap.md
   - Explanation:
       - explanation/index.md
       - How a call is sent: explanation/how-a-call-works.md

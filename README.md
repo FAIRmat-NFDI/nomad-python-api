@@ -3,8 +3,8 @@
 A Python package for the [NOMAD](https://nomad-lab.eu) REST API, for NOMAD Central and NOMAD Oasis
 deployments.
 
-The package is being rebuilt step by step, in small reviewable pull requests on `develop`. The
-earlier work is kept on the `dev/deprecated` branch and the `archive/pre-reorg-2026-12-11` tag.
+> [!WARNING]
+> This package is still under active development and is not ready for use yet.
 
 Documentation: <https://fairmat-nfdi.github.io/nomad-python-api/>
 

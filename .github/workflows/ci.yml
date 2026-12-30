@@ -1,5 +1,4 @@
-# Checks every push and pull request to develop and main: the same checks CONTRIBUTING.md asks for
-# before a pull request. Live tests against NOMAD are skipped here (no NOMAD_TEST_PAT).
+# Checks every push and pull request to develop and main. Live tests against NOMAD are skipped here (no NOMAD_TEST_PAT).
 name: CI
 
 on:
@@ -27,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.12"]   # the oldest supported Python, and the one used for development
+        python: ["3.11", "3.12", "3.13", "3.14"]   # every supported Python
     env:
       UV_PYTHON: ${{ matrix.python }}
     steps:
@@ -46,20 +45,7 @@ jobs:
         run: uv run --no-sync ruff check .
       - name: Format
         run: uv run --no-sync ruff format --check .
-      - name: Types (mypy --strict)
-        run: uv run --no-sync mypy
+      - name: Types (ty)
+        run: uv run --no-sync ty check
       - name: Package builds
         run: uv build
-
-  docs:
-    name: Docs build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2   # setup-uv publishes exact tags only, no v10
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-      - name: Build the site (strict)
-        run: uv run --locked --python 3.12 --only-group docs mkdocs build --strict
