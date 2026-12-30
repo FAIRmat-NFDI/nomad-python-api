@@ -100,12 +100,18 @@ class IdentityClient:
         )
 
     def post_form(
-        self, operation: str, url: str, fields: Mapping[str, str]
+        self,
+        operation: str,
+        url: str,
+        fields: Mapping[str, str],
+        *,
+        refused: type[AuthenticationError] = AuthenticationError,
     ) -> dict[str, Any]:
         """POST ``fields`` as a form and return the JSON object NOMAD or the provider answers.
 
         Raises:
-            AuthenticationError: the service refused the sign-in (HTTP 400 or 401).
+            AuthenticationError: the service refused the sign-in (HTTP 400 or 401), as
+                ``refused``, the sign-in method's own subclass.
             HttpResponseError: any other unsuccessful status.
             TransportError: the service could not be reached, or did not answer in time.
             InvalidResponseError: the reply is not a small JSON object.
@@ -116,14 +122,14 @@ class IdentityClient:
             data=dict(fields),
             headers=self._headers(),
         )
-        return self._send(operation, request)
+        return self._send(operation, request, refused)
 
     def get_json(self, operation: str, url: str) -> dict[str, Any]:
         """GET ``url`` and return its JSON object, for example an OIDC discovery document."""
         request = self._http.build_request(
             'GET', check_identity_url(url), headers=self._headers()
         )
-        return self._send(operation, request)
+        return self._send(operation, request, AuthenticationError)
 
     def close(self) -> None:
         """Close the connections."""
@@ -133,7 +139,12 @@ class IdentityClient:
     def _headers() -> dict[str, str]:
         return {'Accept': 'application/json', 'Accept-Encoding': 'identity'}
 
-    def _send(self, operation: str, request: httpx.Request) -> dict[str, Any]:
+    def _send(
+        self,
+        operation: str,
+        request: httpx.Request,
+        refused: type[AuthenticationError],
+    ) -> dict[str, Any]:
         failure: Exception
         try:
             with closing(self._http.send(request, stream=True)) as response:
@@ -141,9 +152,7 @@ class IdentityClient:
                 if status == HTTPStatus.OK:
                     return _json_object(operation, _read(operation, response))
                 if status in _REFUSED:
-                    failure = AuthenticationError(
-                        operation, status, error=_error_code(response)
-                    )
+                    failure = refused(operation, status, error=_error_code(response))
                 else:
                     failure = HttpResponseError.for_status(operation, status)
         except httpx.TransportError:

@@ -107,6 +107,7 @@ nav:
   - How-to guides:
       - how-to/index.md
       - Connect to NOMAD: how-to/connect.md
+      - Sign in with a username and password: how-to/sign-in-password.md
       - Manage personal access tokens: how-to/pats.md
       - Search entries: how-to/search-entries.md
       - Download files and archives: how-to/download-files.md

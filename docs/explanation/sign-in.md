@@ -52,6 +52,9 @@ flowchart TD
 - **Signing in again.** When the refresh token has expired too, or the identity service refuses
   it, the credential signs in again. If that needs you, for example in the browser, it raises
   `ReauthenticationRequiredError` instead of waiting.
+- **Password sign-in signs in again.** NOMAD's `/auth/token` offers no renewal with the refresh
+  token, so [password sign-in](../how-to/sign-in-password.md) sends the username and password
+  again instead, from memory.
 - **Once for all threads.** When several threads need a token at the same moment, one renews it
   and the others wait for that token.
 

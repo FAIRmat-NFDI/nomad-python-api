@@ -12,7 +12,8 @@ The tree, by when the failure happens:
 - after NOMAD answered: ``HttpResponseError`` (``ClientAuthenticationError`` 401,
   ``AuthorizationError`` 403, ``RateLimitError`` 429) and ``InvalidResponseError``;
 - a write whose outcome is not known: ``WriteOutcomeUnknownError``;
-- signing in: ``AuthenticationError`` and its ``ReauthenticationRequiredError``.
+- signing in: ``AuthenticationError``, with ``PasswordAuthenticationError`` and
+  ``ReauthenticationRequiredError``.
 
 Feature areas add their own subclasses (for example a not-found error per resource), each with
 its own ``guidance``::
@@ -35,6 +36,7 @@ __all__ = [
     'InvalidResponseError',
     'NomadError',
     'NotSignedInError',
+    'PasswordAuthenticationError',
     'PoolTimeoutError',
     'RateLimitError',
     'ReauthenticationRequiredError',
@@ -203,3 +205,16 @@ class ReauthenticationRequiredError(AuthenticationError):
     """The sign-in session ended and cannot be renewed without you, for example in the browser."""
 
     guidance = 'The sign-in session ended: sign in again.'
+
+
+class PasswordAuthenticationError(AuthenticationError):
+    """The deployment refused the username and password (HTTP 401).
+
+    NOMAD gives the same answer for a wrong pair and for a deployment that does not allow password
+    sign-in, so the message mentions both.
+    """
+
+    guidance = (
+        'Check the username and password. If they are right, this deployment may not allow '
+        'password sign-in: use a personal access token instead.'
+    )

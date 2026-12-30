@@ -23,10 +23,13 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from math import inf
+from os import PathLike
 from time import monotonic
 from typing import Any, NoReturn, SupportsIndex
 
-from .._core.http import _check_seconds, check_token
+import httpx
+
+from .._core.http import NetworkTimeouts, _check_seconds, check_token
 from ..errors import AuthenticationError, InvalidResponseError
 
 
@@ -138,6 +141,16 @@ class TokenSession:
         self._clock = clock
         self._lock = threading.Lock()
         self._tokens: TokenSet | None = None
+
+    def _attach(
+        self,
+        *,
+        endpoint: str,
+        ca_bundle: str | PathLike[str] | None,
+        timeouts: NetworkTimeouts | None,
+        transport: httpx.BaseTransport | None,
+    ) -> None:
+        """Called by each ``NomadClient`` the credential is given to, with its settings."""
 
     def access_token(self) -> str:
         """The current access token, signing in or renewing first when needed."""

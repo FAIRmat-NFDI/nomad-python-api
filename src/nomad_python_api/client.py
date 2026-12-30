@@ -33,12 +33,14 @@ from ._core.http import (
     OperationInfo,
     RequestPipeline,
     RetryPolicy,
+    _Borrowed,
 )
 from ._core.route import Route
 from ._scopes import Scope, as_scopes
 from .api.users import read_users_me
 from .auth import AnonymousCredential, Credential, PatOperations
 from .auth._credentials import as_credential
+from .auth._session import TokenSession
 from .errors import (
     HttpResponseError,
     InvalidResponseError,
@@ -112,6 +114,13 @@ class NomadClient:
             transport=transport,
             http_client=http_client,
         )
+        if isinstance(self._credential, TokenSession):  # signs in: give it the settings
+            self._credential._attach(
+                endpoint=self._pipeline.endpoint,
+                ca_bundle=ca_bundle,
+                timeouts=timeouts,
+                transport=None if transport is None else _Borrowed(transport),
+            )
 
     @property
     def endpoint(self) -> str:

@@ -18,6 +18,7 @@ specific first:
 | `TransportError` | NOMAD could not be reached, or did not answer in time | Try again later, or allow more time (below) |
 | `WriteOutcomeUnknownError` | A change was sent, but whether it happened is unknown | Check the data before sending it again |
 | `ScopeNotAllowedError` | Your client's `enforced_scopes` forbid it; nothing was sent | Use another client |
+| `PasswordAuthenticationError` (401) | The username or password is wrong, or the deployment does not allow password sign-in | Check them, or use a token ([password sign-in](sign-in-password.md)) |
 | `NotSignedInError` | The operation needs an account, and the client has no token; nothing was sent | Pass `credential=` ([Connect](connect.md#sign-in-with-a-token)) |
 
 The full list is in the [reference](../reference/errors.md).
