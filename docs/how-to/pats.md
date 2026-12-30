@@ -14,6 +14,10 @@ The token the client signs in with needs the `tokens:*` scopes for this:
 | revoke a token | `tokens:delete` |
 | rotate a token | `tokens:create` and `tokens:delete` |
 
+Some deployments' token pages, NOMAD Central's among them, don't offer the `tokens:*` scopes. There,
+[sign in with the browser](sign-in-browser.md) or [with a password](sign-in-password.md) instead:
+NOMAD gives a sign-in every scope your account has.
+
 ## Create a token
 
 Choose a name that says where the token is used, its scopes, and how many days it lasts:
