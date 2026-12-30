@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get a list of suggestions for the given quantity names and input.
 
 ``POST /suggestions``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="suggestions.get_suggestions",
-    method="POST",
-    path="/suggestions",
-    summary="Get a list of suggestions for the given quantity names and input",
+    key='suggestions.get_suggestions',
+    method='POST',
+    path='/suggestions',
+    summary='Get a list of suggestions for the given quantity names and input',
     status=200,
-    scopes=frozenset({"suggestions:read"}),
+    scopes=frozenset({'suggestions:read'}),
     login=False,
-    body="json",
+    body='json',
     binary=False,
     retryable=True,
     max_response_bytes=16777216,
@@ -39,10 +43,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, body: SuggestionsRequest) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
-def sync_detailed(*, client: Caller, body: SuggestionsRequest) -> Response[dict[str, list[Suggestion]]]:
+def sync_detailed(
+    *, client: Caller, body: SuggestionsRequest
+) -> Response[dict[str, list[Suggestion]]]:
     """Get a list of suggestions for the given quantity names and input
 
     ``POST /suggestions`` · scopes: suggestions:read
@@ -58,7 +64,7 @@ def sync_detailed(*, client: Caller, body: SuggestionsRequest) -> Response[dict[
         Response[dict[str, list[Suggestion]]]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[dict[str, list[Suggestion]]]", client.call(ROUTE, **kwargs))
+    return cast('Response[dict[str, list[Suggestion]]]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: SuggestionsRequest) -> dict[str, list[Suggestion]]:

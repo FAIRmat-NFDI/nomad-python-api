@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Delete the raw file or folder located at the specified path in the specified upload.
 
 ``DELETE /uploads/{upload_id}/raw/{path}``
@@ -23,27 +27,31 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.delete_upload_raw_path",
-    method="DELETE",
-    path="/uploads/{upload_id}/raw/{path}",
-    summary="Delete the raw file or folder located at the specified path in the specified upload",
+    key='uploads.delete_upload_raw_path',
+    method='DELETE',
+    path='/uploads/{upload_id}/raw/{path}',
+    summary='Delete the raw file or folder located at the specified path in the specified upload',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
     body=None,
     binary=False,
-    file_path_params=frozenset({"path"}),
+    file_path_params=frozenset({'path'}),
     response=_response_type,
 )
 
 
 def _get_kwargs(
-    upload_id: str, path: str, *, trigger_processing: bool | None = None, upload_token: str | None = None
+    upload_id: str,
+    path: str,
+    *,
+    trigger_processing: bool | None = None,
+    upload_token: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"upload_id": upload_id, "path": path},
-        "query": {"trigger_processing": trigger_processing},
-        "headers": {"Upload-Token": upload_token},
+        'path': {'upload_id': upload_id, 'path': path},
+        'query': {'trigger_processing': trigger_processing},
+        'headers': {'Upload-Token': upload_token},
     }
 
 
@@ -78,9 +86,12 @@ def sync_detailed(
         Response[UploadProcDataResponse]
     """
     kwargs = _get_kwargs(
-        upload_id=upload_id, path=path, trigger_processing=trigger_processing, upload_token=upload_token
+        upload_id=upload_id,
+        path=path,
+        trigger_processing=trigger_processing,
+        upload_token=upload_token,
     )
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(
@@ -114,5 +125,9 @@ def sync(
         UploadProcDataResponse
     """
     return sync_detailed(
-        upload_id=upload_id, path=path, trigger_processing=trigger_processing, upload_token=upload_token, client=client
+        upload_id=upload_id,
+        path=path,
+        trigger_processing=trigger_processing,
+        upload_token=upload_token,
+        client=client,
     ).parsed

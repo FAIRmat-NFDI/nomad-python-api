@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the full archive for the given upload and entry.
 
 ``GET /uploads/{upload_id}/archive/{entry_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.get_upload_entry_archive",
-    method="GET",
-    path="/uploads/{upload_id}/archive/{entry_id}",
-    summary="Get the full archive for the given upload and entry",
+    key='uploads.get_upload_entry_archive',
+    method='GET',
+    path='/uploads/{upload_id}/archive/{entry_id}',
+    summary='Get the full archive for the given upload and entry',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=False,
     body=None,
     binary=False,
@@ -38,10 +42,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(upload_id: str, entry_id: str) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id, "entry_id": entry_id}}
+    return {'path': {'upload_id': upload_id, 'entry_id': entry_id}}
 
 
-def sync_detailed(upload_id: str, entry_id: str, *, client: Caller) -> Response[EntryArchiveResponse]:
+def sync_detailed(
+    upload_id: str, entry_id: str, *, client: Caller
+) -> Response[EntryArchiveResponse]:
     """Get the full archive for the given upload and entry
 
     ``GET /uploads/{upload_id}/archive/{entry_id}`` · scopes: uploads:read
@@ -61,7 +67,7 @@ def sync_detailed(upload_id: str, entry_id: str, *, client: Caller) -> Response[
         Response[EntryArchiveResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, entry_id=entry_id)
-    return cast("Response[EntryArchiveResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntryArchiveResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(upload_id: str, entry_id: str, *, client: Caller) -> EntryArchiveResponse:

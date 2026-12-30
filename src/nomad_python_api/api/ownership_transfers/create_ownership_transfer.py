@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Create a transfer resource.
 
 ``POST /ownership-transfers``
@@ -23,24 +27,26 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="ownership_transfers.create_ownership_transfer",
-    method="POST",
-    path="/ownership-transfers",
-    summary="Create a transfer resource",
+    key='ownership_transfers.create_ownership_transfer',
+    method='POST',
+    path='/ownership-transfers',
+    summary='Create a transfer resource',
     status=200,
-    scopes=frozenset({"uploads:read", "uploads:write"}),
+    scopes=frozenset({'uploads:read', 'uploads:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(*, body: OwnershipTransferCreateRequest) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
-def sync_detailed(*, client: Caller, body: OwnershipTransferCreateRequest) -> Response[OwnershipTransferResource]:
+def sync_detailed(
+    *, client: Caller, body: OwnershipTransferCreateRequest
+) -> Response[OwnershipTransferResource]:
     """Create a transfer resource
 
     ``POST /ownership-transfers`` · scopes: uploads:read, uploads:write; login required
@@ -56,10 +62,12 @@ def sync_detailed(*, client: Caller, body: OwnershipTransferCreateRequest) -> Re
         Response[OwnershipTransferResource]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[OwnershipTransferResource]", client.call(ROUTE, **kwargs))
+    return cast('Response[OwnershipTransferResource]', client.call(ROUTE, **kwargs))
 
 
-def sync(*, client: Caller, body: OwnershipTransferCreateRequest) -> OwnershipTransferResource:
+def sync(
+    *, client: Caller, body: OwnershipTransferCreateRequest
+) -> OwnershipTransferResource:
     """Create a transfer resource
 
     ``POST /ownership-transfers`` · scopes: uploads:read, uploads:write; login required

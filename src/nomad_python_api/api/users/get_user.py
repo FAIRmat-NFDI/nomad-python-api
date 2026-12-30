@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get existing users.
 
 ``GET /users/{user_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="users.get_user",
-    method="GET",
-    path="/users/{user_id}",
-    summary="Get existing users",
+    key='users.get_user',
+    method='GET',
+    path='/users/{user_id}',
+    summary='Get existing users',
     status=200,
-    scopes=frozenset({"users:read"}),
+    scopes=frozenset({'users:read'}),
     login=False,
     body=None,
     binary=False,
@@ -37,7 +41,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(user_id: str) -> dict[str, Any]:
-    return {"path": {"user_id": user_id}}
+    return {'path': {'user_id': user_id}}
 
 
 def sync_detailed(user_id: str, *, client: Caller) -> Response[PublicUserInfo]:
@@ -58,7 +62,7 @@ def sync_detailed(user_id: str, *, client: Caller) -> Response[PublicUserInfo]:
         Response[PublicUserInfo]
     """
     kwargs = _get_kwargs(user_id=user_id)
-    return cast("Response[PublicUserInfo]", client.call(ROUTE, **kwargs))
+    return cast('Response[PublicUserInfo]', client.call(ROUTE, **kwargs))
 
 
 def sync(user_id: str, *, client: Caller) -> PublicUserInfo:

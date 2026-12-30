@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the entries of the specific upload as a list.
 
 ``GET /uploads/{upload_id}/entries``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.get_upload_entries",
-    method="GET",
-    path="/uploads/{upload_id}/entries",
-    summary="Get the entries of the specific upload as a list",
+    key='uploads.get_upload_entries',
+    method='GET',
+    path='/uploads/{upload_id}/entries',
+    summary='Get the entries of the specific upload as a list',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=False,
     body=None,
     binary=False,
@@ -48,14 +52,14 @@ def _get_kwargs(
     page_offset: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"upload_id": upload_id},
-        "query": {
-            "page_size": page_size,
-            "order_by": order_by,
-            "order": order,
-            "page_after_value": page_after_value,
-            "page": page,
-            "page_offset": page_offset,
+        'path': {'upload_id': upload_id},
+        'query': {
+            'page_size': page_size,
+            'order_by': order_by,
+            'order': order,
+            'page_after_value': page_after_value,
+            'page': page,
+            'page_offset': page_offset,
         },
     }
 
@@ -108,7 +112,7 @@ def sync_detailed(
         page=page,
         page_offset=page_offset,
     )
-    return cast("Response[EntryProcDataQueryResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntryProcDataQueryResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

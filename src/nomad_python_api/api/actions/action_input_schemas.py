@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get action schemas.
 
 ``GET /actions/schemas``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="actions.action_input_schemas",
-    method="GET",
-    path="/actions/schemas",
-    summary="Get action schemas",
+    key='actions.action_input_schemas',
+    method='GET',
+    path='/actions/schemas',
+    summary='Get action schemas',
     status=200,
-    scopes=frozenset({"actions:read"}),
+    scopes=frozenset({'actions:read'}),
     login=True,
     body=None,
     binary=False,
@@ -56,7 +60,7 @@ def sync_detailed(*, client: Caller) -> Response[list[ActionSchemaInfo]]:
         Response[list[ActionSchemaInfo]]
     """
     kwargs = _get_kwargs()
-    return cast("Response[list[ActionSchemaInfo]]", client.call(ROUTE, **kwargs))
+    return cast('Response[list[ActionSchemaInfo]]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller) -> list[ActionSchemaInfo]:

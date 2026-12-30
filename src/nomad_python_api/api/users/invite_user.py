@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Invite a new user.
 
 ``PUT /users/invite``
@@ -20,21 +24,21 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="users.invite_user",
-    method="PUT",
-    path="/users/invite",
-    summary="Invite a new user",
+    key='users.invite_user',
+    method='PUT',
+    path='/users/invite',
+    summary='Invite a new user',
     status=200,
-    scopes=frozenset({"users:invite"}),
+    scopes=frozenset({'users:invite'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(*, body: Any) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
 def sync_detailed(*, client: Caller, body: Any) -> Response[Any]:

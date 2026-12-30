@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Publish an upload.
 
 ``POST /uploads/{upload_id}/action/publish``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_action_publish",
-    method="POST",
-    path="/uploads/{upload_id}/action/publish",
-    summary="Publish an upload",
+    key='uploads.post_upload_action_publish',
+    method='POST',
+    path='/uploads/{upload_id}/action/publish',
+    summary='Publish an upload',
     status=200,
-    scopes=frozenset({"uploads:publish"}),
+    scopes=frozenset({'uploads:publish'}),
     login=True,
     body=None,
     binary=False,
@@ -44,11 +48,11 @@ def _get_kwargs(
     wait_for_processing: bool | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"upload_id": upload_id},
-        "query": {
-            "embargo_length": embargo_length,
-            "to_central_nomad": to_central_nomad,
-            "wait_for_processing": wait_for_processing,
+        'path': {'upload_id': upload_id},
+        'query': {
+            'embargo_length': embargo_length,
+            'to_central_nomad': to_central_nomad,
+            'wait_for_processing': wait_for_processing,
         },
     }
 
@@ -91,7 +95,7 @@ def sync_detailed(
         to_central_nomad=to_central_nomad,
         wait_for_processing=wait_for_processing,
     )
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

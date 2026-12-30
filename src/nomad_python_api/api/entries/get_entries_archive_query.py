@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Search entries and access their archives.
 
 ``GET /entries/archive``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="entries.get_entries_archive_query",
-    method="GET",
-    path="/entries/archive",
-    summary="Search entries and access their archives",
+    key='entries.get_entries_archive_query',
+    method='GET',
+    path='/entries/archive',
+    summary='Search entries and access their archives',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=False,
@@ -50,16 +54,16 @@ def _get_kwargs(
     page_offset: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "owner": owner,
-            "json_query": json_query,
-            "q": q,
-            "page_size": page_size,
-            "order_by": order_by,
-            "order": order,
-            "page_after_value": page_after_value,
-            "page": page,
-            "page_offset": page_offset,
+        'query': {
+            'owner': owner,
+            'json_query': json_query,
+            'q': q,
+            'page_size': page_size,
+            'order_by': order_by,
+            'order': order,
+            'page_after_value': page_after_value,
+            'page': page,
+            'page_offset': page_offset,
         }
     }
 
@@ -126,7 +130,7 @@ def sync_detailed(
         page=page,
         page_offset=page_offset,
     )
-    return cast("Response[EntriesArchiveResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntriesArchiveResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

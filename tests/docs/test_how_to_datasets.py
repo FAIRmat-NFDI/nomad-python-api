@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """How-to: create a dataset from search results, and find your datasets."""
 
 from __future__ import annotations
@@ -9,9 +13,15 @@ from fakes import FakeNomad
 from fakes.samples import DATASET, dataset
 
 
-def test_create_a_dataset_and_list_yours(central: FakeNomad, capsys: pytest.CaptureFixture[str]) -> None:
-    central.route("POST", "/datasets", dataset)
-    central.route("GET", "/datasets", {"pagination": {"total": 1, "page_size": 10}, "data": [DATASET]})
+def test_create_a_dataset_and_list_yours(
+    central: FakeNomad, capsys: pytest.CaptureFixture[str]
+) -> None:
+    central.route('POST', '/datasets', dataset)
+    central.route(
+        'GET',
+        '/datasets',
+        {'pagination': {'total': 1, 'page_size': 10}, 'data': [DATASET]},
+    )
     # --8<-- [start:create]
     import os
 
@@ -19,29 +29,34 @@ def test_create_a_dataset_and_list_yours(central: FakeNomad, capsys: pytest.Capt
     from nomad_python_api.api.datasets import post_datasets
     from nomad_python_api.models import DatasetCreate
 
-    with NomadClient(credential=os.environ["NOMAD_PAT"]) as client:
+    with NomadClient(credential=os.environ['NOMAD_PAT']) as client:
         created = post_datasets.sync(
             client=client,
             body=DatasetCreate(
-                dataset_name="SiO2 polymorphs",
-                query={"results.material.chemical_formula_reduced": "O2Si"},  # every matching entry of yours
+                dataset_name='SiO2 polymorphs',
+                query={
+                    'results.material.chemical_formula_reduced': 'O2Si'
+                },  # every matching entry of yours
             ),
         )
         print(created.dataset_id)
     # --8<-- [end:create]
     sent = json.loads(central.last.content)
-    assert sent == {"dataset_name": "SiO2 polymorphs", "query": {"results.material.chemical_formula_reduced": "O2Si"}}
+    assert sent == {
+        'dataset_name': 'SiO2 polymorphs',
+        'query': {'results.material.chemical_formula_reduced': 'O2Si'},
+    }
 
     # --8<-- [start:list]
     from nomad_python_api.api.datasets import get_datasets
 
-    with NomadClient(credential=os.environ["NOMAD_PAT"]) as client:
-        mine = get_datasets.sync(client=client, dataset_name="SiO2 polymorphs")
+    with NomadClient(credential=os.environ['NOMAD_PAT']) as client:
+        mine = get_datasets.sync(client=client, dataset_name='SiO2 polymorphs')
         for found in mine.data:
             print(found.dataset_id, found.dataset_name, found.doi)
     # --8<-- [end:list]
-    assert central.last.url.params["dataset_name"] == "SiO2 polymorphs"
+    assert central.last.url.params['dataset_name'] == 'SiO2 polymorphs'
     assert capsys.readouterr().out.splitlines() == [
-        DATASET["dataset_id"],
-        f"{DATASET['dataset_id']} SiO2 polymorphs None",
+        DATASET['dataset_id'],
+        f'{DATASET["dataset_id"]} SiO2 polymorphs None',
     ]

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the raw data of an entry by its id.
 
 ``GET /entries/{entry_id}/raw``
@@ -14,12 +18,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="entries.get_entry_raw",
-    method="GET",
-    path="/entries/{entry_id}/raw",
-    summary="Get the raw data of an entry by its id",
+    key='entries.get_entry_raw',
+    method='GET',
+    path='/entries/{entry_id}/raw',
+    summary='Get the raw data of an entry by its id',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=True,
@@ -35,12 +39,12 @@ def _get_kwargs(
     include_files: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"entry_id": entry_id},
-        "query": {
-            "compress": compress,
-            "glob_pattern": glob_pattern,
-            "re_pattern": re_pattern,
-            "include_files": include_files,
+        'path': {'entry_id': entry_id},
+        'query': {
+            'compress': compress,
+            'glob_pattern': glob_pattern,
+            're_pattern': re_pattern,
+            'include_files': include_files,
         },
     }
 
@@ -91,7 +95,7 @@ def sync_detailed(
         re_pattern=re_pattern,
         include_files=include_files,
     )
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get a specific action of the authenticated user.
 
 ``GET /actions/{action_instance_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="actions.action",
-    method="GET",
-    path="/actions/{action_instance_id}",
-    summary="Get a specific action of the authenticated user",
+    key='actions.action',
+    method='GET',
+    path='/actions/{action_instance_id}',
+    summary='Get a specific action of the authenticated user',
     status=200,
-    scopes=frozenset({"actions:read"}),
+    scopes=frozenset({'actions:read'}),
     login=True,
     body=None,
     binary=False,
@@ -38,7 +42,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(action_instance_id: str) -> dict[str, Any]:
-    return {"path": {"action_instance_id": action_instance_id}}
+    return {'path': {'action_instance_id': action_instance_id}}
 
 
 def sync_detailed(action_instance_id: str, *, client: Caller) -> Response[ActionRecord]:
@@ -59,7 +63,7 @@ def sync_detailed(action_instance_id: str, *, client: Caller) -> Response[Action
         Response[ActionRecord]
     """
     kwargs = _get_kwargs(action_instance_id=action_instance_id)
-    return cast("Response[ActionRecord]", client.call(ROUTE, **kwargs))
+    return cast('Response[ActionRecord]', client.call(ROUTE, **kwargs))
 
 
 def sync(action_instance_id: str, *, client: Caller) -> ActionRecord:

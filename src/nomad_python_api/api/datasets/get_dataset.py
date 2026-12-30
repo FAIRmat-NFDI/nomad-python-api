@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get a list of datasets.
 
 ``GET /datasets/{dataset_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="datasets.get_dataset",
-    method="GET",
-    path="/datasets/{dataset_id}",
-    summary="Get a list of datasets",
+    key='datasets.get_dataset',
+    method='GET',
+    path='/datasets/{dataset_id}',
+    summary='Get a list of datasets',
     status=200,
-    scopes=frozenset({"datasets:read"}),
+    scopes=frozenset({'datasets:read'}),
     login=False,
     body=None,
     binary=False,
@@ -37,7 +41,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(dataset_id: str) -> dict[str, Any]:
-    return {"path": {"dataset_id": dataset_id}}
+    return {'path': {'dataset_id': dataset_id}}
 
 
 def sync_detailed(dataset_id: str, *, client: Caller) -> Response[DatasetResponse]:
@@ -58,7 +62,7 @@ def sync_detailed(dataset_id: str, *, client: Caller) -> Response[DatasetRespons
         Response[DatasetResponse]
     """
     kwargs = _get_kwargs(dataset_id=dataset_id)
-    return cast("Response[DatasetResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[DatasetResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(dataset_id: str, *, client: Caller) -> DatasetResponse:

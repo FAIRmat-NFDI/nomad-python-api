@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Return a serialization of a specific data schema.
 
 ``GET /schemas/{schema_id}``
@@ -17,12 +21,12 @@ if TYPE_CHECKING:
 
 
 ROUTE = Route(
-    key="schemas.get_schema",
-    method="GET",
-    path="/schemas/{schema_id}",
-    summary="Return a serialization of a specific data schema",
+    key='schemas.get_schema',
+    method='GET',
+    path='/schemas/{schema_id}',
+    summary='Return a serialization of a specific data schema',
     status=200,
-    scopes=frozenset({"schemas:read"}),
+    scopes=frozenset({'schemas:read'}),
     login=False,
     body=None,
     binary=False,
@@ -39,12 +43,12 @@ def _get_kwargs(
     property_subtypes: bool | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"schema_id": schema_id},
-        "query": {
-            "format": format,
-            "unit_value": unit_value,
-            "section_subtypes": section_subtypes,
-            "property_subtypes": property_subtypes,
+        'path': {'schema_id': schema_id},
+        'query': {
+            'format': format,
+            'unit_value': unit_value,
+            'section_subtypes': section_subtypes,
+            'property_subtypes': property_subtypes,
         },
     }
 

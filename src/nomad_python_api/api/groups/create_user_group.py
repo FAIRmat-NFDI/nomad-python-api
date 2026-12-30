@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Create user group.
 
 ``POST /groups``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="groups.create_user_group",
-    method="POST",
-    path="/groups",
-    summary="Create user group",
+    key='groups.create_user_group',
+    method='POST',
+    path='/groups',
+    summary='Create user group',
     status=201,
-    scopes=frozenset({"groups:write"}),
+    scopes=frozenset({'groups:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     max_response_bytes=16777216,
     response=_response_type,
@@ -38,7 +42,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, body: UserGroupEdit) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
 def sync_detailed(*, client: Caller, body: UserGroupEdit) -> Response[UserGroup]:
@@ -57,7 +61,7 @@ def sync_detailed(*, client: Caller, body: UserGroupEdit) -> Response[UserGroup]
         Response[UserGroup]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[UserGroup]", client.call(ROUTE, **kwargs))
+    return cast('Response[UserGroup]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: UserGroupEdit) -> UserGroup:

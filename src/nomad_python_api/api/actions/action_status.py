@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get action status.
 
 ``GET /actions/{action_instance_id}/status``
@@ -13,12 +17,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="actions.action_status",
-    method="GET",
-    path="/actions/{action_instance_id}/status",
-    summary="Get action status",
+    key='actions.action_status',
+    method='GET',
+    path='/actions/{action_instance_id}/status',
+    summary='Get action status',
     status=200,
-    scopes=frozenset({"actions:read"}),
+    scopes=frozenset({'actions:read'}),
     login=True,
     body=None,
     binary=False,
@@ -26,7 +30,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(action_instance_id: str) -> dict[str, Any]:
-    return {"path": {"action_instance_id": action_instance_id}}
+    return {'path': {'action_instance_id': action_instance_id}}
 
 
 def sync_detailed(action_instance_id: str, *, client: Caller) -> Response[Any]:

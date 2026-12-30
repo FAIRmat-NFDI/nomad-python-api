@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get information about the nomad backend and its configuration.
 
 ``GET /info``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="info.get_info",
-    method="GET",
-    path="/info",
-    summary="Get information about the nomad backend and its configuration",
+    key='info.get_info',
+    method='GET',
+    path='/info',
+    summary='Get information about the nomad backend and its configuration',
     status=200,
-    scopes=frozenset({"info:read"}),
+    scopes=frozenset({'info:read'}),
     login=False,
     body=None,
     binary=False,
@@ -56,7 +60,7 @@ def sync_detailed(*, client: Caller) -> Response[InfoModel]:
         Response[InfoModel]
     """
     kwargs = _get_kwargs()
-    return cast("Response[InfoModel]", client.call(ROUTE, **kwargs))
+    return cast('Response[InfoModel]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller) -> InfoModel:

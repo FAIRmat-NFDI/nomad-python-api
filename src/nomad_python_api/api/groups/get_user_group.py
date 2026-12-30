@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get data about user group.
 
 ``GET /groups/{group_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="groups.get_user_group",
-    method="GET",
-    path="/groups/{group_id}",
-    summary="Get data about user group",
+    key='groups.get_user_group',
+    method='GET',
+    path='/groups/{group_id}',
+    summary='Get data about user group',
     status=200,
-    scopes=frozenset({"groups:read"}),
+    scopes=frozenset({'groups:read'}),
     login=False,
     body=None,
     binary=False,
@@ -38,7 +42,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(group_id: str) -> dict[str, Any]:
-    return {"path": {"group_id": group_id}}
+    return {'path': {'group_id': group_id}}
 
 
 def sync_detailed(group_id: str, *, client: Caller) -> Response[UserGroup]:
@@ -57,7 +61,7 @@ def sync_detailed(group_id: str, *, client: Caller) -> Response[UserGroup]:
         Response[UserGroup]
     """
     kwargs = _get_kwargs(group_id=group_id)
-    return cast("Response[UserGroup]", client.call(ROUTE, **kwargs))
+    return cast('Response[UserGroup]', client.call(ROUTE, **kwargs))
 
 
 def sync(group_id: str, *, client: Caller) -> UserGroup:

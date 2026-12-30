@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Upload an action asset.
 
 ``POST /actions/assets/upload``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="actions.action_asset_upload",
-    method="POST",
-    path="/actions/assets/upload",
-    summary="Upload an action asset",
+    key='actions.action_asset_upload',
+    method='POST',
+    path='/actions/assets/upload',
+    summary='Upload an action asset',
     status=200,
-    scopes=frozenset({"actions:run"}),
+    scopes=frozenset({'actions:run'}),
     login=True,
-    body="multipart",
+    body='multipart',
     binary=False,
     response=_response_type,
 )
@@ -47,15 +51,15 @@ def _get_kwargs(
     expected_sha256: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "body": {
-            "purpose": purpose,
-            "action_id": action_id,
-            "action_instance_id": action_instance_id,
-            "signal_fn_name": signal_fn_name,
-            "expected_media_type": expected_media_type,
-            "expected_sha256": expected_sha256,
+        'body': {
+            'purpose': purpose,
+            'action_id': action_id,
+            'action_instance_id': action_instance_id,
+            'signal_fn_name': signal_fn_name,
+            'expected_media_type': expected_media_type,
+            'expected_sha256': expected_sha256,
         },
-        "files": files,
+        'files': files,
     }
 
 
@@ -99,7 +103,7 @@ def sync_detailed(
         expected_media_type=expected_media_type,
         expected_sha256=expected_sha256,
     )
-    return cast("Response[ActionAssetUploadResult]", client.call(ROUTE, **kwargs))
+    return cast('Response[ActionAssetUploadResult]', client.call(ROUTE, **kwargs))
 
 
 def sync(

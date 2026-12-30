@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Gets an *upload bundle* for the specified upload.
 
 ``GET /uploads/{upload_id}/bundle``
@@ -18,12 +22,12 @@ if TYPE_CHECKING:
 
 
 ROUTE = Route(
-    key="uploads.get_upload_bundle",
-    method="GET",
-    path="/uploads/{upload_id}/bundle",
-    summary="Gets an *upload bundle* for the specified upload",
+    key='uploads.get_upload_bundle',
+    method='GET',
+    path='/uploads/{upload_id}/bundle',
+    summary='Gets an *upload bundle* for the specified upload',
     status=200,
-    scopes=frozenset({"uploads:export"}),
+    scopes=frozenset({'uploads:export'}),
     login=False,
     body=None,
     binary=True,
@@ -40,13 +44,13 @@ def _get_kwargs(
     include_schemas: bool | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"upload_id": upload_id},
-        "query": {
-            "format": format,
-            "include_raw_files": include_raw_files,
-            "include_archive_files": include_archive_files,
-            "include_datasets": include_datasets,
-            "include_schemas": include_schemas,
+        'path': {'upload_id': upload_id},
+        'query': {
+            'format': format,
+            'include_raw_files': include_raw_files,
+            'include_archive_files': include_archive_files,
+            'include_datasets': include_datasets,
+            'include_schemas': include_schemas,
         },
     }
 
@@ -94,7 +98,7 @@ def sync_detailed(
         include_datasets=include_datasets,
         include_schemas=include_schemas,
     )
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(

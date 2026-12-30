@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Accept or refuse a pending transfer by transfer id.
 
 ``POST /ownership-transfers/{transfer_id}/respond``
@@ -13,7 +17,10 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 if TYPE_CHECKING:
-    from ...models import OwnershipTransferActionResponse, OwnershipTransferRespondRequest
+    from ...models import (
+        OwnershipTransferActionResponse,
+        OwnershipTransferRespondRequest,
+    )
 
 
 def _response_type() -> Any:
@@ -23,14 +30,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="ownership_transfers.respond_to_ownership_transfer",
-    method="POST",
-    path="/ownership-transfers/{transfer_id}/respond",
-    summary="Accept or refuse a pending transfer by transfer id",
+    key='ownership_transfers.respond_to_ownership_transfer',
+    method='POST',
+    path='/ownership-transfers/{transfer_id}/respond',
+    summary='Accept or refuse a pending transfer by transfer id',
     status=200,
-    scopes=frozenset({"uploads:read", "uploads:write"}),
+    scopes=frozenset({'uploads:read', 'uploads:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     max_response_bytes=16777216,
     response=_response_type,
@@ -38,13 +45,24 @@ ROUTE = Route(
 
 
 def _get_kwargs(
-    transfer_id: str, *, body: OwnershipTransferRespondRequest, resource_type: str | None = None
+    transfer_id: str,
+    *,
+    body: OwnershipTransferRespondRequest,
+    resource_type: str | None = None,
 ) -> dict[str, Any]:
-    return {"path": {"transfer_id": transfer_id}, "query": {"resource_type": resource_type}, "body": body}
+    return {
+        'path': {'transfer_id': transfer_id},
+        'query': {'resource_type': resource_type},
+        'body': body,
+    }
 
 
 def sync_detailed(
-    transfer_id: str, *, client: Caller, body: OwnershipTransferRespondRequest, resource_type: str | None = None
+    transfer_id: str,
+    *,
+    client: Caller,
+    body: OwnershipTransferRespondRequest,
+    resource_type: str | None = None,
 ) -> Response[OwnershipTransferActionResponse]:
     """Accept or refuse a pending transfer by transfer id
 
@@ -62,12 +80,20 @@ def sync_detailed(
     Returns:
         Response[OwnershipTransferActionResponse]
     """
-    kwargs = _get_kwargs(transfer_id=transfer_id, body=body, resource_type=resource_type)
-    return cast("Response[OwnershipTransferActionResponse]", client.call(ROUTE, **kwargs))
+    kwargs = _get_kwargs(
+        transfer_id=transfer_id, body=body, resource_type=resource_type
+    )
+    return cast(
+        'Response[OwnershipTransferActionResponse]', client.call(ROUTE, **kwargs)
+    )
 
 
 def sync(
-    transfer_id: str, *, client: Caller, body: OwnershipTransferRespondRequest, resource_type: str | None = None
+    transfer_id: str,
+    *,
+    client: Caller,
+    body: OwnershipTransferRespondRequest,
+    resource_type: str | None = None,
 ) -> OwnershipTransferActionResponse:
     """Accept or refuse a pending transfer by transfer id
 
@@ -85,4 +111,6 @@ def sync(
     Returns:
         OwnershipTransferActionResponse
     """
-    return sync_detailed(transfer_id=transfer_id, body=body, resource_type=resource_type, client=client).parsed
+    return sync_detailed(
+        transfer_id=transfer_id, body=body, resource_type=resource_type, client=client
+    ).parsed

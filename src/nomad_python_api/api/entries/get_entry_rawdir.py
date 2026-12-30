@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the raw files metadata for an entry by its id.
 
 ``GET /entries/{entry_id}/rawdir``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="entries.get_entry_rawdir",
-    method="GET",
-    path="/entries/{entry_id}/rawdir",
-    summary="Get the raw files metadata for an entry by its id",
+    key='entries.get_entry_rawdir',
+    method='GET',
+    path='/entries/{entry_id}/rawdir',
+    summary='Get the raw files metadata for an entry by its id',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=False,
@@ -38,7 +42,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(entry_id: str) -> dict[str, Any]:
-    return {"path": {"entry_id": entry_id}}
+    return {'path': {'entry_id': entry_id}}
 
 
 def sync_detailed(entry_id: str, *, client: Caller) -> Response[EntryRawDirResponse]:
@@ -60,7 +64,7 @@ def sync_detailed(entry_id: str, *, client: Caller) -> Response[EntryRawDirRespo
         Response[EntryRawDirResponse]
     """
     kwargs = _get_kwargs(entry_id=entry_id)
-    return cast("Response[EntryRawDirResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntryRawDirResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(entry_id: str, *, client: Caller) -> EntryRawDirResponse:

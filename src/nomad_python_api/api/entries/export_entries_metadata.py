@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Search entries and download their metadata in selected format.
 
 ``GET /entries/export``
@@ -18,12 +22,12 @@ if TYPE_CHECKING:
 
 
 ROUTE = Route(
-    key="entries.export_entries_metadata",
-    method="GET",
-    path="/entries/export",
-    summary="Search entries and download their metadata in selected format",
+    key='entries.export_entries_metadata',
+    method='GET',
+    path='/entries/export',
+    summary='Search entries and download their metadata in selected format',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=True,
@@ -41,15 +45,15 @@ def _get_kwargs(
     content_type: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "page_size": page_size,
-            "owner": owner,
-            "json_query": json_query,
-            "q": q,
-            "include": include,
-            "exclude": exclude,
+        'query': {
+            'page_size': page_size,
+            'owner': owner,
+            'json_query': json_query,
+            'q': q,
+            'include': include,
+            'exclude': exclude,
         },
-        "headers": {"content-type": content_type},
+        'headers': {'content-type': content_type},
     }
 
 
@@ -104,7 +108,7 @@ def sync_detailed(
         exclude=exclude,
         content_type=content_type,
     )
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(

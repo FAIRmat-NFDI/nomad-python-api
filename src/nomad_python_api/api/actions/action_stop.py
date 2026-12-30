@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Stop an action.
 
 ``POST /actions/{action_instance_id}/stop``
@@ -13,12 +17,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="actions.action_stop",
-    method="POST",
-    path="/actions/{action_instance_id}/stop",
-    summary="Stop an action",
+    key='actions.action_stop',
+    method='POST',
+    path='/actions/{action_instance_id}/stop',
+    summary='Stop an action',
     status=200,
-    scopes=frozenset({"actions:run"}),
+    scopes=frozenset({'actions:run'}),
     login=True,
     body=None,
     binary=False,
@@ -26,7 +30,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(action_instance_id: str) -> dict[str, Any]:
-    return {"path": {"action_instance_id": action_instance_id}}
+    return {'path': {'action_instance_id': action_instance_id}}
 
 
 def sync_detailed(action_instance_id: str, *, client: Caller) -> Response[Any]:

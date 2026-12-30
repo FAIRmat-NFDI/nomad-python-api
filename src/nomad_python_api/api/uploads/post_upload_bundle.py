@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Posts an *upload bundle* to this NOMAD deployment.
 
 ``POST /uploads/bundle``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_bundle",
-    method="POST",
-    path="/uploads/bundle",
-    summary="Posts an *upload bundle* to this NOMAD deployment",
+    key='uploads.post_upload_bundle',
+    method='POST',
+    path='/uploads/bundle',
+    summary='Posts an *upload bundle* to this NOMAD deployment',
     status=200,
-    scopes=frozenset({"uploads:import"}),
+    scopes=frozenset({'uploads:import'}),
     login=True,
-    body="multipart",
+    body='multipart',
     binary=False,
     response=_response_type,
 )
@@ -52,20 +56,20 @@ def _get_kwargs(
     files: UploadFiles | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "local_path": local_path,
-            "format": format,
-            "embargo_length": embargo_length,
-            "include_raw_files": include_raw_files,
-            "include_archive_files": include_archive_files,
-            "include_datasets": include_datasets,
-            "include_bundle_info": include_bundle_info,
-            "keep_original_timestamps": keep_original_timestamps,
-            "set_from_oasis": set_from_oasis,
-            "trigger_processing": trigger_processing,
+        'query': {
+            'local_path': local_path,
+            'format': format,
+            'embargo_length': embargo_length,
+            'include_raw_files': include_raw_files,
+            'include_archive_files': include_archive_files,
+            'include_datasets': include_datasets,
+            'include_bundle_info': include_bundle_info,
+            'keep_original_timestamps': keep_original_timestamps,
+            'set_from_oasis': set_from_oasis,
+            'trigger_processing': trigger_processing,
         },
-        "headers": {"Upload-Token": upload_token},
-        "files": files,
+        'headers': {'Upload-Token': upload_token},
+        'files': files,
     }
 
 
@@ -136,7 +140,7 @@ def sync_detailed(
         upload_token=upload_token,
         files=files,
     )
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

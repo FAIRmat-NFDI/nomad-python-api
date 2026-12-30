@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Submit signal input.
 
 ``POST /actions/{action_instance_id}/signal-input``
@@ -17,23 +21,25 @@ if TYPE_CHECKING:
 
 
 ROUTE = Route(
-    key="actions.action_signal_input",
-    method="POST",
-    path="/actions/{action_instance_id}/signal-input",
-    summary="Submit signal input",
+    key='actions.action_signal_input',
+    method='POST',
+    path='/actions/{action_instance_id}/signal-input',
+    summary='Submit signal input',
     status=200,
-    scopes=frozenset({"actions:run"}),
+    scopes=frozenset({'actions:run'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
 )
 
 
 def _get_kwargs(action_instance_id: str, *, body: ActionSignalInput) -> dict[str, Any]:
-    return {"path": {"action_instance_id": action_instance_id}, "body": body}
+    return {'path': {'action_instance_id': action_instance_id}, 'body': body}
 
 
-def sync_detailed(action_instance_id: str, *, client: Caller, body: ActionSignalInput) -> Response[Any]:
+def sync_detailed(
+    action_instance_id: str, *, client: Caller, body: ActionSignalInput
+) -> Response[Any]:
     """Submit signal input
 
     ``POST /actions/{action_instance_id}/signal-input`` · scopes: actions:run; login required
@@ -73,4 +79,6 @@ def sync(action_instance_id: str, *, client: Caller, body: ActionSignalInput) ->
     Returns:
         Any
     """
-    return sync_detailed(action_instance_id=action_instance_id, body=body, client=client).parsed
+    return sync_detailed(
+        action_instance_id=action_instance_id, body=body, client=client
+    ).parsed

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """List uploads of authenticated user.
 
 ``GET /uploads``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.get_uploads",
-    method="GET",
-    path="/uploads",
-    summary="List uploads of authenticated user",
+    key='uploads.get_uploads',
+    method='GET',
+    path='/uploads',
+    summary='List uploads of authenticated user',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=True,
     body=None,
     binary=False,
@@ -56,22 +60,22 @@ def _get_kwargs(
     page_offset: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "roles": roles,
-            "include_all": include_all,
-            "upload_id": upload_id,
-            "doi": doi,
-            "upload_name": upload_name,
-            "is_processing": is_processing,
-            "is_published": is_published,
-            "process_status": process_status,
-            "is_owned": is_owned,
-            "page_size": page_size,
-            "order_by": order_by,
-            "order": order,
-            "page_after_value": page_after_value,
-            "page": page,
-            "page_offset": page_offset,
+        'query': {
+            'roles': roles,
+            'include_all': include_all,
+            'upload_id': upload_id,
+            'doi': doi,
+            'upload_name': upload_name,
+            'is_processing': is_processing,
+            'is_published': is_published,
+            'process_status': process_status,
+            'is_owned': is_owned,
+            'page_size': page_size,
+            'order_by': order_by,
+            'order': order,
+            'page_after_value': page_after_value,
+            'page': page,
+            'page_offset': page_offset,
         }
     }
 
@@ -152,7 +156,7 @@ def sync_detailed(
         page=page,
         page_offset=page_offset,
     )
-    return cast("Response[UploadProcDataQueryResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataQueryResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

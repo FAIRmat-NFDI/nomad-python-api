@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the definition of package that contains the target ID based section definition.
 
 ``GET /metainfo/{definition_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="metainfo.get_package_definition",
-    method="GET",
-    path="/metainfo/{definition_id}",
-    summary="Get the definition of package that contains the target ID based section definition",
+    key='metainfo.get_package_definition',
+    method='GET',
+    path='/metainfo/{definition_id}',
+    summary='Get the definition of package that contains the target ID based section definition',
     status=200,
-    scopes=frozenset({"metainfo:read"}),
+    scopes=frozenset({'metainfo:read'}),
     login=False,
     body=None,
     binary=False,
@@ -38,10 +42,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(definition_id: str) -> dict[str, Any]:
-    return {"path": {"definition_id": definition_id}}
+    return {'path': {'definition_id': definition_id}}
 
 
-def sync_detailed(definition_id: str, *, client: Caller) -> Response[PackageDefinitionResponse]:
+def sync_detailed(
+    definition_id: str, *, client: Caller
+) -> Response[PackageDefinitionResponse]:
     """Get the definition of package that contains the target ID based section definition
 
     ``GET /metainfo/{definition_id}`` · scopes: metainfo:read
@@ -59,7 +65,7 @@ def sync_detailed(definition_id: str, *, client: Caller) -> Response[PackageDefi
         Response[PackageDefinitionResponse]
     """
     kwargs = _get_kwargs(definition_id=definition_id)
-    return cast("Response[PackageDefinitionResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[PackageDefinitionResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(definition_id: str, *, client: Caller) -> PackageDefinitionResponse:

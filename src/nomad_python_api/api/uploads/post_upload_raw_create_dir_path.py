@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Create a new empty directory with the specified path in the specified upload.
 
 ``POST /uploads/{upload_id}/raw-create-dir/{path}``
@@ -23,22 +27,27 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_raw_create_dir_path",
-    method="POST",
-    path="/uploads/{upload_id}/raw-create-dir/{path}",
-    summary="Create a new empty directory with the specified path in the specified upload",
+    key='uploads.post_upload_raw_create_dir_path',
+    method='POST',
+    path='/uploads/{upload_id}/raw-create-dir/{path}',
+    summary='Create a new empty directory with the specified path in the specified upload',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
     body=None,
     binary=False,
-    file_path_params=frozenset({"path"}),
+    file_path_params=frozenset({'path'}),
     response=_response_type,
 )
 
 
-def _get_kwargs(upload_id: str, path: str, *, upload_token: str | None = None) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id, "path": path}, "headers": {"Upload-Token": upload_token}}
+def _get_kwargs(
+    upload_id: str, path: str, *, upload_token: str | None = None
+) -> dict[str, Any]:
+    return {
+        'path': {'upload_id': upload_id, 'path': path},
+        'headers': {'Upload-Token': upload_token},
+    }
 
 
 def sync_detailed(
@@ -65,10 +74,12 @@ def sync_detailed(
         Response[UploadProcDataResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, path=path, upload_token=upload_token)
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(upload_id: str, path: str, *, client: Caller, upload_token: str | None = None) -> UploadProcDataResponse:
+def sync(
+    upload_id: str, path: str, *, client: Caller, upload_token: str | None = None
+) -> UploadProcDataResponse:
     """Create a new empty directory with the specified path in the specified upload
 
     ``POST /uploads/{upload_id}/raw-create-dir/{path}`` · scopes: uploads:write; login required
@@ -89,4 +100,6 @@ def sync(upload_id: str, path: str, *, client: Caller, upload_token: str | None 
     Returns:
         UploadProcDataResponse
     """
-    return sync_detailed(upload_id=upload_id, path=path, upload_token=upload_token, client=client).parsed
+    return sync_detailed(
+        upload_id=upload_id, path=path, upload_token=upload_token, client=client
+    ).parsed

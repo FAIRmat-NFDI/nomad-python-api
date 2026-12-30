@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Edit a raw mainfile in archive format.
 
 ``POST /entries/{entry_id}/edit``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="entries.post_entry_edit",
-    method="POST",
-    path="/entries/{entry_id}/edit",
-    summary="Edit a raw mainfile in archive format",
+    key='entries.post_entry_edit',
+    method='POST',
+    path='/entries/{entry_id}/edit',
+    summary='Edit a raw mainfile in archive format',
     status=200,
-    scopes=frozenset({"entries:write"}),
+    scopes=frozenset({'entries:write'}),
     login=False,
-    body="json",
+    body='json',
     binary=False,
     max_response_bytes=16777216,
     response=_response_type,
@@ -38,10 +42,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(entry_id: str, *, body: EntryEdit) -> dict[str, Any]:
-    return {"path": {"entry_id": entry_id}, "body": body}
+    return {'path': {'entry_id': entry_id}, 'body': body}
 
 
-def sync_detailed(entry_id: str, *, client: Caller, body: EntryEdit) -> Response[EntryEditResponse]:
+def sync_detailed(
+    entry_id: str, *, client: Caller, body: EntryEdit
+) -> Response[EntryEditResponse]:
     """Edit a raw mainfile in archive format
 
     ``POST /entries/{entry_id}/edit`` · scopes: entries:write
@@ -58,7 +64,7 @@ def sync_detailed(entry_id: str, *, client: Caller, body: EntryEdit) -> Response
         Response[EntryEditResponse]
     """
     kwargs = _get_kwargs(entry_id=entry_id, body=body)
-    return cast("Response[EntryEditResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntryEditResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(entry_id: str, *, client: Caller, body: EntryEdit) -> EntryEditResponse:

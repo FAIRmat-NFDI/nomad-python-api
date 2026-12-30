@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get action logs.
 
 ``GET /actions/{action_instance_id}/logs``
@@ -14,12 +18,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="actions.action_logs",
-    method="GET",
-    path="/actions/{action_instance_id}/logs",
-    summary="Get action logs",
+    key='actions.action_logs',
+    method='GET',
+    path='/actions/{action_instance_id}/logs',
+    summary='Get action logs',
     status=200,
-    scopes=frozenset({"actions:read"}),
+    scopes=frozenset({'actions:read'}),
     login=True,
     body=None,
     binary=True,
@@ -27,11 +31,14 @@ ROUTE = Route(
 
 
 def _get_kwargs(
-    action_instance_id: str, *, stream: bool | None = None, offset_lines: int | None = None
+    action_instance_id: str,
+    *,
+    stream: bool | None = None,
+    offset_lines: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"action_instance_id": action_instance_id},
-        "query": {"stream": stream, "offset_lines": offset_lines},
+        'path': {'action_instance_id': action_instance_id},
+        'query': {'stream': stream, 'offset_lines': offset_lines},
     }
 
 
@@ -62,8 +69,10 @@ def sync_detailed(
     Returns:
         Response[int]
     """
-    kwargs = _get_kwargs(action_instance_id=action_instance_id, stream=stream, offset_lines=offset_lines)
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    kwargs = _get_kwargs(
+        action_instance_id=action_instance_id, stream=stream, offset_lines=offset_lines
+    )
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(
@@ -94,5 +103,9 @@ def sync(
         int
     """
     return sync_detailed(
-        action_instance_id=action_instance_id, stream=stream, offset_lines=offset_lines, client=client, sink=sink
+        action_instance_id=action_instance_id,
+        stream=stream,
+        offset_lines=offset_lines,
+        client=client,
+        sink=sink,
     ).parsed

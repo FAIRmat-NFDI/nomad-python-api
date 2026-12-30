@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Transfer upload to another NOMAD deployment.
 
 ``POST /uploads/{upload_id}/action/transfer``
@@ -23,24 +27,26 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.transfer_upload",
-    method="POST",
-    path="/uploads/{upload_id}/action/transfer",
-    summary="Transfer upload to another NOMAD deployment",
+    key='uploads.transfer_upload',
+    method='POST',
+    path='/uploads/{upload_id}/action/transfer',
+    summary='Transfer upload to another NOMAD deployment',
     status=200,
-    scopes=frozenset({"uploads:export"}),
+    scopes=frozenset({'uploads:export'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(upload_id: str, *, body: UploadTransferRequest) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}, "body": body}
+    return {'path': {'upload_id': upload_id}, 'body': body}
 
 
-def sync_detailed(upload_id: str, *, client: Caller, body: UploadTransferRequest) -> Response[UploadProcDataResponse]:
+def sync_detailed(
+    upload_id: str, *, client: Caller, body: UploadTransferRequest
+) -> Response[UploadProcDataResponse]:
     """Transfer upload to another NOMAD deployment
 
     ``POST /uploads/{upload_id}/action/transfer`` · scopes: uploads:export; login required
@@ -61,10 +67,12 @@ def sync_detailed(upload_id: str, *, client: Caller, body: UploadTransferRequest
         Response[UploadProcDataResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, body=body)
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(upload_id: str, *, client: Caller, body: UploadTransferRequest) -> UploadProcDataResponse:
+def sync(
+    upload_id: str, *, client: Caller, body: UploadTransferRequest
+) -> UploadProcDataResponse:
     """Transfer upload to another NOMAD deployment
 
     ``POST /uploads/{upload_id}/action/transfer`` · scopes: uploads:export; login required

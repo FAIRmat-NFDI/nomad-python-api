@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Start an action.
 
 ``POST /actions/{action_id}/start``
@@ -17,23 +21,25 @@ if TYPE_CHECKING:
 
 
 ROUTE = Route(
-    key="actions.action_start",
-    method="POST",
-    path="/actions/{action_id}/start",
-    summary="Start an action",
+    key='actions.action_start',
+    method='POST',
+    path='/actions/{action_id}/start',
+    summary='Start an action',
     status=200,
-    scopes=frozenset({"actions:run"}),
+    scopes=frozenset({'actions:run'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
 )
 
 
 def _get_kwargs(action_id: str, *, body: ActionStart) -> dict[str, Any]:
-    return {"path": {"action_id": action_id}, "body": body}
+    return {'path': {'action_id': action_id}, 'body': body}
 
 
-def sync_detailed(action_id: str, *, client: Caller, body: ActionStart) -> Response[Any]:
+def sync_detailed(
+    action_id: str, *, client: Caller, body: ActionStart
+) -> Response[Any]:
     """Start an action
 
     ``POST /actions/{action_id}/start`` · scopes: actions:run; login required

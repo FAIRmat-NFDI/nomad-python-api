@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A stand-in NOMAD deployment for offline tests.
 
 ``FakeNomad`` answers requests the way a NOMAD deployment would, from handlers registered per
@@ -25,36 +29,39 @@ from typing import Any, TypeVar, overload
 
 import httpx
 
-BASE_URL = "https://nomad.example.org/api/v1"
+from nomad_python_api import NomadClient
+from nomad_python_api._core.http import NomadTransport, RequestPipeline
+
+BASE_URL = 'https://nomad.example.org/api/v1'
 Handler = Callable[..., Any]
-H = TypeVar("H", bound=Handler)
+H = TypeVar('H', bound=Handler)
 
 
 def nomad_info(**fields: Any) -> dict[str, Any]:
     """A ``GET /info`` reply with every field NOMAD's ``InfoModel`` requires, plus ``fields``."""
     return {
-        "version": "2.0.1",
-        "deployment": "test",
-        "oasis": False,
-        "parsers": [],
-        "metainfo_packages": [],
-        "codes": [],
-        "normalizers": [],
+        'version': '2.0.1',
+        'deployment': 'test',
+        'oasis': False,
+        'parsers': [],
+        'metainfo_packages': [],
+        'codes': [],
+        'normalizers': [],
         **fields,
     }
 
 
 def not_found(request: httpx.Request) -> httpx.Response:
     """NOMAD's reply for an unknown route or resource."""
-    return httpx.Response(404, json={"detail": "Not found"})
+    return httpx.Response(404, json={'detail': 'Not found'})
 
 
 class FakeNomad:
     """A NOMAD deployment's API, faked: routes by method and path template, requests recorded."""
 
     def __init__(self, base_url: str = BASE_URL) -> None:
-        self.base_url = base_url.rstrip("/")
-        self._prefix = httpx.URL(self.base_url).path.rstrip("/")
+        self.base_url = base_url.rstrip('/')
+        self._prefix = httpx.URL(self.base_url).path.rstrip('/')
         self._routes: list[tuple[str, re.Pattern[str], Handler]] = []
         self.requests: list[httpx.Request] = []
         self.respond: Callable[[httpx.Request], httpx.Response] = not_found
@@ -73,8 +80,10 @@ class FakeNomad:
         In ``path``, ``{name}`` matches one segment and ``{name:path}`` the rest of the path, as in
         NOMAD's routes. Use it as a decorator, or pass ``reply`` (a response, data, or a handler).
         """
-        segment = re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^/]+)", re.escape(path))
-        pattern = re.compile(re.sub(r"\\\{(\w+):path\\\}", r"(?P<\1>.+)", segment) + "/?")
+        segment = re.sub(r'\\\{(\w+)\\\}', r'(?P<\1>[^/]+)', re.escape(path))
+        pattern = re.compile(
+            re.sub(r'\\\{(\w+):path\\\}', r'(?P<\1>.+)', segment) + '/?'
+        )
 
         def register(handler: Any) -> Any:
             target = handler if callable(handler) else (lambda request, **_: handler)
@@ -92,7 +101,11 @@ class FakeNomad:
             found = pattern.fullmatch(path)
             if method == request.method and found:
                 reply = handler(request, **found.groupdict())
-                return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json=reply)
+                return (
+                    reply
+                    if isinstance(reply, httpx.Response)
+                    else httpx.Response(200, json=reply)
+                )
         return self.respond(request)
 
     @property
@@ -103,7 +116,7 @@ class FakeNomad:
     @property
     def last(self) -> httpx.Request:
         """The most recent request (``AssertionError`` if none was sent)."""
-        assert self.requests, "no request was sent to the fake NOMAD"
+        assert self.requests, 'no request was sent to the fake NOMAD'
         return self.requests[-1]
 
 
@@ -112,20 +125,15 @@ def fake_pipeline(fake: FakeNomad, **options: Any) -> Any:
 
     ``options`` are the pipeline's keyword arguments; the token defaults to ``"test-token"``.
     """
-    from nomad_python_api._core.http import NomadTransport, RequestPipeline
-
     pool = NomadTransport()
     pool._http = fake.transport  # ty: ignore[invalid-assignment]
-    options.setdefault("token", "test-token")
+    options.setdefault('token', 'test-token')
     return RequestPipeline(endpoint=fake.base_url, transport=pool, **options)
 
 
 def fake_client(fake: FakeNomad, **options: Any) -> Any:
     """A ``NomadClient`` whose requests go to ``fake``; ``options`` are the client's keyword arguments."""
-    from nomad_python_api import NomadClient
-    from nomad_python_api._core.http import NomadTransport
-
     pool = NomadTransport()
     pool._http = fake.transport  # ty: ignore[invalid-assignment]
-    options.setdefault("credential", "test-token")
+    options.setdefault('credential', 'test-token')
     return NomadClient(fake.base_url, transport=pool, **options)

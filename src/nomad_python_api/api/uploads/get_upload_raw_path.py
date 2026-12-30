@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Download the raw file or folder located at the specified path in the specified upload.
 
 ``GET /uploads/{upload_id}/raw/{path}``
@@ -14,16 +18,16 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="uploads.get_upload_raw_path",
-    method="GET",
-    path="/uploads/{upload_id}/raw/{path}",
-    summary="Download the raw file or folder located at the specified path in the specified upload",
+    key='uploads.get_upload_raw_path',
+    method='GET',
+    path='/uploads/{upload_id}/raw/{path}',
+    summary='Download the raw file or folder located at the specified path in the specified upload',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=False,
     body=None,
     binary=True,
-    file_path_params=frozenset({"path"}),
+    file_path_params=frozenset({'path'}),
 )
 
 
@@ -41,16 +45,16 @@ def _get_kwargs(
     include_files: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"upload_id": upload_id, "path": path},
-        "query": {
-            "offset": offset,
-            "length": length,
-            "decompress": decompress,
-            "ignore_mime_type": ignore_mime_type,
-            "compress": compress,
-            "glob_pattern": glob_pattern,
-            "re_pattern": re_pattern,
-            "include_files": include_files,
+        'path': {'upload_id': upload_id, 'path': path},
+        'query': {
+            'offset': offset,
+            'length': length,
+            'decompress': decompress,
+            'ignore_mime_type': ignore_mime_type,
+            'compress': compress,
+            'glob_pattern': glob_pattern,
+            're_pattern': re_pattern,
+            'include_files': include_files,
         },
     }
 
@@ -124,7 +128,7 @@ def sync_detailed(
         re_pattern=re_pattern,
         include_files=include_files,
     )
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(

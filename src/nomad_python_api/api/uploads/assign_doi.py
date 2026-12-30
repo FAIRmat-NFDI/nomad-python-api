@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Assign a DOI to an upload.
 
 ``POST /uploads/{upload_id}/action/assign-doi``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.assign_doi",
-    method="POST",
-    path="/uploads/{upload_id}/action/assign-doi",
-    summary="Assign a DOI to an upload",
+    key='uploads.assign_doi',
+    method='POST',
+    path='/uploads/{upload_id}/action/assign-doi',
+    summary='Assign a DOI to an upload',
     status=200,
-    scopes=frozenset({"uploads:assign_doi"}),
+    scopes=frozenset({'uploads:assign_doi'}),
     login=True,
     body=None,
     binary=False,
@@ -37,10 +41,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(upload_id: str) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}}
+    return {'path': {'upload_id': upload_id}}
 
 
-def sync_detailed(upload_id: str, *, client: Caller) -> Response[UploadProcDataResponse]:
+def sync_detailed(
+    upload_id: str, *, client: Caller
+) -> Response[UploadProcDataResponse]:
     """Assign a DOI to an upload
 
     ``POST /uploads/{upload_id}/action/assign-doi`` · scopes: uploads:assign_doi; login required
@@ -58,7 +64,7 @@ def sync_detailed(upload_id: str, *, client: Caller) -> Response[UploadProcDataR
         Response[UploadProcDataResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id)
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(upload_id: str, *, client: Caller) -> UploadProcDataResponse:

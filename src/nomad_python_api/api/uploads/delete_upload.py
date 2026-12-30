@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Delete an upload.
 
 ``DELETE /uploads/{upload_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.delete_upload",
-    method="DELETE",
-    path="/uploads/{upload_id}",
-    summary="Delete an upload",
+    key='uploads.delete_upload',
+    method='DELETE',
+    path='/uploads/{upload_id}',
+    summary='Delete an upload',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
     body=None,
     binary=False,
@@ -36,8 +40,13 @@ ROUTE = Route(
 )
 
 
-def _get_kwargs(upload_id: str, *, wait_for_processing: bool | None = None) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}, "query": {"wait_for_processing": wait_for_processing}}
+def _get_kwargs(
+    upload_id: str, *, wait_for_processing: bool | None = None
+) -> dict[str, Any]:
+    return {
+        'path': {'upload_id': upload_id},
+        'query': {'wait_for_processing': wait_for_processing},
+    }
 
 
 def sync_detailed(
@@ -62,10 +71,12 @@ def sync_detailed(
         Response[UploadProcDataResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, wait_for_processing=wait_for_processing)
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(upload_id: str, *, client: Caller, wait_for_processing: bool | None = None) -> UploadProcDataResponse:
+def sync(
+    upload_id: str, *, client: Caller, wait_for_processing: bool | None = None
+) -> UploadProcDataResponse:
     """Delete an upload
 
     ``DELETE /uploads/{upload_id}`` · scopes: uploads:write; login required
@@ -84,4 +95,6 @@ def sync(upload_id: str, *, client: Caller, wait_for_processing: bool | None = N
     Returns:
         UploadProcDataResponse
     """
-    return sync_detailed(upload_id=upload_id, wait_for_processing=wait_for_processing, client=client).parsed
+    return sync_detailed(
+        upload_id=upload_id, wait_for_processing=wait_for_processing, client=client
+    ).parsed

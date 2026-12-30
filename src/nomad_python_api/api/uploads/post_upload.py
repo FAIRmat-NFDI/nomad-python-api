@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Submit a new upload.
 
 ``POST /uploads``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload",
-    method="POST",
-    path="/uploads",
-    summary="Submit a new upload",
+    key='uploads.post_upload',
+    method='POST',
+    path='/uploads',
+    summary='Submit a new upload',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
-    body="multipart",
+    body='multipart',
     binary=False,
     response=_response_type,
 )
@@ -49,17 +53,17 @@ def _get_kwargs(
     files: UploadFiles | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "local_path": local_path,
-            "example_upload_id": example_upload_id,
-            "file_name": file_name,
-            "upload_name": upload_name,
-            "embargo_length": embargo_length,
-            "publish_directly": publish_directly,
-            "auto_decompress": auto_decompress,
+        'query': {
+            'local_path': local_path,
+            'example_upload_id': example_upload_id,
+            'file_name': file_name,
+            'upload_name': upload_name,
+            'embargo_length': embargo_length,
+            'publish_directly': publish_directly,
+            'auto_decompress': auto_decompress,
         },
-        "headers": {"Upload-Token": upload_token},
-        "files": files,
+        'headers': {'Upload-Token': upload_token},
+        'files': files,
     }
 
 
@@ -114,7 +118,7 @@ def sync_detailed(
         upload_token=upload_token,
         files=files,
     )
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

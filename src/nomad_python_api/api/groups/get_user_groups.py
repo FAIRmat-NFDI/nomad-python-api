@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """List user groups.
 
 ``GET /groups``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="groups.get_user_groups",
-    method="GET",
-    path="/groups",
-    summary="List user groups",
+    key='groups.get_user_groups',
+    method='GET',
+    path='/groups',
+    summary='List user groups',
     status=200,
-    scopes=frozenset({"groups:read"}),
+    scopes=frozenset({'groups:read'}),
     login=False,
     body=None,
     binary=False,
@@ -50,16 +54,16 @@ def _get_kwargs(
     page_offset: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "group_id": group_id,
-            "user_id": user_id,
-            "search_terms": search_terms,
-            "page_size": page_size,
-            "order_by": order_by,
-            "order": order,
-            "page_after_value": page_after_value,
-            "page": page,
-            "page_offset": page_offset,
+        'query': {
+            'group_id': group_id,
+            'user_id': user_id,
+            'search_terms': search_terms,
+            'page_size': page_size,
+            'order_by': order_by,
+            'order': order,
+            'page_after_value': page_after_value,
+            'page': page,
+            'page_offset': page_offset,
         }
     }
 
@@ -118,7 +122,7 @@ def sync_detailed(
         page=page,
         page_offset=page_offset,
     )
-    return cast("Response[UserGroupResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UserGroupResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

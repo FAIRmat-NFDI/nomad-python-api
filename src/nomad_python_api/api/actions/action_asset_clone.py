@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Clone an action asset into a new staged asset.
 
 ``POST /actions/assets/{filename}/clone``
@@ -23,24 +27,26 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="actions.action_asset_clone",
-    method="POST",
-    path="/actions/assets/{filename}/clone",
-    summary="Clone an action asset into a new staged asset",
+    key='actions.action_asset_clone',
+    method='POST',
+    path='/actions/assets/{filename}/clone',
+    summary='Clone an action asset into a new staged asset',
     status=200,
-    scopes=frozenset({"actions:run"}),
+    scopes=frozenset({'actions:run'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(filename: str, *, body: ActionAssetCloneRequest) -> dict[str, Any]:
-    return {"path": {"filename": filename}, "body": body}
+    return {'path': {'filename': filename}, 'body': body}
 
 
-def sync_detailed(filename: str, *, client: Caller, body: ActionAssetCloneRequest) -> Response[ActionAssetUploadResult]:
+def sync_detailed(
+    filename: str, *, client: Caller, body: ActionAssetCloneRequest
+) -> Response[ActionAssetUploadResult]:
     """Clone an action asset into a new staged asset
 
     ``POST /actions/assets/{filename}/clone`` · scopes: actions:run; login required
@@ -57,10 +63,12 @@ def sync_detailed(filename: str, *, client: Caller, body: ActionAssetCloneReques
         Response[ActionAssetUploadResult]
     """
     kwargs = _get_kwargs(filename=filename, body=body)
-    return cast("Response[ActionAssetUploadResult]", client.call(ROUTE, **kwargs))
+    return cast('Response[ActionAssetUploadResult]', client.call(ROUTE, **kwargs))
 
 
-def sync(filename: str, *, client: Caller, body: ActionAssetCloneRequest) -> ActionAssetUploadResult:
+def sync(
+    filename: str, *, client: Caller, body: ActionAssetCloneRequest
+) -> ActionAssetUploadResult:
     """Clone an action asset into a new staged asset
 
     ``POST /actions/assets/{filename}/clone`` · scopes: actions:run; login required

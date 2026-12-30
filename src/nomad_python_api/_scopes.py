@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """NOMAD's permission scopes, used to check an operation before it is sent.
 
 ``Scope`` is NOMAD's own enum (``nomad.auth.scopes``), re-exported rather than copied, so the package
@@ -17,12 +21,12 @@ from collections.abc import Iterable
 
 from nomad.auth.scopes import Scope
 
-__all__ = ["Scope", "as_scopes", "scope_names"]
+__all__ = ['Scope', 'as_scopes', 'scope_names']
 
 
 def scope_names(scopes: Iterable[Scope]) -> str:
     """Scopes as a sorted, comma-separated list for messages, e.g. ``"uploads:read, uploads:write"``."""
-    return ", ".join(sorted(scope.value for scope in scopes))
+    return ', '.join(sorted(scope.value for scope in scopes))
 
 
 _BY_VALUE: dict[str, Scope] = {scope.value: scope for scope in Scope}

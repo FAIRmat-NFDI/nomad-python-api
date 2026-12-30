@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Start a tool.
 
 ``POST /north/{name}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="north.start_tool",
-    method="POST",
-    path="/north/{name}",
-    summary="Start a tool",
+    key='north.start_tool',
+    method='POST',
+    path='/north/{name}',
+    summary='Start a tool',
     status=200,
-    scopes=frozenset({"north:run"}),
+    scopes=frozenset({'north:run'}),
     login=True,
     body=None,
     binary=False,
@@ -37,10 +41,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(name: str, *, upload_id: str | None = None) -> dict[str, Any]:
-    return {"path": {"name": name}, "query": {"upload_id": upload_id}}
+    return {'path': {'name': name}, 'query': {'upload_id': upload_id}}
 
 
-def sync_detailed(name: str, *, client: Caller, upload_id: str | None = None) -> Response[ToolResponseModel]:
+def sync_detailed(
+    name: str, *, client: Caller, upload_id: str | None = None
+) -> Response[ToolResponseModel]:
     """Start a tool
 
     ``POST /north/{name}`` · scopes: north:run; login required
@@ -57,10 +63,12 @@ def sync_detailed(name: str, *, client: Caller, upload_id: str | None = None) ->
         Response[ToolResponseModel]
     """
     kwargs = _get_kwargs(name=name, upload_id=upload_id)
-    return cast("Response[ToolResponseModel]", client.call(ROUTE, **kwargs))
+    return cast('Response[ToolResponseModel]', client.call(ROUTE, **kwargs))
 
 
-def sync(name: str, *, client: Caller, upload_id: str | None = None) -> ToolResponseModel:
+def sync(
+    name: str, *, client: Caller, upload_id: str | None = None
+) -> ToolResponseModel:
     """Start a tool
 
     ``POST /north/{name}`` · scopes: north:run; login required

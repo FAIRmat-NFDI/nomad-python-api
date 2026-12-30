@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Update user group.
 
 ``POST /groups/{group_id}/edit``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="groups.update_user_group",
-    method="POST",
-    path="/groups/{group_id}/edit",
-    summary="Update user group",
+    key='groups.update_user_group',
+    method='POST',
+    path='/groups/{group_id}/edit',
+    summary='Update user group',
     status=200,
-    scopes=frozenset({"groups:write"}),
+    scopes=frozenset({'groups:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     max_response_bytes=16777216,
     response=_response_type,
@@ -38,10 +42,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(group_id: str, *, body: UserGroupEdit) -> dict[str, Any]:
-    return {"path": {"group_id": group_id}, "body": body}
+    return {'path': {'group_id': group_id}, 'body': body}
 
 
-def sync_detailed(group_id: str, *, client: Caller, body: UserGroupEdit) -> Response[UserGroup]:
+def sync_detailed(
+    group_id: str, *, client: Caller, body: UserGroupEdit
+) -> Response[UserGroup]:
     """Update user group
 
     ``POST /groups/{group_id}/edit`` · scopes: groups:write; login required
@@ -58,7 +64,7 @@ def sync_detailed(group_id: str, *, client: Caller, body: UserGroupEdit) -> Resp
         Response[UserGroup]
     """
     kwargs = _get_kwargs(group_id=group_id, body=body)
-    return cast("Response[UserGroup]", client.call(ROUTE, **kwargs))
+    return cast('Response[UserGroup]', client.call(ROUTE, **kwargs))
 
 
 def sync(group_id: str, *, client: Caller, body: UserGroupEdit) -> UserGroup:

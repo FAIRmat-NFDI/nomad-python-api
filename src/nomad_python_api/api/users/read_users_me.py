@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get your account data.
 
 ``GET /users/me``
@@ -20,12 +24,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="users.read_users_me",
-    method="GET",
-    path="/users/me",
-    summary="Get your account data",
+    key='users.read_users_me',
+    method='GET',
+    path='/users/me',
+    summary='Get your account data',
     status=200,
-    scopes=frozenset({"users:read"}),
+    scopes=frozenset({'users:read'}),
     login=True,
     body=None,
     binary=False,

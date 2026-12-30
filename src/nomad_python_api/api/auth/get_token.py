@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get an OIDC token response.
 
 ``POST /auth/token``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="auth.get_token",
-    method="POST",
-    path="/auth/token",
-    summary="Get an OIDC token response",
+    key='auth.get_token',
+    method='POST',
+    path='/auth/token',
+    summary='Get an OIDC token response',
     status=200,
     scopes=None,
     login=False,
-    body="form",
+    body='form',
     binary=False,
     response=_response_type,
 )
@@ -46,13 +50,13 @@ def _get_kwargs(
     client_secret: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "body": {
-            "grant_type": grant_type,
-            "username": username,
-            "password": password,
-            "scope": scope,
-            "client_id": client_id,
-            "client_secret": client_secret,
+        'body': {
+            'grant_type': grant_type,
+            'username': username,
+            'password': password,
+            'scope': scope,
+            'client_id': client_id,
+            'client_secret': client_secret,
         }
     }
 
@@ -96,7 +100,7 @@ def sync_detailed(
         client_id=client_id,
         client_secret=client_secret,
     )
-    return cast("Response[OIDCToken]", client.call(ROUTE, **kwargs))
+    return cast('Response[OIDCToken]', client.call(ROUTE, **kwargs))
 
 
 def sync(

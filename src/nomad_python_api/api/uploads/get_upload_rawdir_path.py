@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the metadata for the raw file or folder located at the specified path in the specified upload.
 
 ``GET /uploads/{upload_id}/rawdir/{path}``
@@ -23,16 +27,16 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.get_upload_rawdir_path",
-    method="GET",
-    path="/uploads/{upload_id}/rawdir/{path}",
-    summary="Get the metadata for the raw file or folder located at the specified path in the specified upload",
+    key='uploads.get_upload_rawdir_path',
+    method='GET',
+    path='/uploads/{upload_id}/rawdir/{path}',
+    summary='Get the metadata for the raw file or folder located at the specified path in the specified upload',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=False,
     body=None,
     binary=False,
-    file_path_params=frozenset({"path"}),
+    file_path_params=frozenset({'path'}),
     max_response_bytes=16777216,
     response=_response_type,
 )
@@ -49,13 +53,13 @@ def _get_kwargs(
     page_offset: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"upload_id": upload_id, "path": path},
-        "query": {
-            "include_entry_info": include_entry_info,
-            "page_size": page_size,
-            "page_after_value": page_after_value,
-            "page": page,
-            "page_offset": page_offset,
+        'path': {'upload_id': upload_id, 'path': path},
+        'query': {
+            'include_entry_info': include_entry_info,
+            'page_size': page_size,
+            'page_after_value': page_after_value,
+            'page': page,
+            'page_offset': page_offset,
         },
     }
 
@@ -110,7 +114,7 @@ def sync_detailed(
         page=page,
         page_offset=page_offset,
     )
-    return cast("Response[RawDirResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[RawDirResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

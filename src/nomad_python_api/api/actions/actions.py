@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """List actions of the authenticated user (paginated).
 
 ``GET /actions``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="actions.actions",
-    method="GET",
-    path="/actions",
-    summary="List actions of the authenticated user (paginated)",
+    key='actions.actions',
+    method='GET',
+    path='/actions',
+    summary='List actions of the authenticated user (paginated)',
     status=200,
-    scopes=frozenset({"actions:read"}),
+    scopes=frozenset({'actions:read'}),
     login=True,
     body=None,
     binary=False,
@@ -38,13 +42,20 @@ ROUTE = Route(
 
 
 def _get_kwargs(
-    *, page_size: int | None = None, cursor: str | None = None, upload_id: str | None = None
+    *,
+    page_size: int | None = None,
+    cursor: str | None = None,
+    upload_id: str | None = None,
 ) -> dict[str, Any]:
-    return {"query": {"page_size": page_size, "cursor": cursor, "upload_id": upload_id}}
+    return {'query': {'page_size': page_size, 'cursor': cursor, 'upload_id': upload_id}}
 
 
 def sync_detailed(
-    *, client: Caller, page_size: int | None = None, cursor: str | None = None, upload_id: str | None = None
+    *,
+    client: Caller,
+    page_size: int | None = None,
+    cursor: str | None = None,
+    upload_id: str | None = None,
 ) -> Response[ActionRecordPage]:
     """List actions of the authenticated user (paginated)
 
@@ -68,11 +79,15 @@ def sync_detailed(
         Response[ActionRecordPage]
     """
     kwargs = _get_kwargs(page_size=page_size, cursor=cursor, upload_id=upload_id)
-    return cast("Response[ActionRecordPage]", client.call(ROUTE, **kwargs))
+    return cast('Response[ActionRecordPage]', client.call(ROUTE, **kwargs))
 
 
 def sync(
-    *, client: Caller, page_size: int | None = None, cursor: str | None = None, upload_id: str | None = None
+    *,
+    client: Caller,
+    page_size: int | None = None,
+    cursor: str | None = None,
+    upload_id: str | None = None,
 ) -> ActionRecordPage:
     """List actions of the authenticated user (paginated)
 
@@ -95,4 +110,6 @@ def sync(
     Returns:
         ActionRecordPage
     """
-    return sync_detailed(page_size=page_size, cursor=cursor, upload_id=upload_id, client=client).parsed
+    return sync_detailed(
+        page_size=page_size, cursor=cursor, upload_id=upload_id, client=client
+    ).parsed

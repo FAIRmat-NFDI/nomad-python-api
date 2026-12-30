@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Downloads the published upload .zip file with all the raw files of the upload.
 
 ``GET /uploads/{upload_id}/raw``
@@ -14,12 +18,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="uploads.get_upload_raw",
-    method="GET",
-    path="/uploads/{upload_id}/raw",
-    summary="Downloads the published upload .zip file with all the raw files of the upload",
+    key='uploads.get_upload_raw',
+    method='GET',
+    path='/uploads/{upload_id}/raw',
+    summary='Downloads the published upload .zip file with all the raw files of the upload',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=False,
     body=None,
     binary=True,
@@ -27,10 +31,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(upload_id: str) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}}
+    return {'path': {'upload_id': upload_id}}
 
 
-def sync_detailed(upload_id: str, *, client: Caller, sink: Callable[[bytes], object]) -> Response[int]:
+def sync_detailed(
+    upload_id: str, *, client: Caller, sink: Callable[[bytes], object]
+) -> Response[int]:
     """Downloads the published upload .zip file with all the raw files of the upload
 
     ``GET /uploads/{upload_id}/raw`` · scopes: uploads:read
@@ -53,7 +59,7 @@ def sync_detailed(upload_id: str, *, client: Caller, sink: Callable[[bytes], obj
         Response[int]
     """
     kwargs = _get_kwargs(upload_id=upload_id)
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(upload_id: str, *, client: Caller, sink: Callable[[bytes], object]) -> int:

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Rotate a personal access token.
 
 ``POST /auth/pats/{pat_id}/rotate``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="auth.rotate_pat_endpoint",
-    method="POST",
-    path="/auth/pats/{pat_id}/rotate",
-    summary="Rotate a personal access token",
+    key='auth.rotate_pat_endpoint',
+    method='POST',
+    path='/auth/pats/{pat_id}/rotate',
+    summary='Rotate a personal access token',
     status=200,
-    scopes=frozenset({"tokens:create", "tokens:delete"}),
+    scopes=frozenset({'tokens:create', 'tokens:delete'}),
     login=True,
     body=None,
     binary=False,
@@ -37,7 +41,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(pat_id: str) -> dict[str, Any]:
-    return {"path": {"pat_id": pat_id}}
+    return {'path': {'pat_id': pat_id}}
 
 
 def sync_detailed(pat_id: str, *, client: Caller) -> Response[PATCreationResponse]:
@@ -58,7 +62,7 @@ def sync_detailed(pat_id: str, *, client: Caller) -> Response[PATCreationRespons
         Response[PATCreationResponse]
     """
     kwargs = _get_kwargs(pat_id=pat_id)
-    return cast("Response[PATCreationResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[PATCreationResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(pat_id: str, *, client: Caller) -> PATCreationResponse:

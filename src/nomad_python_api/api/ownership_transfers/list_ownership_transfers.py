@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """List transfer resources for the current user.
 
 ``GET /ownership-transfers``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="ownership_transfers.list_ownership_transfers",
-    method="GET",
-    path="/ownership-transfers",
-    summary="List transfer resources for the current user",
+    key='ownership_transfers.list_ownership_transfers',
+    method='GET',
+    path='/ownership-transfers',
+    summary='List transfer resources for the current user',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=True,
     body=None,
     binary=False,
@@ -39,20 +43,25 @@ ROUTE = Route(
 
 def _get_kwargs(
     *,
-    direction: Literal["incoming", "outgoing", "all"] | None = None,
+    direction: Literal['incoming', 'outgoing', 'all'] | None = None,
     resource_type: str | None = None,
     resource_id: str | None = None,
     state: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {"direction": direction, "resource_type": resource_type, "resource_id": resource_id, "state": state}
+        'query': {
+            'direction': direction,
+            'resource_type': resource_type,
+            'resource_id': resource_id,
+            'state': state,
+        }
     }
 
 
 def sync_detailed(
     *,
     client: Caller,
-    direction: Literal["incoming", "outgoing", "all"] | None = None,
+    direction: Literal['incoming', 'outgoing', 'all'] | None = None,
     resource_type: str | None = None,
     resource_id: str | None = None,
     state: str | None = None,
@@ -74,14 +83,19 @@ def sync_detailed(
     Returns:
         Response[OwnershipTransferResponse]
     """
-    kwargs = _get_kwargs(direction=direction, resource_type=resource_type, resource_id=resource_id, state=state)
-    return cast("Response[OwnershipTransferResponse]", client.call(ROUTE, **kwargs))
+    kwargs = _get_kwargs(
+        direction=direction,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        state=state,
+    )
+    return cast('Response[OwnershipTransferResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(
     *,
     client: Caller,
-    direction: Literal["incoming", "outgoing", "all"] | None = None,
+    direction: Literal['incoming', 'outgoing', 'all'] | None = None,
     resource_type: str | None = None,
     resource_id: str | None = None,
     state: str | None = None,
@@ -104,5 +118,9 @@ def sync(
         OwnershipTransferResponse
     """
     return sync_detailed(
-        direction=direction, resource_type=resource_type, resource_id=resource_id, state=state, client=client
+        direction=direction,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        state=state,
+        client=client,
     ).parsed

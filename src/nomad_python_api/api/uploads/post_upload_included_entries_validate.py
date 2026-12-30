@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Validate the included entries query.
 
 ``POST /uploads/{upload_id}/included-entries/validate``
@@ -23,22 +27,24 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_included_entries_validate",
-    method="POST",
-    path="/uploads/{upload_id}/included-entries/validate",
-    summary="Validate the included entries query",
+    key='uploads.post_upload_included_entries_validate',
+    method='POST',
+    path='/uploads/{upload_id}/included-entries/validate',
+    summary='Validate the included entries query',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     max_response_bytes=16777216,
     response=_response_type,
 )
 
 
-def _get_kwargs(upload_id: str, *, body: IncludedEntriesValidateRequest) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}, "body": body}
+def _get_kwargs(
+    upload_id: str, *, body: IncludedEntriesValidateRequest
+) -> dict[str, Any]:
+    return {'path': {'upload_id': upload_id}, 'body': body}
 
 
 def sync_detailed(
@@ -62,10 +68,12 @@ def sync_detailed(
         Response[ExtraEntriesValidateResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, body=body)
-    return cast("Response[ExtraEntriesValidateResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[ExtraEntriesValidateResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(upload_id: str, *, client: Caller, body: IncludedEntriesValidateRequest) -> ExtraEntriesValidateResponse:
+def sync(
+    upload_id: str, *, client: Caller, body: IncludedEntriesValidateRequest
+) -> ExtraEntriesValidateResponse:
     """Validate the included entries query
 
     ``POST /uploads/{upload_id}/included-entries/validate`` · scopes: uploads:write; login required

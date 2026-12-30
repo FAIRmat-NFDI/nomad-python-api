@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get example commands for shell based uploads.
 
 ``GET /uploads/command-examples``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.get_command_examples",
-    method="GET",
-    path="/uploads/command-examples",
-    summary="Get example commands for shell based uploads",
+    key='uploads.get_command_examples',
+    method='GET',
+    path='/uploads/command-examples',
+    summary='Get example commands for shell based uploads',
     status=200,
-    scopes=frozenset({"tokens:create"}),
+    scopes=frozenset({'tokens:create'}),
     login=True,
     body=None,
     binary=False,
@@ -55,7 +59,7 @@ def sync_detailed(*, client: Caller) -> Response[UploadCommandExamplesResponse]:
         Response[UploadCommandExamplesResponse]
     """
     kwargs = _get_kwargs()
-    return cast("Response[UploadCommandExamplesResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadCommandExamplesResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller) -> UploadCommandExamplesResponse:

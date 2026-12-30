@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Create a personal access token.
 
 ``POST /auth/pats``
@@ -23,24 +27,26 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="auth.create_pat_endpoint",
-    method="POST",
-    path="/auth/pats",
-    summary="Create a personal access token",
+    key='auth.create_pat_endpoint',
+    method='POST',
+    path='/auth/pats',
+    summary='Create a personal access token',
     status=201,
-    scopes=frozenset({"tokens:create"}),
+    scopes=frozenset({'tokens:create'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(*, body: PATCreateRequest) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
-def sync_detailed(*, client: Caller, body: PATCreateRequest) -> Response[PATCreationResponse]:
+def sync_detailed(
+    *, client: Caller, body: PATCreateRequest
+) -> Response[PATCreationResponse]:
     """Create a personal access token
 
     ``POST /auth/pats`` · scopes: tokens:create; login required
@@ -58,7 +64,7 @@ def sync_detailed(*, client: Caller, body: PATCreateRequest) -> Response[PATCrea
         Response[PATCreationResponse]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[PATCreationResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[PATCreationResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: PATCreateRequest) -> PATCreationResponse:

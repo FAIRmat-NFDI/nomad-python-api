@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Build and retrieve an atomistic structure file from data within an entry.
 
 ``GET /systems/{entry_id}``
@@ -14,12 +18,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="systems.get_entry_raw_file",
-    method="GET",
-    path="/systems/{entry_id}",
-    summary="Build and retrieve an atomistic structure file from data within an entry",
+    key='systems.get_entry_raw_file',
+    method='GET',
+    path='/systems/{entry_id}',
+    summary='Build and retrieve an atomistic structure file from data within an entry',
     status=200,
-    scopes=frozenset({"systems:read"}),
+    scopes=frozenset({'systems:read'}),
     login=False,
     body=None,
     binary=True,
@@ -30,10 +34,13 @@ def _get_kwargs(
     entry_id: str,
     *,
     path: str,
-    format: Literal["cif", "xyz", "pdb"] | None = None,
-    wrap_mode: Literal["original", "wrap", "unwrap"] | None = None,
+    format: Literal['cif', 'xyz', 'pdb'] | None = None,
+    wrap_mode: Literal['original', 'wrap', 'unwrap'] | None = None,
 ) -> dict[str, Any]:
-    return {"path": {"entry_id": entry_id}, "query": {"path": path, "format": format, "wrap_mode": wrap_mode}}
+    return {
+        'path': {'entry_id': entry_id},
+        'query': {'path': path, 'format': format, 'wrap_mode': wrap_mode},
+    }
 
 
 def sync_detailed(
@@ -41,8 +48,8 @@ def sync_detailed(
     *,
     client: Caller,
     path: str,
-    format: Literal["cif", "xyz", "pdb"] | None = None,
-    wrap_mode: Literal["original", "wrap", "unwrap"] | None = None,
+    format: Literal['cif', 'xyz', 'pdb'] | None = None,
+    wrap_mode: Literal['original', 'wrap', 'unwrap'] | None = None,
     sink: Callable[[bytes], object],
 ) -> Response[int]:
     """Build and retrieve an atomistic structure file from data within an entry
@@ -68,8 +75,10 @@ def sync_detailed(
     Returns:
         Response[int]
     """
-    kwargs = _get_kwargs(entry_id=entry_id, path=path, format=format, wrap_mode=wrap_mode)
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    kwargs = _get_kwargs(
+        entry_id=entry_id, path=path, format=format, wrap_mode=wrap_mode
+    )
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(
@@ -77,8 +86,8 @@ def sync(
     *,
     client: Caller,
     path: str,
-    format: Literal["cif", "xyz", "pdb"] | None = None,
-    wrap_mode: Literal["original", "wrap", "unwrap"] | None = None,
+    format: Literal['cif', 'xyz', 'pdb'] | None = None,
+    wrap_mode: Literal['original', 'wrap', 'unwrap'] | None = None,
     sink: Callable[[bytes], object],
 ) -> int:
     """Build and retrieve an atomistic structure file from data within an entry
@@ -105,5 +114,10 @@ def sync(
         int
     """
     return sync_detailed(
-        entry_id=entry_id, path=path, format=format, wrap_mode=wrap_mode, client=client, sink=sink
+        entry_id=entry_id,
+        path=path,
+        format=format,
+        wrap_mode=wrap_mode,
+        client=client,
+        sink=sink,
     ).parsed

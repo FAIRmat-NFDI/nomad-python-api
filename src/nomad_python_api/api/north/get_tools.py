@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get a list of all configured tools and their current state.
 
 ``GET /north``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="north.get_tools",
-    method="GET",
-    path="/north",
-    summary="Get a list of all configured tools and their current state",
+    key='north.get_tools',
+    method='GET',
+    path='/north',
+    summary='Get a list of all configured tools and their current state',
     status=200,
-    scopes=frozenset({"north:read"}),
+    scopes=frozenset({'north:read'}),
     login=False,
     body=None,
     binary=False,
@@ -54,7 +58,7 @@ def sync_detailed(*, client: Caller) -> Response[ToolsResponseModel]:
         Response[ToolsResponseModel]
     """
     kwargs = _get_kwargs()
-    return cast("Response[ToolsResponseModel]", client.call(ROUTE, **kwargs))
+    return cast('Response[ToolsResponseModel]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller) -> ToolsResponseModel:

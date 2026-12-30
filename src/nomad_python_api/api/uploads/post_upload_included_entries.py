@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Updates the included entries query.
 
 ``POST /uploads/{upload_id}/included-entries``
@@ -23,21 +27,21 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_included_entries",
-    method="POST",
-    path="/uploads/{upload_id}/included-entries",
-    summary="Updates the included entries query",
+    key='uploads.post_upload_included_entries',
+    method='POST',
+    path='/uploads/{upload_id}/included-entries',
+    summary='Updates the included entries query',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(upload_id: str, *, body: IncludedEntriesEditRequest) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}, "body": body}
+    return {'path': {'upload_id': upload_id}, 'body': body}
 
 
 def sync_detailed(
@@ -59,10 +63,12 @@ def sync_detailed(
         Response[IncludedEntriesEditResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, body=body)
-    return cast("Response[IncludedEntriesEditResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[IncludedEntriesEditResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(upload_id: str, *, client: Caller, body: IncludedEntriesEditRequest) -> IncludedEntriesEditResponse:
+def sync(
+    upload_id: str, *, client: Caller, body: IncludedEntriesEditRequest
+) -> IncludedEntriesEditResponse:
     """Updates the included entries query
 
     ``POST /uploads/{upload_id}/included-entries`` · scopes: uploads:write; login required

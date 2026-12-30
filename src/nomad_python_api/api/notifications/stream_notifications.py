@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Stream notifications.
 
 ``GET /notifications``
@@ -14,24 +18,29 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="notifications.stream_notifications",
-    method="GET",
-    path="/notifications",
-    summary="Stream notifications",
+    key='notifications.stream_notifications',
+    method='GET',
+    path='/notifications',
+    summary='Stream notifications',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=True,
     body=None,
     binary=True,
 )
 
 
-def _get_kwargs(*, source: Literal["all", "system", "user"] | None = None) -> dict[str, Any]:
-    return {"query": {"source": source}}
+def _get_kwargs(
+    *, source: Literal['all', 'system', 'user'] | None = None
+) -> dict[str, Any]:
+    return {'query': {'source': source}}
 
 
 def sync_detailed(
-    *, client: Caller, source: Literal["all", "system", "user"] | None = None, sink: Callable[[bytes], object]
+    *,
+    client: Caller,
+    source: Literal['all', 'system', 'user'] | None = None,
+    sink: Callable[[bytes], object],
 ) -> Response[int]:
     """Stream notifications
 
@@ -57,11 +66,14 @@ def sync_detailed(
         Response[int]
     """
     kwargs = _get_kwargs(source=source)
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(
-    *, client: Caller, source: Literal["all", "system", "user"] | None = None, sink: Callable[[bytes], object]
+    *,
+    client: Caller,
+    source: Literal['all', 'system', 'user'] | None = None,
+    sink: Callable[[bytes], object],
 ) -> int:
     """Stream notifications
 

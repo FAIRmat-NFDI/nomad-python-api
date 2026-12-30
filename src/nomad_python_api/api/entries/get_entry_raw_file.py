@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the raw data of an entry by its id.
 
 ``GET /entries/{entry_id}/raw/{path}``
@@ -14,25 +18,30 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="entries.get_entry_raw_file",
-    method="GET",
-    path="/entries/{entry_id}/raw/{path}",
-    summary="Get the raw data of an entry by its id",
+    key='entries.get_entry_raw_file',
+    method='GET',
+    path='/entries/{entry_id}/raw/{path}',
+    summary='Get the raw data of an entry by its id',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=True,
-    file_path_params=frozenset({"path"}),
+    file_path_params=frozenset({'path'}),
 )
 
 
 def _get_kwargs(
-    entry_id: str, path: str, *, offset: int | None = None, length: int | None = None, decompress: bool | None = None
+    entry_id: str,
+    path: str,
+    *,
+    offset: int | None = None,
+    length: int | None = None,
+    decompress: bool | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"entry_id": entry_id, "path": path},
-        "query": {"offset": offset, "length": length, "decompress": decompress},
+        'path': {'entry_id': entry_id, 'path': path},
+        'query': {'offset': offset, 'length': length, 'decompress': decompress},
     }
 
 
@@ -69,8 +78,14 @@ def sync_detailed(
     Returns:
         Response[int]
     """
-    kwargs = _get_kwargs(entry_id=entry_id, path=path, offset=offset, length=length, decompress=decompress)
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    kwargs = _get_kwargs(
+        entry_id=entry_id,
+        path=path,
+        offset=offset,
+        length=length,
+        decompress=decompress,
+    )
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(
@@ -107,5 +122,11 @@ def sync(
         int
     """
     return sync_detailed(
-        entry_id=entry_id, path=path, offset=offset, length=length, decompress=decompress, client=client, sink=sink
+        entry_id=entry_id,
+        path=path,
+        offset=offset,
+        length=length,
+        decompress=decompress,
+        client=client,
+        sink=sink,
     ).parsed

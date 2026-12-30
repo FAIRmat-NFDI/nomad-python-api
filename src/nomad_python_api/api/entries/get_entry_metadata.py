@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the metadata of an entry by its id.
 
 ``GET /entries/{entry_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="entries.get_entry_metadata",
-    method="GET",
-    path="/entries/{entry_id}",
-    summary="Get the metadata of an entry by its id",
+    key='entries.get_entry_metadata',
+    method='GET',
+    path='/entries/{entry_id}',
+    summary='Get the metadata of an entry by its id',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=False,
@@ -36,12 +40,21 @@ ROUTE = Route(
 )
 
 
-def _get_kwargs(entry_id: str, *, include: list[str] | None = None, exclude: list[str] | None = None) -> dict[str, Any]:
-    return {"path": {"entry_id": entry_id}, "query": {"include": include, "exclude": exclude}}
+def _get_kwargs(
+    entry_id: str, *, include: list[str] | None = None, exclude: list[str] | None = None
+) -> dict[str, Any]:
+    return {
+        'path': {'entry_id': entry_id},
+        'query': {'include': include, 'exclude': exclude},
+    }
 
 
 def sync_detailed(
-    entry_id: str, *, client: Caller, include: list[str] | None = None, exclude: list[str] | None = None
+    entry_id: str,
+    *,
+    client: Caller,
+    include: list[str] | None = None,
+    exclude: list[str] | None = None,
 ) -> Response[EntryMetadataResponse]:
     """Get the metadata of an entry by its id
 
@@ -64,11 +77,15 @@ def sync_detailed(
         Response[EntryMetadataResponse]
     """
     kwargs = _get_kwargs(entry_id=entry_id, include=include, exclude=exclude)
-    return cast("Response[EntryMetadataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntryMetadataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(
-    entry_id: str, *, client: Caller, include: list[str] | None = None, exclude: list[str] | None = None
+    entry_id: str,
+    *,
+    client: Caller,
+    include: list[str] | None = None,
+    exclude: list[str] | None = None,
 ) -> EntryMetadataResponse:
     """Get the metadata of an entry by its id
 
@@ -90,4 +107,6 @@ def sync(
     Returns:
         EntryMetadataResponse
     """
-    return sync_detailed(entry_id=entry_id, include=include, exclude=exclude, client=client).parsed
+    return sync_detailed(
+        entry_id=entry_id, include=include, exclude=exclude, client=client
+    ).parsed

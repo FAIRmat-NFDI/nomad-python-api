@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Delete user group.
 
 ``DELETE /groups/{group_id}``
@@ -13,12 +17,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="groups.delete_user_group",
-    method="DELETE",
-    path="/groups/{group_id}",
-    summary="Delete user group",
+    key='groups.delete_user_group',
+    method='DELETE',
+    path='/groups/{group_id}',
+    summary='Delete user group',
     status=204,
-    scopes=frozenset({"groups:delete"}),
+    scopes=frozenset({'groups:delete'}),
     login=True,
     body=None,
     binary=False,
@@ -26,7 +30,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(group_id: str) -> dict[str, Any]:
-    return {"path": {"group_id": group_id}}
+    return {'path': {'group_id': group_id}}
 
 
 def sync_detailed(group_id: str, *, client: Caller) -> Response[None]:
@@ -45,7 +49,7 @@ def sync_detailed(group_id: str, *, client: Caller) -> Response[None]:
         Response[None]
     """
     kwargs = _get_kwargs(group_id=group_id)
-    return cast("Response[None]", client.call(ROUTE, **kwargs))
+    return cast('Response[None]', client.call(ROUTE, **kwargs))
 
 
 def sync(group_id: str, *, client: Caller) -> None:

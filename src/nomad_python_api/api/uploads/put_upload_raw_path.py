@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Upload a raw file to the specified path (directory) in the specified upload.
 
 ``PUT /uploads/{upload_id}/raw/{path}``
@@ -23,16 +27,16 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.put_upload_raw_path",
-    method="PUT",
-    path="/uploads/{upload_id}/raw/{path}",
-    summary="Upload a raw file to the specified path (directory) in the specified upload",
+    key='uploads.put_upload_raw_path',
+    method='PUT',
+    path='/uploads/{upload_id}/raw/{path}',
+    summary='Upload a raw file to the specified path (directory) in the specified upload',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
-    body="multipart",
+    body='multipart',
     binary=False,
-    file_path_params=frozenset({"path"}),
+    file_path_params=frozenset({'path'}),
     response=_response_type,
 )
 
@@ -55,21 +59,21 @@ def _get_kwargs(
     files: UploadFiles | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"upload_id": upload_id, "path": path},
-        "query": {
-            "local_path": local_path,
-            "file_name": file_name,
-            "overwrite_if_exists": overwrite_if_exists,
-            "copy_or_move": copy_or_move,
-            "copy_or_move_source_path": copy_or_move_source_path,
-            "wait_for_processing": wait_for_processing,
-            "include_archive": include_archive,
-            "entry_hash": entry_hash,
-            "auto_decompress": auto_decompress,
-            "trigger_processing": trigger_processing,
+        'path': {'upload_id': upload_id, 'path': path},
+        'query': {
+            'local_path': local_path,
+            'file_name': file_name,
+            'overwrite_if_exists': overwrite_if_exists,
+            'copy_or_move': copy_or_move,
+            'copy_or_move_source_path': copy_or_move_source_path,
+            'wait_for_processing': wait_for_processing,
+            'include_archive': include_archive,
+            'entry_hash': entry_hash,
+            'auto_decompress': auto_decompress,
+            'trigger_processing': trigger_processing,
         },
-        "headers": {"Upload-Token": upload_token},
-        "files": files,
+        'headers': {'Upload-Token': upload_token},
+        'files': files,
     }
 
 
@@ -142,7 +146,7 @@ def sync_detailed(
         upload_token=upload_token,
         files=files,
     )
-    return cast("Response[PutRawFileResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[PutRawFileResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

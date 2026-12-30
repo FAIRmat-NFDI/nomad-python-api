@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Revoke a personal access token.
 
 ``DELETE /auth/pats/{pat_id}``
@@ -13,12 +17,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="auth.revoke_pat_endpoint",
-    method="DELETE",
-    path="/auth/pats/{pat_id}",
-    summary="Revoke a personal access token",
+    key='auth.revoke_pat_endpoint',
+    method='DELETE',
+    path='/auth/pats/{pat_id}',
+    summary='Revoke a personal access token',
     status=204,
-    scopes=frozenset({"tokens:delete"}),
+    scopes=frozenset({'tokens:delete'}),
     login=True,
     body=None,
     binary=False,
@@ -26,7 +30,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(pat_id: str) -> dict[str, Any]:
-    return {"path": {"pat_id": pat_id}}
+    return {'path': {'pat_id': pat_id}}
 
 
 def sync_detailed(pat_id: str, *, client: Caller) -> Response[None]:
@@ -47,7 +51,7 @@ def sync_detailed(pat_id: str, *, client: Caller) -> Response[None]:
         Response[None]
     """
     kwargs = _get_kwargs(pat_id=pat_id)
-    return cast("Response[None]", client.call(ROUTE, **kwargs))
+    return cast('Response[None]', client.call(ROUTE, **kwargs))
 
 
 def sync(pat_id: str, *, client: Caller) -> None:

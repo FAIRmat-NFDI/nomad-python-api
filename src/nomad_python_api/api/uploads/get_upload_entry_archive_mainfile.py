@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the full archive for the given upload and mainfile path.
 
 ``GET /uploads/{upload_id}/archive/mainfile/{mainfile}``
@@ -23,23 +27,28 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.get_upload_entry_archive_mainfile",
-    method="GET",
-    path="/uploads/{upload_id}/archive/mainfile/{mainfile}",
-    summary="Get the full archive for the given upload and mainfile path",
+    key='uploads.get_upload_entry_archive_mainfile',
+    method='GET',
+    path='/uploads/{upload_id}/archive/mainfile/{mainfile}',
+    summary='Get the full archive for the given upload and mainfile path',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=False,
     body=None,
     binary=False,
-    file_path_params=frozenset({"mainfile"}),
+    file_path_params=frozenset({'mainfile'}),
     max_response_bytes=33554432,
     response=_response_type,
 )
 
 
-def _get_kwargs(upload_id: str, mainfile: str, *, mainfile_key: str | None = None) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id, "mainfile": mainfile}, "query": {"mainfile_key": mainfile_key}}
+def _get_kwargs(
+    upload_id: str, mainfile: str, *, mainfile_key: str | None = None
+) -> dict[str, Any]:
+    return {
+        'path': {'upload_id': upload_id, 'mainfile': mainfile},
+        'query': {'mainfile_key': mainfile_key},
+    }
 
 
 def sync_detailed(
@@ -64,11 +73,15 @@ def sync_detailed(
     Returns:
         Response[EntryArchiveResponse]
     """
-    kwargs = _get_kwargs(upload_id=upload_id, mainfile=mainfile, mainfile_key=mainfile_key)
-    return cast("Response[EntryArchiveResponse]", client.call(ROUTE, **kwargs))
+    kwargs = _get_kwargs(
+        upload_id=upload_id, mainfile=mainfile, mainfile_key=mainfile_key
+    )
+    return cast('Response[EntryArchiveResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(upload_id: str, mainfile: str, *, client: Caller, mainfile_key: str | None = None) -> EntryArchiveResponse:
+def sync(
+    upload_id: str, mainfile: str, *, client: Caller, mainfile_key: str | None = None
+) -> EntryArchiveResponse:
     """Get the full archive for the given upload and mainfile path
 
     ``GET /uploads/{upload_id}/archive/mainfile/{mainfile}`` · scopes: uploads:read
@@ -88,4 +101,6 @@ def sync(upload_id: str, mainfile: str, *, client: Caller, mainfile_key: str | N
     Returns:
         EntryArchiveResponse
     """
-    return sync_detailed(upload_id=upload_id, mainfile=mainfile, mainfile_key=mainfile_key, client=client).parsed
+    return sync_detailed(
+        upload_id=upload_id, mainfile=mainfile, mainfile_key=mainfile_key, client=client
+    ).parsed

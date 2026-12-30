@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Updates the metadata of the specified upload.
 
 ``POST /uploads/{upload_id}/edit``
@@ -23,27 +27,38 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_edit",
-    method="POST",
-    path="/uploads/{upload_id}/edit",
-    summary="Updates the metadata of the specified upload",
+    key='uploads.post_upload_edit',
+    method='POST',
+    path='/uploads/{upload_id}/edit',
+    summary='Updates the metadata of the specified upload',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(
-    upload_id: str, *, body: MetadataEditRequest, wait_for_processing: bool | None = None
+    upload_id: str,
+    *,
+    body: MetadataEditRequest,
+    wait_for_processing: bool | None = None,
 ) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}, "query": {"wait_for_processing": wait_for_processing}, "body": body}
+    return {
+        'path': {'upload_id': upload_id},
+        'query': {'wait_for_processing': wait_for_processing},
+        'body': body,
+    }
 
 
 def sync_detailed(
-    upload_id: str, *, client: Caller, body: MetadataEditRequest, wait_for_processing: bool | None = None
+    upload_id: str,
+    *,
+    client: Caller,
+    body: MetadataEditRequest,
+    wait_for_processing: bool | None = None,
 ) -> Response[UploadProcDataResponse]:
     """Updates the metadata of the specified upload
 
@@ -66,12 +81,18 @@ def sync_detailed(
     Returns:
         Response[UploadProcDataResponse]
     """
-    kwargs = _get_kwargs(upload_id=upload_id, body=body, wait_for_processing=wait_for_processing)
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    kwargs = _get_kwargs(
+        upload_id=upload_id, body=body, wait_for_processing=wait_for_processing
+    )
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(
-    upload_id: str, *, client: Caller, body: MetadataEditRequest, wait_for_processing: bool | None = None
+    upload_id: str,
+    *,
+    client: Caller,
+    body: MetadataEditRequest,
+    wait_for_processing: bool | None = None,
 ) -> UploadProcDataResponse:
     """Updates the metadata of the specified upload
 
@@ -94,4 +115,9 @@ def sync(
     Returns:
         UploadProcDataResponse
     """
-    return sync_detailed(upload_id=upload_id, body=body, wait_for_processing=wait_for_processing, client=client).parsed
+    return sync_detailed(
+        upload_id=upload_id,
+        body=body,
+        wait_for_processing=wait_for_processing,
+        client=client,
+    ).parsed

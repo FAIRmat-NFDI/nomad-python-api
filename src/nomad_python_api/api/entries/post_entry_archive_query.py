@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the archive for an entry by its id.
 
 ``POST /entries/{entry_id}/archive/query``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="entries.post_entry_archive_query",
-    method="POST",
-    path="/entries/{entry_id}/archive/query",
-    summary="Get the archive for an entry by its id",
+    key='entries.post_entry_archive_query',
+    method='POST',
+    path='/entries/{entry_id}/archive/query',
+    summary='Get the archive for an entry by its id',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
-    body="json",
+    body='json',
     binary=False,
     retryable=True,
     max_response_bytes=33554432,
@@ -39,10 +43,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(entry_id: str, *, body: EntryArchiveRequest) -> dict[str, Any]:
-    return {"path": {"entry_id": entry_id}, "body": body}
+    return {'path': {'entry_id': entry_id}, 'body': body}
 
 
-def sync_detailed(entry_id: str, *, client: Caller, body: EntryArchiveRequest) -> Response[EntryArchiveResponse]:
+def sync_detailed(
+    entry_id: str, *, client: Caller, body: EntryArchiveRequest
+) -> Response[EntryArchiveResponse]:
     """Get the archive for an entry by its id
 
     ``POST /entries/{entry_id}/archive/query`` · scopes: entries:read
@@ -61,10 +67,12 @@ def sync_detailed(entry_id: str, *, client: Caller, body: EntryArchiveRequest) -
         Response[EntryArchiveResponse]
     """
     kwargs = _get_kwargs(entry_id=entry_id, body=body)
-    return cast("Response[EntryArchiveResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntryArchiveResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(entry_id: str, *, client: Caller, body: EntryArchiveRequest) -> EntryArchiveResponse:
+def sync(
+    entry_id: str, *, client: Caller, body: EntryArchiveRequest
+) -> EntryArchiveResponse:
     """Get the archive for an entry by its id
 
     ``POST /entries/{entry_id}/archive/query`` · scopes: entries:read

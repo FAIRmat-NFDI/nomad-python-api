@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Retrieve metadata for a personal access token.
 
 ``GET /auth/pats/{pat_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="auth.get_pat_endpoint",
-    method="GET",
-    path="/auth/pats/{pat_id}",
-    summary="Retrieve metadata for a personal access token",
+    key='auth.get_pat_endpoint',
+    method='GET',
+    path='/auth/pats/{pat_id}',
+    summary='Retrieve metadata for a personal access token',
     status=200,
-    scopes=frozenset({"tokens:read"}),
+    scopes=frozenset({'tokens:read'}),
     login=True,
     body=None,
     binary=False,
@@ -38,7 +42,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(pat_id: str) -> dict[str, Any]:
-    return {"path": {"pat_id": pat_id}}
+    return {'path': {'pat_id': pat_id}}
 
 
 def sync_detailed(pat_id: str, *, client: Caller) -> Response[PATResponse]:
@@ -59,7 +63,7 @@ def sync_detailed(pat_id: str, *, client: Caller) -> Response[PATResponse]:
         Response[PATResponse]
     """
     kwargs = _get_kwargs(pat_id=pat_id)
-    return cast("Response[PATResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[PATResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(pat_id: str, *, client: Caller) -> PATResponse:

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """List personal access tokens.
 
 ``GET /auth/pats``
@@ -24,12 +28,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="auth.list_pat_endpoint",
-    method="GET",
-    path="/auth/pats",
-    summary="List personal access tokens",
+    key='auth.list_pat_endpoint',
+    method='GET',
+    path='/auth/pats',
+    summary='List personal access tokens',
     status=200,
-    scopes=frozenset({"tokens:read"}),
+    scopes=frozenset({'tokens:read'}),
     login=True,
     body=None,
     binary=False,
@@ -42,7 +46,7 @@ def _get_kwargs(
     *,
     search: str | None = None,
     revoked: bool | None = None,
-    state: Literal["active", "inactive"] | None = None,
+    state: Literal['active', 'inactive'] | None = None,
     created_after: datetime | None = None,
     created_before: datetime | None = None,
     last_used_after: datetime | None = None,
@@ -51,14 +55,14 @@ def _get_kwargs(
     expires_before: datetime | None = None,
     page_size: int | None = None,
     order_by: Literal[
-        "created_asc",
-        "created_desc",
-        "expires_asc",
-        "expires_desc",
-        "last_used_asc",
-        "last_used_desc",
-        "name_asc",
-        "name_desc",
+        'created_asc',
+        'created_desc',
+        'expires_asc',
+        'expires_desc',
+        'last_used_asc',
+        'last_used_desc',
+        'name_asc',
+        'name_desc',
     ]
     | None = None,
     order: Direction | None = None,
@@ -67,22 +71,22 @@ def _get_kwargs(
     page_offset: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "search": search,
-            "revoked": revoked,
-            "state": state,
-            "created_after": created_after,
-            "created_before": created_before,
-            "last_used_after": last_used_after,
-            "last_used_before": last_used_before,
-            "expires_after": expires_after,
-            "expires_before": expires_before,
-            "page_size": page_size,
-            "order_by": order_by,
-            "order": order,
-            "page_after_value": page_after_value,
-            "page": page,
-            "page_offset": page_offset,
+        'query': {
+            'search': search,
+            'revoked': revoked,
+            'state': state,
+            'created_after': created_after,
+            'created_before': created_before,
+            'last_used_after': last_used_after,
+            'last_used_before': last_used_before,
+            'expires_after': expires_after,
+            'expires_before': expires_before,
+            'page_size': page_size,
+            'order_by': order_by,
+            'order': order,
+            'page_after_value': page_after_value,
+            'page': page,
+            'page_offset': page_offset,
         }
     }
 
@@ -92,7 +96,7 @@ def sync_detailed(
     client: Caller,
     search: str | None = None,
     revoked: bool | None = None,
-    state: Literal["active", "inactive"] | None = None,
+    state: Literal['active', 'inactive'] | None = None,
     created_after: datetime | None = None,
     created_before: datetime | None = None,
     last_used_after: datetime | None = None,
@@ -101,14 +105,14 @@ def sync_detailed(
     expires_before: datetime | None = None,
     page_size: int | None = None,
     order_by: Literal[
-        "created_asc",
-        "created_desc",
-        "expires_asc",
-        "expires_desc",
-        "last_used_asc",
-        "last_used_desc",
-        "name_asc",
-        "name_desc",
+        'created_asc',
+        'created_desc',
+        'expires_asc',
+        'expires_desc',
+        'last_used_asc',
+        'last_used_desc',
+        'name_asc',
+        'name_desc',
     ]
     | None = None,
     order: Direction | None = None,
@@ -169,7 +173,7 @@ def sync_detailed(
         page=page,
         page_offset=page_offset,
     )
-    return cast("Response[PATQueryResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[PATQueryResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(
@@ -177,7 +181,7 @@ def sync(
     client: Caller,
     search: str | None = None,
     revoked: bool | None = None,
-    state: Literal["active", "inactive"] | None = None,
+    state: Literal['active', 'inactive'] | None = None,
     created_after: datetime | None = None,
     created_before: datetime | None = None,
     last_used_after: datetime | None = None,
@@ -186,14 +190,14 @@ def sync(
     expires_before: datetime | None = None,
     page_size: int | None = None,
     order_by: Literal[
-        "created_asc",
-        "created_desc",
-        "expires_asc",
-        "expires_desc",
-        "last_used_asc",
-        "last_used_desc",
-        "name_asc",
-        "name_desc",
+        'created_asc',
+        'created_desc',
+        'expires_asc',
+        'expires_desc',
+        'last_used_asc',
+        'last_used_desc',
+        'name_asc',
+        'name_desc',
     ]
     | None = None,
     order: Direction | None = None,

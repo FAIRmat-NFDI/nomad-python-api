@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Search and filter search quantities.
 
 ``POST /apps/search-quantities``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="apps.get_entry_point_search_quantities",
-    method="POST",
-    path="/apps/search-quantities",
-    summary="Search and filter search quantities",
+    key='apps.get_entry_point_search_quantities',
+    method='POST',
+    path='/apps/search-quantities',
+    summary='Search and filter search quantities',
     status=200,
-    scopes=frozenset({"apps:read"}),
+    scopes=frozenset({'apps:read'}),
     login=False,
-    body="json",
+    body='json',
     binary=False,
     retryable=True,
     max_response_bytes=67108864,
@@ -39,10 +43,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, body: SearchQuantityRequest) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
-def sync_detailed(*, client: Caller, body: SearchQuantityRequest) -> Response[list[SearchQuantity]]:
+def sync_detailed(
+    *, client: Caller, body: SearchQuantityRequest
+) -> Response[list[SearchQuantity]]:
     """Search and filter search quantities
 
     ``POST /apps/search-quantities`` · scopes: apps:read
@@ -60,7 +66,7 @@ def sync_detailed(*, client: Caller, body: SearchQuantityRequest) -> Response[li
         Response[list[SearchQuantity]]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[list[SearchQuantity]]", client.call(ROUTE, **kwargs))
+    return cast('Response[list[SearchQuantity]]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: SearchQuantityRequest) -> list[SearchQuantity]:

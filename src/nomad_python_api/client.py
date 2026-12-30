@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """``NomadClient``: one NOMAD deployment, one credential, and the rules every call follows.
 
 The client is the ``Caller`` that the generated REST functions receive: it turns a ``Route``
@@ -43,7 +47,7 @@ from .errors import (
 )
 from .types import Response, UploadFiles
 
-URL_VARIABLE = "NOMAD_URL"
+URL_VARIABLE = 'NOMAD_URL'
 
 
 class NomadClient:
@@ -74,7 +78,7 @@ class NomadClient:
         TypeError, ValueError: for an invalid URL, token, or setting, before any request.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 (keyword-only settings, documented one by one)
         self,
         url: str | None = None,
         *,
@@ -88,7 +92,7 @@ class NomadClient:
         http_client: httpx.Client | None = None,
     ) -> None:
         self._pipeline = RequestPipeline(
-            endpoint=url or os.environ.get(URL_VARIABLE) or "prod",
+            endpoint=url or os.environ.get(URL_VARIABLE) or 'prod',
             token=credential,
             enforced_scopes=enforced_scopes,
             ca_bundle=ca_bundle,
@@ -109,7 +113,7 @@ class NomadClient:
         """The local scope policy, or ``None`` for no local limit."""
         return self._pipeline.enforced_scopes
 
-    def call(
+    def call(  # noqa: PLR0913 (one keyword per part of a request, as Caller.call)
         self,
         route: Route,
         *,
@@ -130,9 +134,13 @@ class NomadClient:
             WriteOutcomeUnknownError: a write may or may not have taken effect.
         """
         if route.binary and sink is None:
-            raise TypeError(f"{route.key} returns binary data: pass sink=<callable taking bytes>.")
+            raise TypeError(
+                f'{route.key} returns binary data: pass sink=<callable taking bytes>.'
+            )
         if self.enforced_scopes is not None and not route.scopes:
-            raise ScopeNotAllowedError(route.key, frozenset())  # NOMAD declares no scope: fail closed
+            raise ScopeNotAllowedError(
+                route.key, frozenset()
+            )  # NOMAD declares no scope: fail closed
         operation = Operation(
             OperationInfo(route.key, route.summary, as_scopes(route.scopes or ())),
             route.method,
@@ -142,9 +150,16 @@ class NomadClient:
             file_path_parameters=route.file_path_params,
         )
         request: dict[str, Any] = {
-            "path_parameters": {key: str(_plain(value)) for key, value in (path or {}).items()},
-            "query": httpx.QueryParams({k: _plain(v) for k, v in (query or {}).items() if v is not None}) or None,
-            "headers": {k: str(_plain(v)) for k, v in (headers or {}).items() if v is not None},
+            'path_parameters': {
+                key: str(_plain(value)) for key, value in (path or {}).items()
+            },
+            'query': httpx.QueryParams(
+                {k: _plain(v) for k, v in (query or {}).items() if v is not None}
+            )
+            or None,
+            'headers': {
+                k: str(_plain(v)) for k, v in (headers or {}).items() if v is not None
+            },
             **_body(route, body, files),
         }
         failure: NomadError
@@ -152,10 +167,19 @@ class NomadClient:
             if route.binary:
                 assert sink is not None
                 reply = self._pipeline.stream_detailed(operation, sink=sink, **request)
-                return Response(HTTPStatus(reply.status_code), b"", reply.headers, reply.value)
+                return Response(
+                    HTTPStatus(reply.status_code), b'', reply.headers, reply.value
+                )
             limit = route.max_response_bytes or MAX_RESPONSE_BYTES
-            reply = self._pipeline.send_detailed(operation, max_response_bytes=limit, **request)
-            return Response(HTTPStatus(reply.status_code), reply.content, reply.headers, route.parse(reply.value))
+            reply = self._pipeline.send_detailed(
+                operation, max_response_bytes=limit, **request
+            )
+            return Response(
+                HTTPStatus(reply.status_code),
+                reply.content,
+                reply.headers,
+                route.parse(reply.value),
+            )
         except PoolTimeoutError:
             raise  # never sent
         except (TransportError, InvalidResponseError):
@@ -163,7 +187,9 @@ class NomadClient:
                 raise
             failure = WriteOutcomeUnknownError(route.key)
         except HttpResponseError as error:
-            if not (route.is_write and error.status_code >= 500):
+            if not (
+                route.is_write and error.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR
+            ):
                 raise
             failure = WriteOutcomeUnknownError(route.key, error.status_code)
         raise failure  # outside the handler: nothing chained
@@ -175,14 +201,19 @@ class NomadClient:
     def __enter__(self) -> NomadClient:
         return self
 
-    def __exit__(self, kind: type[BaseException] | None, error: BaseException | None, tb: TracebackType | None) -> None:
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         self.close()
 
     def __repr__(self) -> str:
-        return f"NomadClient({self.endpoint!r})"
+        return f'NomadClient({self.endpoint!r})'
 
     def __reduce_ex__(self, protocol: SupportsIndex) -> NoReturn:
-        raise TypeError("NOMAD clients cannot be pickled. Construct one in the worker.")
+        raise TypeError('NOMAD clients cannot be pickled. Construct one in the worker.')
 
 
 def _plain(value: Any) -> Any:
@@ -198,29 +229,37 @@ def _plain(value: Any) -> Any:
 
 def _json(body: object) -> object:
     if isinstance(body, BaseModel):
-        return body.model_dump(mode="json", by_alias=True, exclude_unset=True)
+        return body.model_dump(mode='json', by_alias=True, exclude_unset=True)
     return dict(body) if isinstance(body, Mapping) else body
 
 
 def _body(route: Route, body: object, files: UploadFiles | None) -> dict[str, Any]:
     """The pipeline's body arguments for ``route``: JSON, a form, or multipart files."""
-    if files is not None and route.body != "multipart":
-        raise TypeError(f"{route.key} takes no file upload.")
+    if files is not None and route.body != 'multipart':
+        raise TypeError(f'{route.key} takes no file upload.')
     if body is not None and route.body is None:
-        raise TypeError(f"{route.key} takes no request body.")
-    if route.body == "multipart":  # files, plus form fields given as ``body``
-        return {"files": files or [], "form": {k: str(_plain(v)) for k, v in _fields(body).items()}}
+        raise TypeError(f'{route.key} takes no request body.')
+    if route.body == 'multipart':  # files, plus form fields given as ``body``
+        return {
+            'files': files or [],
+            'form': {k: str(_plain(v)) for k, v in _fields(body).items()},
+        }
     if body is None:
         return {}
-    if route.body == "form":
-        encoded = urlencode({k: _plain(v) for k, v in _fields(body).items()}, doseq=True)
-        return {"content": [encoded.encode()], "content_type": "application/x-www-form-urlencoded"}
-    return {"json_body": _json(body)}
+    if route.body == 'form':
+        encoded = urlencode(
+            {k: _plain(v) for k, v in _fields(body).items()}, doseq=True
+        )
+        return {
+            'content': [encoded.encode()],
+            'content_type': 'application/x-www-form-urlencoded',
+        }
+    return {'json_body': _json(body)}
 
 
 def _fields(body: object) -> dict[str, Any]:
     """Form fields from a mapping or model, without ``None`` values."""
     fields = _json(body) if body is not None else {}
     if not isinstance(fields, Mapping):
-        raise TypeError("Form fields must be a mapping or a model.")
+        raise TypeError('Form fields must be a mapping or a model.')
     return {key: value for key, value in fields.items() if value is not None}

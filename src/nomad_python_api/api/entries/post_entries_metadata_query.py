@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Search entries and retrieve their metadata.
 
 ``POST /entries/query``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="entries.post_entries_metadata_query",
-    method="POST",
-    path="/entries/query",
-    summary="Search entries and retrieve their metadata",
+    key='entries.post_entries_metadata_query',
+    method='POST',
+    path='/entries/query',
+    summary='Search entries and retrieve their metadata',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
-    body="json",
+    body='json',
     binary=False,
     retryable=True,
     max_response_bytes=16777216,
@@ -39,7 +43,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, body: Metadata) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
 def sync_detailed(*, client: Caller, body: Metadata) -> Response[MetadataResponse]:
@@ -61,7 +65,7 @@ def sync_detailed(*, client: Caller, body: Metadata) -> Response[MetadataRespons
         Response[MetadataResponse]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[MetadataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[MetadataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: Metadata) -> MetadataResponse:

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Search entries and download their archives.
 
 ``POST /entries/archive/download/query``
@@ -18,24 +22,26 @@ if TYPE_CHECKING:
 
 
 ROUTE = Route(
-    key="entries.post_entries_archive_download_query",
-    method="POST",
-    path="/entries/archive/download/query",
-    summary="Search entries and download their archives",
+    key='entries.post_entries_archive_download_query',
+    method='POST',
+    path='/entries/archive/download/query',
+    summary='Search entries and download their archives',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
-    body="json",
+    body='json',
     binary=True,
     retryable=True,
 )
 
 
 def _get_kwargs(*, body: EntriesArchiveDownload) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
-def sync_detailed(*, client: Caller, body: EntriesArchiveDownload, sink: Callable[[bytes], object]) -> Response[int]:
+def sync_detailed(
+    *, client: Caller, body: EntriesArchiveDownload, sink: Callable[[bytes], object]
+) -> Response[int]:
     """Search entries and download their archives
 
     ``POST /entries/archive/download/query`` · scopes: entries:read
@@ -56,10 +62,12 @@ def sync_detailed(*, client: Caller, body: EntriesArchiveDownload, sink: Callabl
         Response[int]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
-def sync(*, client: Caller, body: EntriesArchiveDownload, sink: Callable[[bytes], object]) -> int:
+def sync(
+    *, client: Caller, body: EntriesArchiveDownload, sink: Callable[[bytes], object]
+) -> int:
     """Search entries and download their archives
 
     ``POST /entries/archive/download/query`` · scopes: entries:read

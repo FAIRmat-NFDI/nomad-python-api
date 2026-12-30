@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Query the database with a graph style API.
 
 ``POST /graph/query``
@@ -13,14 +17,14 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="graph.basic_query",
-    method="POST",
-    path="/graph/query",
-    summary="Query the database with a graph style API",
+    key='graph.basic_query',
+    method='POST',
+    path='/graph/query',
+    summary='Query the database with a graph style API',
     status=200,
-    scopes=frozenset({"graph:read"}),
+    scopes=frozenset({'graph:read'}),
     login=False,
-    body="json",
+    body='json',
     binary=False,
     retryable=True,
     max_response_bytes=67108864,
@@ -28,7 +32,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, body: Any) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
 def sync_detailed(*, client: Caller, body: Any) -> Response[Any]:

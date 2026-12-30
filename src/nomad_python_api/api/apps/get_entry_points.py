@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get all apps.
 
 ``GET /apps/entry-points``
@@ -19,12 +23,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="apps.get_entry_points",
-    method="GET",
-    path="/apps/entry-points",
-    summary="Get all apps",
+    key='apps.get_entry_points',
+    method='GET',
+    path='/apps/entry-points',
+    summary='Get all apps',
     status=200,
-    scopes=frozenset({"apps:read"}),
+    scopes=frozenset({'apps:read'}),
     login=False,
     body=None,
     binary=False,
@@ -52,7 +56,7 @@ def sync_detailed(*, client: Caller) -> Response[dict[str, Any]]:
         Response[dict[str, Any]]
     """
     kwargs = _get_kwargs()
-    return cast("Response[dict[str, Any]]", client.call(ROUTE, **kwargs))
+    return cast('Response[dict[str, Any]]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller) -> dict[str, Any]:

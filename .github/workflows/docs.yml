@@ -35,4 +35,4 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - name: Build the site (strict)
-        run: uv run --locked --python 3.12 --only-group docs mkdocs build --strict
+        run: uv run --locked --python 3.12 --extra docs mkdocs build --strict

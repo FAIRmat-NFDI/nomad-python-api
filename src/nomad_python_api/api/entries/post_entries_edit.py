@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Edit the user metadata of a set of entries.
 
 ``POST /entries/edit``
@@ -23,14 +27,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="entries.post_entries_edit",
-    method="POST",
-    path="/entries/edit",
-    summary="Edit the user metadata of a set of entries",
+    key='entries.post_entries_edit',
+    method='POST',
+    path='/entries/edit',
+    summary='Edit the user metadata of a set of entries',
     status=200,
-    scopes=frozenset({"entries:write"}),
+    scopes=frozenset({'entries:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     max_response_bytes=16777216,
     response=_response_type,
@@ -38,10 +42,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, body: MetadataEditRequest) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
-def sync_detailed(*, client: Caller, body: MetadataEditRequest) -> Response[MetadataEditRequest]:
+def sync_detailed(
+    *, client: Caller, body: MetadataEditRequest
+) -> Response[MetadataEditRequest]:
     """Edit the user metadata of a set of entries
 
     ``POST /entries/edit`` · scopes: entries:write; login required
@@ -59,7 +65,7 @@ def sync_detailed(*, client: Caller, body: MetadataEditRequest) -> Response[Meta
         Response[MetadataEditRequest]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[MetadataEditRequest]", client.call(ROUTE, **kwargs))
+    return cast('Response[MetadataEditRequest]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: MetadataEditRequest) -> MetadataEditRequest:

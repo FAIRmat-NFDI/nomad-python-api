@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get a list of datasets.
 
 ``GET /datasets``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="datasets.get_datasets",
-    method="GET",
-    path="/datasets",
-    summary="Get a list of datasets",
+    key='datasets.get_datasets',
+    method='GET',
+    path='/datasets',
+    summary='Get a list of datasets',
     status=200,
-    scopes=frozenset({"datasets:read"}),
+    scopes=frozenset({'datasets:read'}),
     login=False,
     body=None,
     binary=False,
@@ -53,19 +57,19 @@ def _get_kwargs(
     page_offset: int | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "dataset_id": dataset_id,
-            "dataset_name": dataset_name,
-            "user_id": user_id,
-            "dataset_type": dataset_type,
-            "doi": doi,
-            "prefix": prefix,
-            "page_size": page_size,
-            "order_by": order_by,
-            "order": order,
-            "page_after_value": page_after_value,
-            "page": page,
-            "page_offset": page_offset,
+        'query': {
+            'dataset_id': dataset_id,
+            'dataset_name': dataset_name,
+            'user_id': user_id,
+            'dataset_type': dataset_type,
+            'doi': doi,
+            'prefix': prefix,
+            'page_size': page_size,
+            'order_by': order_by,
+            'order': order,
+            'page_after_value': page_after_value,
+            'page': page,
+            'page_offset': page_offset,
         }
     }
 
@@ -133,7 +137,7 @@ def sync_detailed(
         page=page,
         page_offset=page_offset,
     )
-    return cast("Response[DatasetsResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[DatasetsResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(

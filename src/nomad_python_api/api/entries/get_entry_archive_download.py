@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get the archive for an entry by its id as plain archive json.
 
 ``GET /entries/{entry_id}/archive/download``
@@ -13,12 +17,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="entries.get_entry_archive_download",
-    method="GET",
-    path="/entries/{entry_id}/archive/download",
-    summary="Get the archive for an entry by its id as plain archive json",
+    key='entries.get_entry_archive_download',
+    method='GET',
+    path='/entries/{entry_id}/archive/download',
+    summary='Get the archive for an entry by its id as plain archive json',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=False,
@@ -27,7 +31,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(entry_id: str) -> dict[str, Any]:
-    return {"path": {"entry_id": entry_id}}
+    return {'path': {'entry_id': entry_id}}
 
 
 def sync_detailed(entry_id: str, *, client: Caller) -> Response[Any]:

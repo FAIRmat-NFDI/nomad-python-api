@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Stop a tool.
 
 ``DELETE /north/{name}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="north.stop_tool",
-    method="DELETE",
-    path="/north/{name}",
-    summary="Stop a tool",
+    key='north.stop_tool',
+    method='DELETE',
+    path='/north/{name}',
+    summary='Stop a tool',
     status=200,
-    scopes=frozenset({"north:run"}),
+    scopes=frozenset({'north:run'}),
     login=True,
     body=None,
     binary=False,
@@ -37,7 +41,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(name: str) -> dict[str, Any]:
-    return {"path": {"name": name}}
+    return {'path': {'name': name}}
 
 
 def sync_detailed(name: str, *, client: Caller) -> Response[ToolResponseModel]:
@@ -56,7 +60,7 @@ def sync_detailed(name: str, *, client: Caller) -> Response[ToolResponseModel]:
         Response[ToolResponseModel]
     """
     kwargs = _get_kwargs(name=name)
-    return cast("Response[ToolResponseModel]", client.call(ROUTE, **kwargs))
+    return cast('Response[ToolResponseModel]', client.call(ROUTE, **kwargs))
 
 
 def sync(name: str, *, client: Caller) -> ToolResponseModel:

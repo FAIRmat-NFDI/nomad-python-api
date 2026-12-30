@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Search entries and download their raw files.
 
 ``GET /entries/raw``
@@ -18,12 +22,12 @@ if TYPE_CHECKING:
 
 
 ROUTE = Route(
-    key="entries.get_entries_raw",
-    method="GET",
-    path="/entries/raw",
-    summary="Search entries and download their raw files",
+    key='entries.get_entries_raw',
+    method='GET',
+    path='/entries/raw',
+    summary='Search entries and download their raw files',
     status=200,
-    scopes=frozenset({"entries:read"}),
+    scopes=frozenset({'entries:read'}),
     login=False,
     body=None,
     binary=True,
@@ -41,14 +45,14 @@ def _get_kwargs(
     include_files: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
-        "query": {
-            "owner": owner,
-            "json_query": json_query,
-            "q": q,
-            "compress": compress,
-            "glob_pattern": glob_pattern,
-            "re_pattern": re_pattern,
-            "include_files": include_files,
+        'query': {
+            'owner': owner,
+            'json_query': json_query,
+            'q': q,
+            'compress': compress,
+            'glob_pattern': glob_pattern,
+            're_pattern': re_pattern,
+            'include_files': include_files,
         }
     }
 
@@ -110,7 +114,7 @@ def sync_detailed(
         re_pattern=re_pattern,
         include_files=include_files,
     )
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(

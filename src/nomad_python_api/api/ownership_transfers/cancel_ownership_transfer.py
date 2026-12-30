@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Cancel a pending transfer by transfer id.
 
 ``POST /ownership-transfers/{transfer_id}/cancel``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="ownership_transfers.cancel_ownership_transfer",
-    method="POST",
-    path="/ownership-transfers/{transfer_id}/cancel",
-    summary="Cancel a pending transfer by transfer id",
+    key='ownership_transfers.cancel_ownership_transfer',
+    method='POST',
+    path='/ownership-transfers/{transfer_id}/cancel',
+    summary='Cancel a pending transfer by transfer id',
     status=200,
-    scopes=frozenset({"uploads:read", "uploads:write"}),
+    scopes=frozenset({'uploads:read', 'uploads:write'}),
     login=True,
     body=None,
     binary=False,
@@ -37,8 +41,13 @@ ROUTE = Route(
 )
 
 
-def _get_kwargs(transfer_id: str, *, resource_type: str | None = None) -> dict[str, Any]:
-    return {"path": {"transfer_id": transfer_id}, "query": {"resource_type": resource_type}}
+def _get_kwargs(
+    transfer_id: str, *, resource_type: str | None = None
+) -> dict[str, Any]:
+    return {
+        'path': {'transfer_id': transfer_id},
+        'query': {'resource_type': resource_type},
+    }
 
 
 def sync_detailed(
@@ -60,10 +69,14 @@ def sync_detailed(
         Response[OwnershipTransferActionResponse]
     """
     kwargs = _get_kwargs(transfer_id=transfer_id, resource_type=resource_type)
-    return cast("Response[OwnershipTransferActionResponse]", client.call(ROUTE, **kwargs))
+    return cast(
+        'Response[OwnershipTransferActionResponse]', client.call(ROUTE, **kwargs)
+    )
 
 
-def sync(transfer_id: str, *, client: Caller, resource_type: str | None = None) -> OwnershipTransferActionResponse:
+def sync(
+    transfer_id: str, *, client: Caller, resource_type: str | None = None
+) -> OwnershipTransferActionResponse:
     """Cancel a pending transfer by transfer id
 
     ``POST /ownership-transfers/{transfer_id}/cancel`` · scopes: uploads:read, uploads:write; login required
@@ -79,4 +92,6 @@ def sync(transfer_id: str, *, client: Caller, resource_type: str | None = None) 
     Returns:
         OwnershipTransferActionResponse
     """
-    return sync_detailed(transfer_id=transfer_id, resource_type=resource_type, client=client).parsed
+    return sync_detailed(
+        transfer_id=transfer_id, resource_type=resource_type, client=client
+    ).parsed

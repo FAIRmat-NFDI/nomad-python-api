@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Deletes the files of the entries specified by a query.
 
 ``POST /uploads/{upload_id}/action/delete-entry-files``
@@ -23,24 +27,26 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_action_delete_entry_files",
-    method="POST",
-    path="/uploads/{upload_id}/action/delete-entry-files",
-    summary="Deletes the files of the entries specified by a query",
+    key='uploads.post_upload_action_delete_entry_files',
+    method='POST',
+    path='/uploads/{upload_id}/action/delete-entry-files',
+    summary='Deletes the files of the entries specified by a query',
     status=200,
-    scopes=frozenset({"uploads:write"}),
+    scopes=frozenset({'uploads:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(upload_id: str, *, body: DeleteEntryFilesRequest) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}, "body": body}
+    return {'path': {'upload_id': upload_id}, 'body': body}
 
 
-def sync_detailed(upload_id: str, *, client: Caller, body: DeleteEntryFilesRequest) -> Response[UploadProcDataResponse]:
+def sync_detailed(
+    upload_id: str, *, client: Caller, body: DeleteEntryFilesRequest
+) -> Response[UploadProcDataResponse]:
     """Deletes the files of the entries specified by a query
 
     ``POST /uploads/{upload_id}/action/delete-entry-files`` · scopes: uploads:write; login required
@@ -59,10 +65,12 @@ def sync_detailed(upload_id: str, *, client: Caller, body: DeleteEntryFilesReque
         Response[UploadProcDataResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, body=body)
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
-def sync(upload_id: str, *, client: Caller, body: DeleteEntryFilesRequest) -> UploadProcDataResponse:
+def sync(
+    upload_id: str, *, client: Caller, body: DeleteEntryFilesRequest
+) -> UploadProcDataResponse:
     """Deletes the files of the entries specified by a query
 
     ``POST /uploads/{upload_id}/action/delete-entry-files`` · scopes: uploads:write; login required

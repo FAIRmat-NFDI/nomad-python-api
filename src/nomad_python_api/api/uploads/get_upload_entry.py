@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get a specific entry for a specific upload.
 
 ``GET /uploads/{upload_id}/entries/{entry_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.get_upload_entry",
-    method="GET",
-    path="/uploads/{upload_id}/entries/{entry_id}",
-    summary="Get a specific entry for a specific upload",
+    key='uploads.get_upload_entry',
+    method='GET',
+    path='/uploads/{upload_id}/entries/{entry_id}',
+    summary='Get a specific entry for a specific upload',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=True,
     body=None,
     binary=False,
@@ -37,10 +41,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(upload_id: str, entry_id: str) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id, "entry_id": entry_id}}
+    return {'path': {'upload_id': upload_id, 'entry_id': entry_id}}
 
 
-def sync_detailed(upload_id: str, entry_id: str, *, client: Caller) -> Response[EntryProcDataResponse]:
+def sync_detailed(
+    upload_id: str, entry_id: str, *, client: Caller
+) -> Response[EntryProcDataResponse]:
     """Get a specific entry for a specific upload
 
     ``GET /uploads/{upload_id}/entries/{entry_id}`` · scopes: uploads:read; login required
@@ -59,7 +65,7 @@ def sync_detailed(upload_id: str, entry_id: str, *, client: Caller) -> Response[
         Response[EntryProcDataResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id, entry_id=entry_id)
-    return cast("Response[EntryProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[EntryProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(upload_id: str, entry_id: str, *, client: Caller) -> EntryProcDataResponse:

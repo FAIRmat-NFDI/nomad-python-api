@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get one transfer resource by id.
 
 ``GET /ownership-transfers/{transfer_id}``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="ownership_transfers.get_ownership_transfer",
-    method="GET",
-    path="/ownership-transfers/{transfer_id}",
-    summary="Get one transfer resource by id",
+    key='ownership_transfers.get_ownership_transfer',
+    method='GET',
+    path='/ownership-transfers/{transfer_id}',
+    summary='Get one transfer resource by id',
     status=200,
-    scopes=frozenset({"uploads:read"}),
+    scopes=frozenset({'uploads:read'}),
     login=True,
     body=None,
     binary=False,
@@ -36,8 +40,13 @@ ROUTE = Route(
 )
 
 
-def _get_kwargs(transfer_id: str, *, resource_type: str | None = None) -> dict[str, Any]:
-    return {"path": {"transfer_id": transfer_id}, "query": {"resource_type": resource_type}}
+def _get_kwargs(
+    transfer_id: str, *, resource_type: str | None = None
+) -> dict[str, Any]:
+    return {
+        'path': {'transfer_id': transfer_id},
+        'query': {'resource_type': resource_type},
+    }
 
 
 def sync_detailed(
@@ -59,10 +68,12 @@ def sync_detailed(
         Response[OwnershipTransferResource]
     """
     kwargs = _get_kwargs(transfer_id=transfer_id, resource_type=resource_type)
-    return cast("Response[OwnershipTransferResource]", client.call(ROUTE, **kwargs))
+    return cast('Response[OwnershipTransferResource]', client.call(ROUTE, **kwargs))
 
 
-def sync(transfer_id: str, *, client: Caller, resource_type: str | None = None) -> OwnershipTransferResource:
+def sync(
+    transfer_id: str, *, client: Caller, resource_type: str | None = None
+) -> OwnershipTransferResource:
     """Get one transfer resource by id
 
     ``GET /ownership-transfers/{transfer_id}`` · scopes: uploads:read; login required
@@ -78,4 +89,6 @@ def sync(transfer_id: str, *, client: Caller, resource_type: str | None = None) 
     Returns:
         OwnershipTransferResource
     """
-    return sync_detailed(transfer_id=transfer_id, resource_type=resource_type, client=client).parsed
+    return sync_detailed(
+        transfer_id=transfer_id, resource_type=resource_type, client=client
+    ).parsed

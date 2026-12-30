@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get an app token.
 
 ``GET /auth/app_token``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="auth.get_app_token",
-    method="GET",
-    path="/auth/app_token",
-    summary="Get an app token",
+    key='auth.get_app_token',
+    method='GET',
+    path='/auth/app_token',
+    summary='Get an app token',
     status=200,
-    scopes=frozenset({"tokens:create"}),
+    scopes=frozenset({'tokens:create'}),
     login=True,
     body=None,
     binary=False,
@@ -37,7 +41,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, expires_in: int) -> dict[str, Any]:
-    return {"query": {"expires_in": expires_in}}
+    return {'query': {'expires_in': expires_in}}
 
 
 def sync_detailed(*, client: Caller, expires_in: int) -> Response[AppToken]:
@@ -59,7 +63,7 @@ def sync_detailed(*, client: Caller, expires_in: int) -> Response[AppToken]:
         Response[AppToken]
     """
     kwargs = _get_kwargs(expires_in=expires_in)
-    return cast("Response[AppToken]", client.call(ROUTE, **kwargs))
+    return cast('Response[AppToken]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, expires_in: int) -> AppToken:

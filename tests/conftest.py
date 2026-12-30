@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared test setup: markers per folder, the live-test switch, and the fake NOMAD fixtures."""
 
 from __future__ import annotations
@@ -15,14 +19,18 @@ from fakes.samples import CENTRAL
 HERE = Path(__file__).parent
 
 
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
     """Mark tests by folder, and skip live tests unless a NOMAD token is configured."""
-    no_token = pytest.mark.skip(reason="live test: set NOMAD_TEST_PAT (and NOMAD_TEST_URL) to run it")
+    no_token = pytest.mark.skip(
+        reason='live test: set NOMAD_TEST_PAT (and NOMAD_TEST_URL) to run it'
+    )
     for item in items:
         folder = Path(item.path).relative_to(HERE).parts[0]
-        if folder in ("docs", "live"):
+        if folder in ('docs', 'live'):
             item.add_marker(getattr(pytest.mark, folder))
-        if item.get_closest_marker("live") and not os.environ.get("NOMAD_TEST_PAT"):
+        if item.get_closest_marker('live') and not os.environ.get('NOMAD_TEST_PAT'):
             item.add_marker(no_token)
 
 
@@ -44,7 +52,7 @@ def pipeline(fake_nomad: FakeNomad) -> Iterator[Any]:
 def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Retries never wait in tests; the waits they asked for are recorded instead."""
     waits: list[float] = []
-    monkeypatch.setattr("nomad_python_api._core.http.sleep", waits.append)
+    monkeypatch.setattr('nomad_python_api._core.http.sleep', waits.append)
     return waits
 
 
@@ -53,23 +61,29 @@ def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 
 @pytest.fixture
-def serve(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[[str], FakeNomad]:
+def serve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Callable[[str], FakeNomad]:
     """Start a fake NOMAD at a URL; requests to any other URL fail the test, none reach the network.
 
     The examples run in an empty folder, with ``NOMAD_PAT`` set to a test token and no ``NOMAD_URL``.
     """
     fakes: dict[str, FakeNomad] = {}
 
-    def handle(transport: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+    def handle(
+        transport: httpx.HTTPTransport, request: httpx.Request
+    ) -> httpx.Response:
         request.read()
         for base, fake in fakes.items():
-            if str(request.url).startswith(base + "/"):
+            if str(request.url).startswith(base + '/'):
                 return fake.handle(request)
-        raise AssertionError(f"the example called {request.url}, where no fake NOMAD runs")
+        raise AssertionError(
+            f'the example called {request.url}, where no fake NOMAD runs'
+        )
 
-    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", handle)
-    monkeypatch.setenv("NOMAD_PAT", "test-token")
-    monkeypatch.delenv("NOMAD_URL", raising=False)
+    monkeypatch.setattr(httpx.HTTPTransport, 'handle_request', handle)
+    monkeypatch.setenv('NOMAD_PAT', 'test-token')
+    monkeypatch.delenv('NOMAD_URL', raising=False)
     monkeypatch.chdir(tmp_path)
 
     def start(url: str = CENTRAL) -> FakeNomad:

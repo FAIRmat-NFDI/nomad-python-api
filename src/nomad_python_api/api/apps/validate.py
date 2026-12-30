@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Validate an app setup.
 
 ``POST /apps/validate``
@@ -22,14 +26,14 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="apps.validate",
-    method="POST",
-    path="/apps/validate",
-    summary="Validate an app setup",
+    key='apps.validate',
+    method='POST',
+    path='/apps/validate',
+    summary='Validate an app setup',
     status=200,
-    scopes=frozenset({"apps:read"}),
+    scopes=frozenset({'apps:read'}),
     login=False,
-    body="json",
+    body='json',
     binary=False,
     max_response_bytes=16777216,
     response=_response_type,
@@ -37,7 +41,7 @@ ROUTE = Route(
 
 
 def _get_kwargs(*, body: App) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
 def sync_detailed(*, client: Caller, body: App) -> Response[dict[str, Any]]:
@@ -59,7 +63,7 @@ def sync_detailed(*, client: Caller, body: App) -> Response[dict[str, Any]]:
         Response[dict[str, Any]]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[dict[str, Any]]", client.call(ROUTE, **kwargs))
+    return cast('Response[dict[str, Any]]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: App) -> dict[str, Any]:

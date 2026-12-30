@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Get a signature token.
 
 ``GET /auth/signature_token``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="auth.get_signature_token",
-    method="GET",
-    path="/auth/signature_token",
-    summary="Get a signature token",
+    key='auth.get_signature_token',
+    method='GET',
+    path='/auth/signature_token',
+    summary='Get a signature token',
     status=200,
-    scopes=frozenset({"tokens:create"}),
+    scopes=frozenset({'tokens:create'}),
     login=True,
     body=None,
     binary=False,
@@ -55,7 +59,7 @@ def sync_detailed(*, client: Caller) -> Response[SignatureToken]:
         Response[SignatureToken]
     """
     kwargs = _get_kwargs()
-    return cast("Response[SignatureToken]", client.call(ROUTE, **kwargs))
+    return cast('Response[SignatureToken]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller) -> SignatureToken:

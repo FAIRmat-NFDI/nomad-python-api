@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Stream workflow events.
 
 ``GET /actions/{action_instance_id}/events``
@@ -14,12 +18,12 @@ from ..._core.route import Route
 from ...types import Caller, Response
 
 ROUTE = Route(
-    key="actions.action_events",
-    method="GET",
-    path="/actions/{action_instance_id}/events",
-    summary="Stream workflow events",
+    key='actions.action_events',
+    method='GET',
+    path='/actions/{action_instance_id}/events',
+    summary='Stream workflow events',
     status=200,
-    scopes=frozenset({"actions:read"}),
+    scopes=frozenset({'actions:read'}),
     login=True,
     body=None,
     binary=True,
@@ -30,13 +34,13 @@ def _get_kwargs(
     action_instance_id: str,
     *,
     from_offset: int | None = None,
-    topic: Literal["action", "processing"] | None = None,
+    topic: Literal['action', 'processing'] | None = None,
     last_event_id: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "path": {"action_instance_id": action_instance_id},
-        "query": {"from_offset": from_offset, "topic": topic},
-        "headers": {"Last-Event-ID": last_event_id},
+        'path': {'action_instance_id': action_instance_id},
+        'query': {'from_offset': from_offset, 'topic': topic},
+        'headers': {'Last-Event-ID': last_event_id},
     }
 
 
@@ -45,7 +49,7 @@ def sync_detailed(
     *,
     client: Caller,
     from_offset: int | None = None,
-    topic: Literal["action", "processing"] | None = None,
+    topic: Literal['action', 'processing'] | None = None,
     last_event_id: str | None = None,
     sink: Callable[[bytes], object],
 ) -> Response[int]:
@@ -71,9 +75,12 @@ def sync_detailed(
         Response[int]
     """
     kwargs = _get_kwargs(
-        action_instance_id=action_instance_id, from_offset=from_offset, topic=topic, last_event_id=last_event_id
+        action_instance_id=action_instance_id,
+        from_offset=from_offset,
+        topic=topic,
+        last_event_id=last_event_id,
     )
-    return cast("Response[int]", client.call(ROUTE, **kwargs, sink=sink))
+    return cast('Response[int]', client.call(ROUTE, **kwargs, sink=sink))
 
 
 def sync(
@@ -81,7 +88,7 @@ def sync(
     *,
     client: Caller,
     from_offset: int | None = None,
-    topic: Literal["action", "processing"] | None = None,
+    topic: Literal['action', 'processing'] | None = None,
     last_event_id: str | None = None,
     sink: Callable[[bytes], object],
 ) -> int:

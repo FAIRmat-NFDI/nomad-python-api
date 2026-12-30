@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Create a new dataset.
 
 ``POST /datasets``
@@ -23,21 +27,21 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="datasets.post_datasets",
-    method="POST",
-    path="/datasets",
-    summary="Create a new dataset",
+    key='datasets.post_datasets',
+    method='POST',
+    path='/datasets',
+    summary='Create a new dataset',
     status=200,
-    scopes=frozenset({"datasets:write"}),
+    scopes=frozenset({'datasets:write'}),
     login=True,
-    body="json",
+    body='json',
     binary=False,
     response=_response_type,
 )
 
 
 def _get_kwargs(*, body: DatasetCreate) -> dict[str, Any]:
-    return {"body": body}
+    return {'body': body}
 
 
 def sync_detailed(*, client: Caller, body: DatasetCreate) -> Response[DatasetResponse]:
@@ -56,7 +60,7 @@ def sync_detailed(*, client: Caller, body: DatasetCreate) -> Response[DatasetRes
         Response[DatasetResponse]
     """
     kwargs = _get_kwargs(body=body)
-    return cast("Response[DatasetResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[DatasetResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(*, client: Caller, body: DatasetCreate) -> DatasetResponse:

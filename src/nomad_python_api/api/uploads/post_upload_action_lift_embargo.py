@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Lifts the embargo of an upload.
 
 ``POST /uploads/{upload_id}/action/lift-embargo``
@@ -23,12 +27,12 @@ def _response_type() -> Any:
 
 
 ROUTE = Route(
-    key="uploads.post_upload_action_lift_embargo",
-    method="POST",
-    path="/uploads/{upload_id}/action/lift-embargo",
-    summary="Lifts the embargo of an upload",
+    key='uploads.post_upload_action_lift_embargo',
+    method='POST',
+    path='/uploads/{upload_id}/action/lift-embargo',
+    summary='Lifts the embargo of an upload',
     status=200,
-    scopes=frozenset({"uploads:publish"}),
+    scopes=frozenset({'uploads:publish'}),
     login=True,
     body=None,
     binary=False,
@@ -37,10 +41,12 @@ ROUTE = Route(
 
 
 def _get_kwargs(upload_id: str) -> dict[str, Any]:
-    return {"path": {"upload_id": upload_id}}
+    return {'path': {'upload_id': upload_id}}
 
 
-def sync_detailed(upload_id: str, *, client: Caller) -> Response[UploadProcDataResponse]:
+def sync_detailed(
+    upload_id: str, *, client: Caller
+) -> Response[UploadProcDataResponse]:
     """Lifts the embargo of an upload
 
     ``POST /uploads/{upload_id}/action/lift-embargo`` · scopes: uploads:publish; login required
@@ -56,7 +62,7 @@ def sync_detailed(upload_id: str, *, client: Caller) -> Response[UploadProcDataR
         Response[UploadProcDataResponse]
     """
     kwargs = _get_kwargs(upload_id=upload_id)
-    return cast("Response[UploadProcDataResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[UploadProcDataResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(upload_id: str, *, client: Caller) -> UploadProcDataResponse:
