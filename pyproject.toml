@@ -26,6 +26,10 @@ dependencies = [
     "nomad-lab[infrastructure]==2.0.1",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18", "ty>=1.5,<2"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10", "mkdocstrings[python]>=1.0.8,<2"]
+
 [project.urls]
 Repository = "https://github.com/FAIRmat-NFDI/nomad-python-api"
 Issues = "https://github.com/FAIRmat-NFDI/nomad-python-api/issues"
@@ -34,17 +38,31 @@ Issues = "https://github.com/FAIRmat-NFDI/nomad-python-api/issues"
 requires = ["setuptools>=77", "setuptools-scm"]
 build-backend = "setuptools.build_meta"
 
-[dependency-groups]
-dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18"]
-typing = ["ty>=1.5,<2"]
-docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10", "mkdocstrings[python]>=1.0.8,<2"]
 
+# The rules and style of nomad-FAIR, without its long list of ignored rules.
 [tool.ruff]
-line-length = 120
+line-length = 88
+indent-width = 4
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "CPY001", "F", "FAST", "I", "PL", "TID251", "UP", "W", "B"]
+ignore = [
+    "E501",     # as in nomad-FAIR: the formatter wraps code at 88; docstrings and comments may run longer
+]
+fixable = ["ALL"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004"]   # tests compare against literal values on purpose
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
+
+[tool.ruff.lint.flake8-copyright]
+notice-rgx = "(?m)^# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab\\.eu>\n#\n# SPDX-License-Identifier: Apache-2.0\n"
+
+[tool.ruff.format]
+quote-style = "single"
 
 [tool.ty.src]
 include = ["src", "tests", "tools"]

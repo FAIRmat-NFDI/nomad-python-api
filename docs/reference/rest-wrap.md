@@ -47,17 +47,17 @@ docs/reference/api/         # with [docs] reference set
 One operation, `api/datasets/get_dataset.py`:
 
 ```python
-ROUTE = Route(key="datasets.get_dataset", method="GET", path="/datasets/{dataset_id}",
-              scopes=frozenset({"datasets:read"}), login=False, response=_response_type, ...)
+ROUTE = Route(key='datasets.get_dataset', method='GET', path='/datasets/{dataset_id}',
+              scopes=frozenset({'datasets:read'}), login=False, response=_response_type, ...)
 
 
 def _get_kwargs(dataset_id: str) -> dict[str, Any]:
-    return {"path": {"dataset_id": dataset_id}}
+    return {'path': {'dataset_id': dataset_id}}
 
 
 def sync_detailed(dataset_id: str, *, client: Caller) -> Response[DatasetResponse]:
     kwargs = _get_kwargs(dataset_id=dataset_id)
-    return cast("Response[DatasetResponse]", client.call(ROUTE, **kwargs))
+    return cast('Response[DatasetResponse]', client.call(ROUTE, **kwargs))
 
 
 def sync(dataset_id: str, *, client: Caller) -> DatasetResponse:
@@ -135,5 +135,7 @@ Add new groups to `nav:` in `mkdocs.yml`; `tests/unit/test_docs_site.py` fails u
 
 - Change the tool, never the generated files; `sync --check` fails while they differ.
 - The output must not depend on the machine: sets are written sorted, files with LF line endings,
-  and the files are formatted with `ruff --isolated` so the project's settings cannot change them.
+  and the files are formatted with `ruff --isolated`, given the project's style (single quotes,
+  lines wrapped at 88), so the settings of the repository cannot change them. Every Python file
+  starts with the SPDX header.
 - After bumping nomad-lab, run `sync` and commit the result together with the version change.

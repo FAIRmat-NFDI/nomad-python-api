@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Types shared by the client and the generated operations: ``Response``, ``Caller``, ``UploadFiles``.
 
 As in openapi-python-client, every operation has ``sync`` (the parsed reply) and
@@ -17,9 +21,9 @@ from typing import IO, TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 if TYPE_CHECKING:
     from ._core.route import Route
 
-__all__ = ["Caller", "Response", "UploadFiles"]
+__all__ = ['Caller', 'Response', 'UploadFiles']
 
-T = TypeVar("T")
+T = TypeVar('T')
 
 UploadFiles = Sequence[tuple[str, tuple[str, IO[bytes], str]]]
 """Multipart uploads: ``(field, (filename, file, content type))`` pairs; files are streamed."""
@@ -47,7 +51,7 @@ class Caller(Protocol):
     and ``sink`` receives a binary reply in chunks (``parsed`` is then the byte count).
     """
 
-    def call(
+    def call(  # noqa: PLR0913 (one keyword per part of a request)
         self,
         route: Route,
         *,

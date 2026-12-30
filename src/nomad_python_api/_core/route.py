@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """``Route``: what one NOMAD route is, as NOMAD declares it.
 
 Every generated operation (``api/<group>/<operation>.py``) holds one ``Route`` and passes it to the
@@ -19,7 +23,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from ..errors import InvalidResponseError
 
-__all__ = ["Route"]
+__all__ = ['Route']
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -34,11 +38,11 @@ class Route:
     key: str
     method: str
     path: str
-    summary: str = ""
+    summary: str = ''
     status: int = 200
     scopes: frozenset[str] | None = frozenset()
     login: bool = False
-    body: Literal["json", "form", "multipart"] | None = None
+    body: Literal['json', 'form', 'multipart'] | None = None
     binary: bool = False
     file_path_params: frozenset[str] = frozenset()
     retryable: bool | None = None
@@ -48,7 +52,7 @@ class Route:
     @property
     def is_write(self) -> bool:
         """Whether the route may change data: neither a GET nor a read-only POST."""
-        return self.method != "GET" and not self.retryable
+        return self.method != 'GET' and not self.retryable
 
     def parse(self, data: object) -> Any:
         """``data`` as NOMAD's reply type, or unchanged when the route declares none."""
@@ -58,7 +62,9 @@ class Route:
             return _adapter(self.response()).validate_python(data)
         except ValidationError:
             pass  # raised below, outside the handler: no chained error carries the reply
-        raise InvalidResponseError(f"{self.key} returned a reply that does not match NOMAD's model.")
+        raise InvalidResponseError(
+            f"{self.key} returned a reply that does not match NOMAD's model."
+        )
 
 
 @cache

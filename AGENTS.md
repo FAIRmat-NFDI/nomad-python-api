@@ -5,16 +5,32 @@ commit messages, pull requests) is in [CONTRIBUTING.md](CONTRIBUTING.md); follow
 
 ## Checks before every commit
 
-Every commit must pass these, the same checks CI runs (`.github/workflows/ci.yml`, `docs.yml`):
+Every commit must pass these, the same checks CI runs (`.github/workflows/ci.yml`, `docs.yml`).
+The development tools are the `dev` extra and the docs tools the `docs` extra; without uv,
+`pip install -e ".[dev,docs]"` installs both.
 
 ```sh
-uv sync --group typing                                  # once, and after dependency changes
+uv sync --extra dev                                     # once, and after dependency changes
 uv run pytest -q                                        # unit tests and doc examples; live tests skip
 uv run ruff check . && uv run ruff format --check .     # lint and format
 uv run ty check                                         # types; settings in pyproject.toml
 uv lock --check && uv build                             # lockfile and package
-uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
+uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
 ```
+
+## Code style
+
+- ruff uses nomad-FAIR's rules and style: single quotes, lines wrapped at 88, sorted imports.
+- Every Python file starts with nomad-FAIR's SPDX header (ruff's `CPY001` checks it):
+
+  ```python
+  # SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+  #
+  # SPDX-License-Identifier: Apache-2.0
+  ```
+
+- Fix what ruff reports instead of adding ignores. The few per-file ignores in `pyproject.toml`
+  say why they exist.
 
 ## Tests
 
@@ -23,9 +39,13 @@ uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
 
   ```python
   def test_reads_a_dataset(fake_nomad):
-      fake_nomad.route("GET", "/datasets/{dataset_id}", lambda request, dataset_id: {"dataset_id": dataset_id})
+      fake_nomad.route(
+          'GET',
+          '/datasets/{dataset_id}',
+          lambda request, dataset_id: {'dataset_id': dataset_id},
+      )
       ...
-      assert fake_nomad.last.method == "GET"
+      assert fake_nomad.last.method == 'GET'
   ```
 
 - Use `fakes.nomad_info(**fields)` for `GET /info` replies, so they keep every field NOMAD requires.

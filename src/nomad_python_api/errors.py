@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: The NOMAD Authors <support@nomad-lab.eu>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Errors raised by nomad-python-api.
 
 Every failure derives from ``NomadError``, so one ``except NomadError`` catches them all.
@@ -23,16 +27,16 @@ from __future__ import annotations
 from ._scopes import Scope, scope_names
 
 __all__ = [
-    "AuthorizationError",
-    "ClientAuthenticationError",
-    "HttpResponseError",
-    "InvalidResponseError",
-    "NomadError",
-    "PoolTimeoutError",
-    "RateLimitError",
-    "ScopeNotAllowedError",
-    "TransportError",
-    "WriteOutcomeUnknownError",
+    'AuthorizationError',
+    'ClientAuthenticationError',
+    'HttpResponseError',
+    'InvalidResponseError',
+    'NomadError',
+    'PoolTimeoutError',
+    'RateLimitError',
+    'ScopeNotAllowedError',
+    'TransportError',
+    'WriteOutcomeUnknownError',
 ]
 
 
@@ -51,7 +55,7 @@ class ScopeNotAllowedError(NomadError):
         super().__init__(
             f"{operation} requires scopes outside this client's policy: {scope_names(missing_scopes)}."
             if missing_scopes
-            else f"{operation} declares no scope, so a client with enforced scopes does not send it."
+            else f'{operation} declares no scope, so a client with enforced scopes does not send it.'
         )
 
 
@@ -76,11 +80,15 @@ class HttpResponseError(NomadError):
     subclass for the statuses that mean the same thing on every route (401, 403, 429).
     """
 
-    guidance = "Check the operation and deployment."
+    guidance = 'Check the operation and deployment.'
 
-    def __init__(self, operation: str, status_code: int, *, guidance: str | None = None) -> None:
+    def __init__(
+        self, operation: str, status_code: int, *, guidance: str | None = None
+    ) -> None:
         self.operation, self.status_code = operation, status_code
-        super().__init__(f"{operation} failed with HTTP {status_code}. {guidance or self.guidance}")
+        super().__init__(
+            f'{operation} failed with HTTP {status_code}. {guidance or self.guidance}'
+        )
 
     @classmethod
     def for_status(cls, operation: str, status_code: int) -> HttpResponseError:
@@ -91,7 +99,7 @@ class HttpResponseError(NomadError):
 class ClientAuthenticationError(HttpResponseError):
     """NOMAD rejected the credential (HTTP 401)."""
 
-    guidance = "Check the token and its issuing deployment."
+    guidance = 'Check the token and its issuing deployment.'
 
 
 class AuthorizationError(HttpResponseError):
@@ -103,7 +111,7 @@ class AuthorizationError(HttpResponseError):
 class RateLimitError(HttpResponseError):
     """NOMAD throttled the request (HTTP 429)."""
 
-    guidance = "Wait before issuing another request."
+    guidance = 'Wait before issuing another request.'
 
 
 _BY_STATUS: dict[int, type[HttpResponseError]] = {
@@ -127,8 +135,16 @@ class WriteOutcomeUnknownError(NomadError):
     subclass it with their own ``guidance``.
     """
 
-    guidance = "Verify the server state before another write."
+    guidance = 'Verify the server state before another write.'
 
-    def __init__(self, operation: str, status_code: int | None = None, *, guidance: str | None = None) -> None:
+    def __init__(
+        self,
+        operation: str,
+        status_code: int | None = None,
+        *,
+        guidance: str | None = None,
+    ) -> None:
         self.operation, self.status_code = operation, status_code
-        super().__init__(f"The outcome of {operation} is unknown. {guidance or self.guidance}")
+        super().__init__(
+            f'The outcome of {operation} is unknown. {guidance or self.guidance}'
+        )
