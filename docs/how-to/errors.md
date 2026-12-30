@@ -19,6 +19,8 @@ specific first:
 | `WriteOutcomeUnknownError` | A change was sent, but whether it happened is unknown | Check the data before sending it again |
 | `ScopeNotAllowedError` | Your client's `enforced_scopes` forbid it; nothing was sent | Use another client |
 | `PasswordAuthenticationError` (401) | The username or password is wrong, or the deployment does not allow password sign-in | Check them, or use a token ([password sign-in](sign-in-password.md)) |
+| `BrowserAuthenticationError` | Browser sign-in did not finish: no browser, no sign-in in time, or refused | See [browser sign-in](sign-in-browser.md#if-something-goes-wrong) |
+| `ReauthenticationRequiredError` | The sign-in has ended and needs you | Run `credential.authenticate()` |
 | `NotSignedInError` | The operation needs an account, and the client has no token; nothing was sent | Pass `credential=` ([Connect](connect.md#sign-in-with-a-token)) |
 
 The full list is in the [reference](../reference/errors.md).
