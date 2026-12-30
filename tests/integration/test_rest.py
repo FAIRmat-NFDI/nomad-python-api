@@ -14,8 +14,9 @@ from nomad_python_api.api.users import read_users_me
 from nomad_python_api.models import InfoModel, User
 
 
-def test_info_reads_as_nomads_model(client: NomadClient) -> None:
-    reply = get_info.sync_detailed(client=client)
+def test_info_reads_as_nomads_model(anonymous: NomadClient) -> None:
+    # Without a token: with one, NOMAD needs info:read, which a test token may lack.
+    reply = get_info.sync_detailed(client=anonymous)
     assert (
         reply.status_code == HTTPStatus.OK
         and isinstance(reply.parsed, InfoModel)
