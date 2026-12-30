@@ -35,11 +35,11 @@ requires = ["setuptools>=77", "setuptools-scm"]
 build-backend = "setuptools.build_meta"
 
 
-# The rules and style of nomad-FAIR, without its long list of ignored rules.
 [tool.setuptools_scm]
 version_scheme = "no-guess-dev"
 local_scheme = "node-and-date"
 
+# The rules and style of nomad-FAIR, without its long list of ignored rules.
 [tool.ruff]
 line-length = 88
 indent-width = 4
