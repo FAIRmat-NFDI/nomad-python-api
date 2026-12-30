@@ -10,9 +10,11 @@ for it on every request, so a credential can hand out a new token when the old o
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import NoReturn, Protocol, SupportsIndex, runtime_checkable
 
 from .._core.http import check_token
+from .._scopes import Scope
 
 
 @runtime_checkable
@@ -36,28 +38,46 @@ class TokenCredential:
         credential = TokenCredential(os.environ["NOMAD_PAT"])
         client = NomadClient(credential=credential)
 
-    ``NomadClient(credential="...")`` with a plain string does the same.
+    ``NomadClient(credential="...")`` with a plain string does the same. A token from
+    ``client.pats.create()`` also knows its ID and the scopes NOMAD granted it.
+
+    Args:
+        token: The token, without the ``Bearer`` prefix.
+        pat_id: The personal access token's ID, if known.
+        granted_scopes: The scopes NOMAD granted the token, if known.
 
     Raises:
         ValueError: ``token`` is not one token, for example empty, with whitespace, or with
             the ``Bearer`` prefix.
     """
 
-    __slots__ = ('_token',)
+    __slots__ = ('_token', 'granted_scopes', 'pat_id')
 
-    def __init__(self, token: str) -> None:
+    def __init__(
+        self,
+        token: str,
+        *,
+        pat_id: str | None = None,
+        granted_scopes: Iterable[Scope] | None = None,
+    ) -> None:
         if token is None:
             raise ValueError(
                 'TokenCredential needs a token; use AnonymousCredential().'
             )
         self._token = check_token(token)
+        self.pat_id = pat_id
+        scopes = None if granted_scopes is None else frozenset(granted_scopes)
+        if scopes is not None and any(not isinstance(s, Scope) for s in scopes):
+            raise TypeError('granted_scopes must contain Scope members.')
+        self.granted_scopes: frozenset[Scope] | None = scopes
 
     def access_token(self) -> str | None:
         """The token, the same for every request."""
         return self._token
 
     def __repr__(self) -> str:
-        return 'TokenCredential(<hidden>)'
+        known = f'pat_id={self.pat_id!r}, ' if self.pat_id else ''
+        return f'TokenCredential({known}token=<hidden>)'
 
     def __reduce_ex__(self, protocol: SupportsIndex) -> NoReturn:
         raise TypeError('Credentials cannot be pickled. Construct one in the worker.')

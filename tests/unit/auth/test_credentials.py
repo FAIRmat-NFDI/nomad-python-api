@@ -104,7 +104,7 @@ def test_other_values_are_refused_before_any_request(credential: object) -> None
 
 def test_a_token_is_never_shown_and_cannot_be_pickled() -> None:
     credential = TokenCredential('secret-token')
-    assert repr(credential) == 'TokenCredential(<hidden>)'
+    assert repr(credential) == 'TokenCredential(token=<hidden>)'
     assert 'secret-token' not in repr(NomadClient(BASE_URL, credential=credential))
     with pytest.raises(TypeError, match='pickled'):
         pickle.dumps(credential)
