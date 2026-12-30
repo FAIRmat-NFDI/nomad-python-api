@@ -2,8 +2,16 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Signing in to NOMAD: the credentials a ``NomadClient`` sends its requests with."""
+"""Signing in to NOMAD: the credentials a ``NomadClient`` sends its requests with, and the
+account's personal access tokens (``client.pats``)."""
 
 from ._credentials import AnonymousCredential, Credential, TokenCredential
+from ._pats import IssuedPat, PatOperations
 
-__all__ = ['AnonymousCredential', 'Credential', 'TokenCredential']
+__all__ = [
+    'AnonymousCredential',
+    'Credential',
+    'IssuedPat',
+    'PatOperations',
+    'TokenCredential',
+]

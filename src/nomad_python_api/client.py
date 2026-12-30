@@ -37,7 +37,7 @@ from ._core.http import (
 from ._core.route import Route
 from ._scopes import Scope, as_scopes
 from .api.users import read_users_me
-from .auth import AnonymousCredential, Credential
+from .auth import AnonymousCredential, Credential, PatOperations
 from .auth._credentials import as_credential
 from .errors import (
     HttpResponseError,
@@ -122,6 +122,11 @@ class NomadClient:
     def enforced_scopes(self) -> frozenset[Scope] | None:
         """The local scope policy, or ``None`` for no local limit."""
         return self._pipeline.enforced_scopes
+
+    @property
+    def pats(self) -> PatOperations:
+        """The signed-in account's personal access tokens: create, list, rotate, revoke."""
+        return PatOperations(self)
 
     def me(self) -> User:
         """The account this client acts as: NOMAD's own ``User``.

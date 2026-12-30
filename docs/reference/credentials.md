@@ -21,3 +21,16 @@ these; the client asks the credential for its token before every request
 ::: nomad_python_api.auth.Credential
     options:
       members: [access_token]
+
+## Personal access tokens
+
+`client.pats` manages the signed-in account's tokens
+([how-to](../how-to/pats.md)).
+
+::: nomad_python_api.auth.PatOperations
+    options:
+      members: [create, list, get, rotate, revoke]
+
+::: nomad_python_api.auth.IssuedPat
+    options:
+      members: [credential, raw_token]

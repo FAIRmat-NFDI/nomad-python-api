@@ -6,10 +6,22 @@
 
 from __future__ import annotations
 
+import pytest
+
 from nomad_python_api import NomadClient
+from nomad_python_api.errors import AuthorizationError
 from nomad_python_api.models import User
 
 
 def test_me_is_the_tokens_account(client: NomadClient) -> None:
     me = client.me()
     assert isinstance(me, User) and me.user_id
+
+
+def test_the_accounts_tokens_can_be_listed(client: NomadClient) -> None:
+    # Listing needs tokens:read, which NOMAD never gives a personal access token.
+    try:
+        first = next(client.pats.list(page_size=1), None)  # one small request
+    except AuthorizationError:
+        pytest.skip('a personal access token cannot hold tokens:read (NOMAD rule)')
+    assert first is None or first.id

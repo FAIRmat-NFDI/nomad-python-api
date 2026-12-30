@@ -6,6 +6,7 @@ and know what you want to do.
 | Guide | Covers |
 | --- | --- |
 | [Connect to NOMAD](connect.md) | NOMAD Central or an Oasis, anonymous, with a token or a credential of your own, checking who you are signed in as, limiting what a script may do |
+| [Manage personal access tokens](pats.md) | Create, list, rotate, and revoke the tokens your scripts sign in with |
 | [Search entries](search-entries.md) | Queries, choosing the returned fields, paging through all results |
 | [Download files and archives](download-files.md) | Listing and downloading an entry's files, reading parts of files, reading parsed results |
 | [Work with datasets](datasets.md) | Creating a dataset from a search, finding your datasets |
