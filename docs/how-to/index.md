@@ -6,6 +6,7 @@ and know what you want to do.
 | Guide | Covers |
 | --- | --- |
 | [Connect to NOMAD](connect.md) | NOMAD Central or an Oasis, anonymous, with a token or a credential of your own, checking who you are signed in as, limiting what a script may do |
+| [Sign in with your browser](sign-in-browser.md) | Your institution's sign-in and multi-factor authentication, on your own computer |
 | [Sign in with a username and password](sign-in-password.md) | Your NOMAD account instead of a token, from environment variables or a prompt |
 | [Manage personal access tokens](pats.md) | Create, list, rotate, and revoke the tokens your scripts sign in with |
 | [Search entries](search-entries.md) | Queries, choosing the returned fields, paging through all results |

@@ -50,7 +50,7 @@ flowchart TD
   default (the *refresh margin*), so a request never leaves with a token that expires on the way.
   For a token that lives only a short time, the margin is at most half its lifetime.
 - **Signing in again.** When the refresh token has expired too, or the identity service refuses
-  it, the credential signs in again. If that needs you, for example in the browser, it raises
+  it, the credential signs in again. If that needs you, as [in the browser](../how-to/sign-in-browser.md), it raises
   `ReauthenticationRequiredError` instead of waiting.
 - **Password sign-in signs in again.** NOMAD's `/auth/token` offers no renewal with the refresh
   token, so [password sign-in](../how-to/sign-in-password.md) sends the username and password

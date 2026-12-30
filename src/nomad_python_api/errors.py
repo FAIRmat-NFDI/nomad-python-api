@@ -12,8 +12,8 @@ The tree, by when the failure happens:
 - after NOMAD answered: ``HttpResponseError`` (``ClientAuthenticationError`` 401,
   ``AuthorizationError`` 403, ``RateLimitError`` 429) and ``InvalidResponseError``;
 - a write whose outcome is not known: ``WriteOutcomeUnknownError``;
-- signing in: ``AuthenticationError``, with ``PasswordAuthenticationError`` and
-  ``ReauthenticationRequiredError``.
+- signing in: ``AuthenticationError``, with ``PasswordAuthenticationError``,
+  ``BrowserAuthenticationError``, and ``ReauthenticationRequiredError``.
 
 Feature areas add their own subclasses (for example a not-found error per resource), each with
 its own ``guidance``::
@@ -31,6 +31,7 @@ from ._scopes import Scope, scope_names
 __all__ = [
     'AuthenticationError',
     'AuthorizationError',
+    'BrowserAuthenticationError',
     'ClientAuthenticationError',
     'HttpResponseError',
     'InvalidResponseError',
@@ -217,4 +218,15 @@ class PasswordAuthenticationError(AuthenticationError):
     guidance = (
         'Check the username and password. If they are right, this deployment may not allow '
         'password sign-in: use a personal access token instead.'
+    )
+
+
+class BrowserAuthenticationError(AuthenticationError):
+    """Browser sign-in did not finish: no browser, no answer in time, or the provider refused.
+
+    ``error`` is the provider's short error code, such as ``"access_denied"``, when it sent one.
+    """
+
+    guidance = (
+        'Try again with credential.authenticate(), or use a personal access token.'
     )
