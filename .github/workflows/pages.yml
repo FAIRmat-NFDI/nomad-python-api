@@ -30,7 +30,7 @@ jobs:
           enable-cache: true
       - uses: actions/configure-pages@v6
       - name: Build the site (strict)
-        run: uv run --locked --python 3.12 --only-group docs mkdocs build --strict
+        run: uv run --locked --python 3.12 --extra docs mkdocs build --strict
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

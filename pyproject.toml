@@ -22,6 +22,10 @@ dependencies = [
     "httpx>=0.28.1,<0.29",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18", "ty>=1.5,<2"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10"]
+
 [project.urls]
 Repository = "https://github.com/FAIRmat-NFDI/nomad-python-api"
 Issues = "https://github.com/FAIRmat-NFDI/nomad-python-api/issues"
@@ -30,10 +34,6 @@ Issues = "https://github.com/FAIRmat-NFDI/nomad-python-api/issues"
 requires = ["setuptools>=77", "setuptools-scm"]
 build-backend = "setuptools.build_meta"
 
-[dependency-groups]
-dev = ["pytest>=9.2,<10", "ruff>=0.17,<0.18"]
-typing = ["ty>=1.5,<2"]
-docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2,<10"]
 
 # The rules and style of nomad-FAIR, without its long list of ignored rules.
 [tool.ruff]

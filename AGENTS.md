@@ -5,15 +5,17 @@ commit messages, pull requests) is in [CONTRIBUTING.md](CONTRIBUTING.md); follow
 
 ## Checks before every commit
 
-Every commit must pass these, the same checks CI runs (`.github/workflows/ci.yml`, `docs.yml`):
+Every commit must pass these, the same checks CI runs (`.github/workflows/ci.yml`, `docs.yml`).
+The development tools are the `dev` extra and the docs tools the `docs` extra; without uv,
+`pip install -e ".[dev,docs]"` installs both.
 
 ```sh
-uv sync --group typing                                  # once, and after dependency changes
+uv sync --extra dev                                     # once, and after dependency changes
 uv run pytest -q                                        # unit tests and doc examples; live tests skip
 uv run ruff check . && uv run ruff format --check .     # lint and format
 uv run ty check                                         # types; settings in pyproject.toml
 uv lock --check && uv build                             # lockfile and package
-uv run --python 3.12 --only-group docs mkdocs build --strict   # docs site
+uv run --python 3.12 --extra docs mkdocs build --strict        # docs site
 ```
 
 ## Code style
