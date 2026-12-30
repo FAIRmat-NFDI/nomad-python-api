@@ -8,8 +8,8 @@ deployments.
 
 Documentation: <https://fairmat-nfdi.github.io/nomad-python-api/>
 
-The package's version is the `nomad-lab` release it targets: `nomad-python-api 2.0.1` is for
-`nomad-lab 2.0.1`.
+The package's version is the `nomad-lab` release it targets: `nomad-python-api 2.0.2` is for
+`nomad-lab 2.0.2`.
 
 ## Contributing and license
 
