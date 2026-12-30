@@ -49,8 +49,9 @@ def test_create_returns_the_token_once_and_a_credential(
 def test_the_new_token_signs_a_client_right_away(
     fake_nomad: FakeNomad, store: PatStore
 ) -> None:
-    issued = fake_client(fake_nomad).pats.create('CI', ['tokens:read'])
-    list(fake_client(fake_nomad, credential=issued.credential()).pats.list())
+    fake_nomad.route('GET', '/users/me', {'user_id': 'U1', 'username': 'ada'})
+    issued = fake_client(fake_nomad).pats.create('CI', ['users:read'])
+    fake_client(fake_nomad, credential=issued.credential()).me()
     assert fake_nomad.last.headers['Authorization'] == 'Bearer secret-1'
 
 
@@ -120,6 +121,32 @@ def test_enforced_scopes_refuse_create_before_sending(
     with pytest.raises(ScopeNotAllowedError, match='tokens:create'):
         reader.pats.create('CI', ['entries:read'])
     assert [r.method for r in fake_nomad.requests] == ['GET']
+
+
+@pytest.mark.parametrize(
+    ('scopes', 'days', 'reason'),
+    [
+        (['tokens:read'], 30, 'not allowed to operate on PATs'),
+        ([Scope.TOKENS_CREATE, 'entries:read'], 30, 'not allowed to operate on PATs'),
+        ([], 30, 'At least one scope'),
+        (['entries:fly'], 30, 'Invalid scopes'),
+        (['entries:read'], 0, 'already expired'),
+    ],
+)
+def test_nomads_rules_refuse_a_token_before_sending(
+    fake_nomad: FakeNomad, store: PatStore, scopes: Any, days: int, reason: str
+) -> None:
+    # The same check NOMAD runs, nomad-lab's validate_creation, so nothing is sent.
+    with pytest.raises(ValueError, match=reason):
+        fake_client(fake_nomad).pats.create('CI', scopes, expires_in_days=days)
+    assert fake_nomad.requests == []
+
+
+def test_a_token_that_never_expires_is_left_to_the_deployment(
+    fake_nomad: FakeNomad, store: PatStore
+) -> None:
+    fake_client(fake_nomad).pats.create('CI', ['entries:read'], expires_in_days=None)
+    assert json.loads(fake_nomad.last.content)['expires_in_days'] is None
 
 
 @pytest.mark.parametrize('scopes', ['entries:read', [42]])

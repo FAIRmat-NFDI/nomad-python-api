@@ -5,7 +5,7 @@ cluster, a laptop, a CI job) its own token, with only the scopes it needs, so yo
 revoke one without touching the others.
 
 You can manage tokens in NOMAD's web interface, or from Python with `client.pats`, as shown here.
-The token the client signs in with needs the `tokens:*` scopes for this:
+Managing tokens needs the `tokens:*` scopes:
 
 | To | Scope |
 | --- | --- |
@@ -14,9 +14,10 @@ The token the client signs in with needs the `tokens:*` scopes for this:
 | revoke a token | `tokens:delete` |
 | rotate a token | `tokens:create` and `tokens:delete` |
 
-Some deployments' token pages, NOMAD Central's among them, don't offer the `tokens:*` scopes. There,
-[sign in with the browser](sign-in-browser.md) or [with a password](sign-in-password.md) instead:
-NOMAD gives a sign-in every scope your account has.
+NOMAD gives these scopes only to a sign-in, never to a personal access token: a token can't
+manage tokens. So `client.pats` works when the client signs in with your account, in the
+[browser](sign-in-browser.md) or [with a password](sign-in-password.md), not with a token. For the
+same reason, `client.pats.create` refuses `tokens:*` scopes before sending, with NOMAD's own check.
 
 ## Create a token
 
